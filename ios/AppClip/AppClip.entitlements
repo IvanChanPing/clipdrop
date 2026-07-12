@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Parent app must be an App Clip parent (set on the App ID in the Developer portal). -->
+  <key>com.apple.developer.parent-application-identifiers</key>
+  <array>
+    <string>$(AppIdentifierPrefix)com.example.clipdrop</string>
+  </array>
+
+  <!-- Required for NEHotspotConfiguration (joining the Android hotspot). -->
+  <key>com.apple.developer.networking.HotspotConfiguration</key> <true/>
+
+  <!-- Universal-link domain that fires the clip (host the AASA at aasa/apple-app-site-association). -->
+  <key>com.apple.developer.associated-domains</key>
+  <array>
+    <string>appclips:example.com</string>
+  </array>
+
+  <!-- Shared container to hand a received file to the full app LATER (receive phase; unused for send). -->
+  <key>com.apple.security.application-groups</key>
+  <array>
+    <string>group.com.example.clipdrop</string>
+  </array>
+</dict>
+</plist>

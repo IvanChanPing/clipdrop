@@ -1,0 +1,25 @@
+# XcodeGen spec — generates ClipDrop.xcodeproj on a Mac (`brew install xcodegen`, then `xcodegen`).
+# For the make-or-break spike we build the App Clip as a standalone runnable target. In production an
+# App Clip must be embedded in a parent app target; add the parent app + embed step once send is proven.
+name: ClipDrop
+options:
+  bundleIdPrefix: com.example.clipdrop
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: TEAMID        # <-- your Apple Developer team id
+    CODE_SIGN_STYLE: Automatic
+targets:
+  ClipDropClip:
+    type: application               # spike: standalone. Change to application.on-demand-install-capable
+    platform: iOS                   #        (App Clip) once embedded in a parent app.
+    sources: [AppClip]
+    info:
+      path: AppClip/Info.plist
+    entitlements:
+      path: AppClip/AppClip.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Clip
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES

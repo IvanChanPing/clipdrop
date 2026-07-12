@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      { "appIDs": ["TEAMID.com.example.clipdrop"], "components": [{ "/": "/*" }] }
+    ]
+  },
+  "appclips": {
+    "apps": ["TEAMID.com.example.clipdrop.Clip"]
+  }
+}

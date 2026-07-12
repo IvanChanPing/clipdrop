@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>            <string>ClipDrop</string>
+  <key>CFBundleDisplayName</key>     <string>ClipDrop</string>
+  <key>CFBundleShortVersionString</key> <string>0.1</string>
+  <key>CFBundleVersion</key>         <string>1</string>
+
+  <!-- Why we need the user's photos (PhotosPicker itself is out-of-process, but declare intent). -->
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>Pick the photos you want to send to the nearby device.</string>
+
+  <!-- App Clip parent-app association (fill in when the parent app exists). -->
+  <key>NSAppClip</key>
+  <dict>
+    <key>NSAppClipRequestEphemeralUserNotification</key> <false/>
+    <key>NSAppClipRequestLocationConfirmation</key>      <false/>
+  </dict>
+</dict>
+</plist>
