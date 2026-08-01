@@ -3,3 +3,5 @@
 - Add ClipDrop scaffold: README, task journal, iOS App Clip send-flow spike, make-or-break spec, AASA template, and deferred Android receiver notes
 
 - Add docs/IOS_IMPL_PLAN.md with per-item implementation plans for all 21 iOS checklist items and update the journal's next-step tracks.
+
+- Update JOURNAL.md NEXT STEP to reference the ordered EXECUTION_PLAN A0–A6 on-box steps

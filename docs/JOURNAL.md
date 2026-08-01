@@ -19,10 +19,11 @@
   merged `docs/IOS_CHECKLIST.md`, grounded in the real spike source (verified line refs to
   FileSender/ClipSendView/ClipApp/Invocation.swift, project.yml, entitlements, Info.plist, AASA, build
   script). Phase 0 (items 1–7) + Phase 1 (8–10) are `[on-box]`-actionable NOW without a Mac.
-- **NEXT STEP:** two tracks. (A) `[on-box]` now, no Mac needed: execute Phase 0 source hardening
-  (item 1 double-resume guard is the #1 spike-killer), Phase 1 CI (item 8) + Python reference receiver
-  (item 9) + `PROTOCOL.md` v0 (item 5) + spike entitlements split (item 10). (B) `[user]`: obtain Apple
-  Developer account + Mac, then the `docs/MAKE_OR_BREAK.md` §6 device test = go/no-go. No Android until send green.
+- **NEXT STEP (2026-08-01):** execute `docs/EXECUTION_PLAN.md` — ordered on-box steps
+  A0 (read IOS_IMPL_PLAN + source) → A1 PROTOCOL.md v0 → A2 Swift hardening one-pass (items 1-4,6,7)
+  → A3 Python loopback receiver+test (only runnable on-box proof) → A4 entitlements split + parent
+  target in project.yml → A5 CI workflow (RUN gated on user approving GitHub push) → A6 placeholder
+  inventory. HARD STOP after A6/CI-green: no Android (item 20), no items 13-19/21, until §6 green.
 
 ## Open unknowns (need Mac + 2 devices — cannot close on this box)
 - Does the App Clip **card** fire from our QR/NFC universal link vs Safari fallback (region/iOS/registration)?
