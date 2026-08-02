@@ -12,6 +12,7 @@ enum SendError: Error, LocalizedError {
     case rejected(String)          // receiver replied ERR:<reason>
     case protocolViolation
     case closed
+    case cancelled
 
     var errorDescription: String? {
         switch self {
@@ -19,6 +20,7 @@ enum SendError: Error, LocalizedError {
         case .rejected(let reason): return "Receiver rejected: \(reason)"
         case .protocolViolation: return "Unexpected reply from receiver"
         case .closed: return "Connection closed"
+        case .cancelled: return "Cancelled"
         }
     }
 }
@@ -97,6 +99,15 @@ final class FileSender {
         try await rawSend(Data())          // 0-length frame = DONE
         try await awaitReply()             // DONE reply: OK (all saved) or ERR:<reason>
         DiagLog.log("done ok")
+        conn.cancel()
+    }
+
+    /// User-initiated abort (the "Cancel" button in ClipSendView, shown while a send is running).
+    /// Cancelling the NWConnection makes the in-flight send/receive continuation fail, which unwinds
+    /// the send loop. Per PROTOCOL.md this is per-file atomic: files the receiver already stored stay,
+    /// the partially-written one is discarded — there is no session rollback.
+    func cancel() {
+        DiagLog.log("send cancelled by user")
         conn.cancel()
     }
 
