@@ -1,0 +1,74 @@
+# ClipDrop wire protocol — v0
+
+The contract between the **iOS App Clip sender** (`ios/AppClip/FileSender.swift`) and the receiver
+(the Python reference in `tools/reference_receiver.py`, and later the Android `ServerSocket`). Both
+sides implement THIS file; do not reverse-engineer either implementation.
+
+Transport: a single TCP connection over the Wi-Fi the clip joined (Android LocalOnlyHotspot). Bytes
+only; no TLS in v0 (TLS-PSK is v1 — see IOS_IMPL_PLAN item 18). Foreground-only (App Clips have no
+background networking).
+
+## Framing
+Two kinds of bytes on the wire:
+- **Control frame** = `[4-byte big-endian unsigned length N][N bytes payload]`. Used for HELLO, META,
+  DONE, and the receiver's replies. A frame with `N == 0` is the **DONE** marker.
+- **File data** = a raw blob of exactly `size` bytes (NOT framed), sent immediately after that file's
+  META frame. The receiver reads exactly `size` bytes, then reads the next control frame.
+
+All integers big-endian. All text UTF-8.
+
+## Sequence
+1. **HELLO** — sender sends one control frame: ascii `HI:<code>` (e.g. `HI:428913`). `<code>` is the
+   one-time code carried in the App Clip invocation URL and shown/known to the receiver.
+2. **HELLO reply** — receiver sends one control frame:
+   - `OK`  → code accepted, proceed.
+   - `ERR:badcode` → code rejected; both sides close. (Wrong code is rejected here with zero file bytes
+     transferred.)
+3. **Per file** (repeated 0..count times), sender sends:
+   - a **META** control frame = UTF-8 JSON, then
+   - the file's **raw `size` bytes**.
+   META JSON fields:
+   ```json
+   {"v":0,"name":"IMG_0001.heic","mime":"image/heic","size":123456,"index":0,"count":3}
+   ```
+   - `v`     : protocol version, `0`.
+   - `name`  : suggested filename. The clip has no original filename without photo-library auth, so it
+               generates `IMG_%04d.<ext>` where `<ext>` = `supportedContentTypes.first?.preferredFilenameExtension`.
+   - `mime`  : `preferredMIMEType` (fallback `application/octet-stream`).
+   - `size`  : exact byte count of the raw blob that follows.
+   - `index`,`count` : 0-based file index and total, for receiver-side progress.
+4. **DONE** — sender sends a control frame with `N == 0`.
+5. **DONE reply** — receiver sends one control frame:
+   - `OK` → all files received and saved. Only now may the sender show "Done".
+   - `ERR:<reason>` → receiver failed (e.g. `ERR:disk`, `ERR:short`); sender surfaces the error, does
+     NOT claim success.
+
+## Receiver algorithm (normative)
+```
+read HELLO control frame; if payload != "HI:"+expected_code: send "ERR:badcode"; close.
+send "OK"
+loop:
+    read 4-byte length N
+    if N == 0: break            # DONE
+    meta = json.loads(read N bytes)
+    data = read exactly meta["size"] bytes
+    save data as meta["name"]
+send "OK" (or "ERR:<reason>" on failure)
+```
+
+## Sender obligations
+- Read the HELLO reply and abort on `ERR:badcode` before sending any file.
+- After DONE, read the reply frame and only report success on `OK` (`.contentProcessed` ≠ delivered).
+- Chunk the raw `size` bytes as it likes (e.g. 64 KB reads from disk); the receiver just consumes
+  `size` bytes, so chunk boundaries are invisible on the wire.
+
+## Test vectors
+`tools/reference_receiver.py` + `tools/mimic_sender.py` implement v0 exactly;
+`python3 tools/test_protocol.py` runs a loopback happy-path (sha256 byte-compare), a wrong-code case
+(`ERR:badcode`), and a zero-byte file. That harness is the executable spec the Android receiver is
+tested against.
+
+## v1 (future, not implemented)
+HELLO becomes `CDP1:` and the raw code no longer travels — a TLS-PSK handshake (PSK =
+HKDF-SHA256(code, salt, ssid)) authenticates; add per-file sha256 in META + a per-file `FILE_OK` ACK
+and an `OFFER`/`ACCEPT` step. See IOS_IMPL_PLAN item 18.
