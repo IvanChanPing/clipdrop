@@ -21,6 +21,7 @@ struct ClipSendView: View {
                     .frame(maxWidth: .infinity).padding().background(.thinMaterial)
                     .clipShape(RoundedRectangle(cornerRadius: 14))
             }
+            Text("Photos only").font(.caption).foregroundStyle(.secondary)
 
             Button {
                 Task { await send() }
@@ -39,6 +40,29 @@ struct ClipSendView: View {
 
     private func send() async {
         sending = true; defer { sending = false }
+
+        // Stage every pick to a temp file BEFORE joining the hotspot: iCloud-backed originals
+        // need internet and the hotspot has none. Keep only metadata — never all bytes in RAM.
+        var staged: [StagedFile] = []
+        defer { for f in staged { try? FileManager.default.removeItem(at: f.url) } }
+        var skipped = 0
+        for (i, item) in picks.enumerated() {
+            status = "Preparing \(i + 1)/\(picks.count)…"
+            let type = item.supportedContentTypes.first
+            let ext = type?.preferredFilenameExtension ?? "jpg"
+            let mime = type?.preferredMIMEType ?? "application/octet-stream"
+            guard let data = try? await item.loadTransferable(type: Data.self), let data else {
+                skipped += 1; continue
+            }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+            do { try data.write(to: url) } catch {
+                status = "Couldn't stage photos: \(error.localizedDescription)"; return
+            }
+            staged.append(StagedFile(url: url, size: Int64(data.count), ext: ext, mime: mime))
+        }
+        guard !staged.isEmpty else { status = "No photos loaded"; return }
+
         status = "Joining \(invocation.ssid)…"
         do {
             try await HotspotJoiner.join(ssid: invocation.ssid, pass: invocation.pass)
@@ -47,26 +71,40 @@ struct ClipSendView: View {
         }
         defer { HotspotJoiner.remove(ssid: invocation.ssid) }
 
-        // Load selected photos into memory (foreground; clips have no background transfer).
-        var files: [Data] = []
-        for item in picks {
-            if let data = try? await item.loadTransferable(type: Data.self), let data { files.append(data) }
-        }
-        guard !files.isEmpty else { status = "No photos loaded"; return }
-
         status = "Connecting to \(invocation.host):\(invocation.port)…"
         do {
             let sender = FileSender(host: invocation.host, port: invocation.port, code: invocation.code)
             try await sender.connect()
-            for (i, data) in files.enumerated() {
-                try await sender.sendFrame(data)
-                progress = Double(i + 1) / Double(files.count)
-                status = "Sent \(i + 1)/\(files.count)"
+            let totalBytes = staged.reduce(Int64(0)) { $0 + $1.size }
+            var sentBytes: Int64 = 0
+            for (i, file) in staged.enumerated() {
+                // Name convention matches tools/mimic_sender.py: IMG_%04d from the 0-based index.
+                try await sender.sendMeta(name: String(format: "IMG_%04d.%@", i, file.ext),
+                                          mime: file.mime, size: file.size,
+                                          index: i, count: staged.count)
+                let handle = try FileHandle(forReadingFrom: file.url)
+                defer { try? handle.close() }
+                while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+                    try await sender.sendRaw(chunk)
+                    sentBytes += Int64(chunk.count)
+                    progress = totalBytes > 0 ? Double(sentBytes) / Double(totalBytes) : 1
+                }
+                status = "Sent \(i + 1)/\(staged.count)"
             }
-            try await sender.finish()
-            status = "Done — sent \(files.count) photo(s)"
+            try await sender.finish()       // waits for the DONE OK — only then claim Done
+            status = skipped > 0
+                ? "Done — sent \(staged.count) photo(s); \(skipped) couldn't be loaded"
+                : "Done — sent \(staged.count) photo(s)"
         } catch {
-            status = "Send failed: \(error.localizedDescription)"
+            status = "Joined Wi-Fi but couldn't reach \(invocation.host):\(invocation.port): \(error.localizedDescription)"
         }
     }
+}
+
+/// Metadata of a photo staged to a temp file before the hotspot join (bytes stay on disk).
+private struct StagedFile {
+    let url: URL
+    let size: Int64
+    let ext: String
+    let mime: String
 }

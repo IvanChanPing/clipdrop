@@ -1,40 +1,97 @@
 import Foundation
 import Network
 
-/// Minimal wire sender over NWConnection (clips can't use raw Bonjour/POSIX sockets, but
-/// Network framework is allowed). Framing: [4-byte big-endian length][bytes].
-/// First frame is HELLO = ascii("HI:" + code). Then one frame per photo. Then a 0-length frame = DONE.
+/// PROTOCOL.md v0 wire sender over NWConnection (clips can't use raw Bonjour/POSIX sockets, but
+/// Network framework is allowed). Control frame: [4-byte big-endian length][bytes]; file bytes go
+/// raw (unframed) right after that file's META frame. HELLO = ascii("HI:" + code); a 0-length
+/// frame = DONE. Both HELLO and DONE get an OK/ERR:* reply frame that MUST be read.
 /// TCP (no TLS) for the spike; add TLS-PSK derived from `code` once the plain path is proven.
 /// Mac-build-UNVERIFIED.
+enum SendError: Error, LocalizedError {
+    case timeout
+    case rejected(String)          // receiver replied ERR:<reason>
+    case protocolViolation
+    case closed
+
+    var errorDescription: String? {
+        switch self {
+        case .timeout: return "Timed out"
+        case .rejected(let reason): return "Receiver rejected: \(reason)"
+        case .protocolViolation: return "Unexpected reply from receiver"
+        case .closed: return "Connection closed"
+        }
+    }
+}
+
 final class FileSender {
     private let conn: NWConnection
     private let code: String
+    // One serial queue: stateUpdateHandler, timeout blocks, and cancel delivery are mutually
+    // serialized, so the one-shot flags below need no lock.
+    private let queue = DispatchQueue(label: "clipdrop.sender")
 
     init(host: String, port: UInt16, code: String) {
         self.code = code
+        // Pin the route to Wi-Fi: NEHotspotConfiguration success != traffic on that Wi-Fi.
+        let params = NWParameters.tcp
+        params.requiredInterfaceType = .wifi
+        params.prohibitedInterfaceTypes = [.cellular]
         self.conn = NWConnection(host: NWEndpoint.Host(host),
-                                 port: NWEndpoint.Port(rawValue: port)!,
-                                 using: .tcp)
+                                 port: NWEndpoint.Port(integerLiteral: port),
+                                 using: params)
     }
 
-    func connect() async throws {
+    /// One-shot connect: resumes exactly once, on .ready/.failed/.cancelled/timeout. .waiting is
+    /// transient (the post-hotspot-join settle: .preparing -> .waiting -> .ready) — log, keep waiting.
+    func connect(timeout: TimeInterval = 20) async throws {
+        final class Once { var done = false }
+        let once = Once()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            conn.stateUpdateHandler = { state in
+            conn.stateUpdateHandler = { [weak conn] state in
                 switch state {
-                case .ready: cont.resume()
-                case .failed(let e), .waiting(let e): cont.resume(throwing: e)
-                default: break
+                case .ready:
+                    guard !once.done else { return }
+                    once.done = true
+                    conn?.stateUpdateHandler = nil   // drop the continuation capture
+                    cont.resume()
+                case .failed(let e):
+                    guard !once.done else { return }
+                    once.done = true
+                    conn?.stateUpdateHandler = nil
+                    cont.resume(throwing: e)
+                case .cancelled:                     // only our timeout cancels during connect
+                    guard !once.done else { return }
+                    once.done = true
+                    conn?.stateUpdateHandler = nil
+                    cont.resume(throwing: SendError.timeout)
+                case .waiting(let e):
+                    NSLog("ClipDrop connect waiting: %@", String(describing: e))
+                default:
+                    break
                 }
             }
-            conn.start(queue: .global(qos: .userInitiated))
+            conn.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) { [weak conn] in
+                if !once.done { conn?.cancel() }     // delivers .cancelled on the same serial queue
+            }
         }
         try await rawSend(Data(("HI:" + code).utf8))
+        try await awaitReply()                       // HELLO reply: OK or ERR:badcode
     }
 
-    func sendFrame(_ payload: Data) async throws { try await rawSend(payload) }
+    /// Per-file META control frame (PROTOCOL.md v0). Exactly `size` raw bytes must follow via sendRaw.
+    func sendMeta(name: String, mime: String, size: Int64, index: Int, count: Int) async throws {
+        let meta: [String: Any] = ["v": 0, "name": name, "mime": mime, "size": size,
+                                   "index": index, "count": count]
+        try await rawSend(try JSONSerialization.data(withJSONObject: meta))
+    }
+
+    /// Raw (unframed) file bytes — a chunk of the `size` bytes announced by the last META.
+    func sendRaw(_ chunk: Data) async throws { try await sendData(chunk) }
 
     func finish() async throws {
         try await rawSend(Data())          // 0-length frame = DONE
+        try await awaitReply()             // DONE reply: OK (all saved) or ERR:<reason>
         conn.cancel()
     }
 
@@ -43,10 +100,53 @@ final class FileSender {
         var len = UInt32(payload.count).bigEndian
         withUnsafeBytes(of: &len) { frame.append(contentsOf: $0) }
         frame.append(payload)
+        try await sendData(frame)
+    }
+
+    private func sendData(_ data: Data) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            conn.send(content: frame, completion: .contentProcessed { error in
+            conn.send(content: data, completion: .contentProcessed { error in
                 if let error { cont.resume(throwing: error) } else { cont.resume() }
             })
         }
+    }
+
+    /// Read exactly n bytes (loops across TCP segment boundaries).
+    private func receiveExact(_ n: Int) async throws -> Data {
+        var buf = Data()
+        while buf.count < n {
+            let need = n - buf.count
+            let part: Data = try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Data, Error>) in
+                conn.receive(minimumIncompleteLength: 1, maximumLength: need) { data, _, isComplete, error in
+                    if let error { cont.resume(throwing: error); return }
+                    if let data, !data.isEmpty { cont.resume(returning: data); return }
+                    cont.resume(throwing: isComplete ? SendError.closed : SendError.protocolViolation)
+                }
+            }
+            buf.append(part)
+        }
+        return buf
+    }
+
+    /// Read one control frame: [4-byte big-endian length][payload], length capped at 64 KiB.
+    private func receiveFrame() async throws -> Data {
+        let header = try await receiveExact(4)
+        let n = header.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        guard n <= 65536 else { throw SendError.protocolViolation }
+        return try await receiveExact(Int(n))
+    }
+
+    /// Read a reply frame and require "OK"; "ERR:<reason>" throws .rejected. Cancels on timeout.
+    private func awaitReply(timeout: TimeInterval = 30) async throws {
+        let killer = DispatchWorkItem { [weak conn] in conn?.cancel() }
+        queue.asyncAfter(deadline: .now() + timeout, execute: killer)
+        defer { killer.cancel() }
+        let payload = try await receiveFrame()
+        guard let text = String(data: payload, encoding: .utf8) else {
+            throw SendError.protocolViolation
+        }
+        if text == "OK" { return }
+        if text.hasPrefix("ERR:") { throw SendError.rejected(String(text.dropFirst(4))) }
+        throw SendError.protocolViolation
     }
 }

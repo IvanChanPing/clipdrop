@@ -1,0 +1,27 @@
+# Compiles the blind-written Swift on a macOS runner — no Apple account, device, or signing.
+# Gated on the repo being pushed to GitHub (docs/NEXT_STEPS.md item 8; push needs user approval).
+name: ios-build
+on:
+  push:
+    paths: ['ios/**']
+  pull_request:
+    paths: ['ios/**']
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+      - name: Build App Clip (unsigned)
+        run: >
+          cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDropClip
+          -destination 'generic/platform=iOS'
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+      - name: Build parent app + clip embed (unsigned)
+        run: >
+          cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop
+          -destination 'generic/platform=iOS'
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""

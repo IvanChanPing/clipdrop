@@ -19,11 +19,14 @@
   merged `docs/IOS_CHECKLIST.md`, grounded in the real spike source (verified line refs to
   FileSender/ClipSendView/ClipApp/Invocation.swift, project.yml, entitlements, Info.plist, AASA, build
   script). Phase 0 (items 1–7) + Phase 1 (8–10) are `[on-box]`-actionable NOW without a Mac.
-- **NEXT STEP (2026-08-01):** execute `docs/EXECUTION_PLAN.md` — ordered on-box steps
-  A0 (read IOS_IMPL_PLAN + source) → A1 PROTOCOL.md v0 → A2 Swift hardening one-pass (items 1-4,6,7)
-  → A3 Python loopback receiver+test (only runnable on-box proof) → A4 entitlements split + parent
-  target in project.yml → A5 CI workflow (RUN gated on user approving GitHub push) → A6 placeholder
-  inventory. HARD STOP after A6/CI-green: no Android (item 20), no items 13-19/21, until §6 green.
+- **2026-08-02: ALL 11 docs/NEXT_STEPS.md ON-BOX items APPLIED** — Swift hardening (1-7), CI
+  workflow (8), spike-entitlement split (9), parent app + real App Clip target (10),
+  `docs/PLACEHOLDERS.md` (11). Details in the 2026-08-02 log entry below. All Swift remains
+  **compile-UNVERIFIED** (no Swift toolchain on this Linux box).
+- **NEXT STEP (2026-08-02):** user approves GitHub push → `.github/workflows/ios-build.yml` macOS CI
+  compile-verifies the Swift + xcodegen project. Then placeholder substitution (needs Team ID /
+  bundle root / domain — see `docs/PLACEHOLDERS.md`) and the §6 device test. HARD STOP unchanged:
+  no Android (item 20), no items 13-19/21, until §6 green.
 
 ## Open unknowns (need Mac + 2 devices — cannot close on this box)
 - Does the App Clip **card** fire from our QR/NFC universal link vs Safari fallback (region/iOS/registration)?
@@ -46,3 +49,39 @@ DiagLog buffered + flushed to imelog after hotspot removal (item 6/15); AppClipS
 Hotspot-only variant (item 10); xcodegen parent target w/ on-demand-install-capable clip embed (11).
 CURRENT STATE: plan only — no code changed. NEXT STEP: implement Phase 0 items 1–7 in ios/AppClip/
 per the plan, then Phase 1 items 9–10 on-box (item 8 CI needs the repo on GitHub = user approval).
+
+## 2026-08-02 — NEXT_STEPS items 1-11 applied on-box (this session)
+VERIFIED (read-back greps + `python3 yaml.safe_load` on both YAMLs this session):
+- `FileSender.swift`: one-shot connect on serial `DispatchQueue("clipdrop.sender")` + 20 s timeout,
+  `.waiting` = log-only transient; Wi-Fi route pin (`requiredInterfaceType=.wifi`, cellular
+  prohibited); `Port(integerLiteral:)` (force-unwrap removed); HELLO + DONE replies read via new
+  `receiveExact`/`receiveFrame`/`awaitReply` (30 s reply timeout, 64 KiB frame cap); `sendMeta`
+  ({v,name,mime,size,index,count} JSON) + `sendRaw` chunks; `SendError` enum.
+- `ClipSendView.swift`: two-phase send — stage picks to temp files BEFORE hotspot join (iCloud
+  originals need internet), abort if none staged, skipped-count surfaced; after join+connect send
+  META then 64 KiB chunks per file from `FileHandle`; names `IMG_%04d.<ext>` 0-based (matches
+  `tools/mimic_sender.py:54`); temp cleanup + hotspot remove in defers; "Photos only" caption;
+  connect/send failure copy = "Joined Wi-Fi but couldn't reach host:port".
+- `ClipApp.swift`: `LaunchState` waiting/launched/noActivity/parseFailed; 5 s no-invocation timeout
+  → Local-Experience-prefix hint; parse-failure detail names the missing key with `pass` redacted;
+  `.onOpenURL` + `.onContinueUserActivity` share `handle(_:)`; `DiagView` warning screen.
+- `Invocation.swift`: guard now rejects `port == 0`.
+- `ios/project.yml`: 3 targets — `ClipDrop` parent (sources `Parent/`, `dependencies: embed: true`
+  on the clip), `ClipDropClip` flipped to `application.on-demand-install-capable` with full
+  `AppClip.entitlements`, `ClipDropSpike` standalone using new `AppClipSpike.entitlements`
+  (HotspotConfiguration only).
+- NEW files: `ios/AppClip/AppClipSpike.entitlements`, `ios/Parent/{ParentApp.swift,Info.plist,
+  Parent.entitlements}`, `.github/workflows/ios-build.yml` (macos-15; xcodegen; unsigned xcodebuild
+  of schemes ClipDropClip AND ClipDrop; triggers push+PR on `ios/**`), `docs/PLACEHOLDERS.md`
+  (grep-generated file:line inventory incl. the two NEW Parent-entitlement placeholders).
+- `HotspotJoiner.swift`: intentionally unchanged — no NEXT_STEPS item touches it.
+- Wire contract untouched: `docs/PROTOCOL.md` + `tools/` not edited (frozen).
+
+UNVERIFIED / hypotheses (compile-gated on macOS CI after the user-approved GitHub push):
+- All Swift syntax/type correctness (no Swift compiler here). Highest-risk spots: the
+  `withCheckedThrowingContinuation` generic annotations, `NWEndpoint.Port(integerLiteral:)`,
+  `while let chunk = try handle.read(upToCount:)`, `String(format:"IMG_%04d.%@")`.
+- xcodegen embedding the on-demand-install-capable dependency into
+  `$(CONTENTS_FOLDER_PATH)/AppClips` (IOS_IMPL_PLAN item 11: confirm in generated pbxproj on Mac).
+- DiagLog/imelog auto-upload from IOS_IMPL_PLAN item 6 was NOT built (NEXT_STEPS item 6 scoped it
+  to launch state + timeout + redacted parse diagnostics only) — flag for a future pass.

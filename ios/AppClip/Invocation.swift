@@ -17,6 +17,7 @@ struct Invocation: Equatable {
         func v(_ k: String) -> String? { items.first { $0.name == k }?.value }
         guard let ssid = v("ssid"), let pass = v("pass"),
               let host = v("host"), let portS = v("port"), let port = UInt16(portS),
+              port != 0,   // 0 is not a connectable port
               let code = v("code") else { return nil }
         self.ssid = ssid; self.pass = pass; self.host = host
         self.port = port; self.code = code
