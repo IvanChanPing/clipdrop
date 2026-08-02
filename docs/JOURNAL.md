@@ -1,32 +1,32 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (2026-07-12)
-- **Goal:** fresh cross-platform share app. Seamless no-install magic = an **iOS App Clip** that grabs the
-  iPhone's own photos and **SENDS** them to a nearby **Android** device. iOS App Clip is the make-or-break;
-  Android is NOT built until the App Clip send flow is proven on a real iPhone.
-- **User decisions (2026-07-12):** (1) focus = iPhone SENDS (Direction A); (2) will obtain Apple Developer
-  account + a domain; (3) no Mac yet → I produce iOS source + a Mac build/test script.
-- **DONE this session:** scaffolded `/root/agent-work/projects/clipdrop` — README, `docs/MAKE_OR_BREAK.md`
-  (feasibility + spike + the device test that closes it), `aasa/apple-app-site-association` template,
-  `android/README.md` (deferred), and the iOS App Clip **send spike** source in `ios/AppClip/`
-  (Invocation, ClipApp, ClipSendView[PhotosPicker], HotspotJoiner[NEHotspotConfiguration],
-  FileSender[NWConnection]) + `project.yml` (XcodeGen), `Info.plist`, `AppClip.entitlements`, `build-on-mac.sh`.
-  All iOS is **Mac-build-UNVERIFIED** (no Mac on this box — cannot compile Swift here).
-- **VERIFIED (Apple docs, read 2026-06-30, relied on this session):** clip CAN PhotosPicker + Network +
-  NEHotspotConfiguration (send path is all-allowed); clip CANNOT save Photos/Files (so receive-to-iPhone =
-  full-app only). Local-experience preview tests the card without App Store review or a live domain.
-- **2026-08-01:** wrote `docs/IOS_IMPLEMENTATION_PLAN.md` — a per-item (1–21) concrete plan for the
-  merged `docs/IOS_CHECKLIST.md`, grounded in the real spike source (verified line refs to
-  FileSender/ClipSendView/ClipApp/Invocation.swift, project.yml, entitlements, Info.plist, AASA, build
-  script). Phase 0 (items 1–7) + Phase 1 (8–10) are `[on-box]`-actionable NOW without a Mac.
-- **2026-08-02: ALL 11 docs/NEXT_STEPS.md ON-BOX items APPLIED** — Swift hardening (1-7), CI
-  workflow (8), spike-entitlement split (9), parent app + real App Clip target (10),
-  `docs/PLACEHOLDERS.md` (11). Details in the 2026-08-02 log entry below. All Swift remains
-  **compile-UNVERIFIED** (no Swift toolchain on this Linux box).
-- **NEXT STEP (2026-08-02):** push DiagLog auto-upload branch → `.github/workflows/ios-build.yml`
-  macOS CI compile-verifies the Swift + xcodegen project. Then placeholder substitution (needs Team ID /
-  bundle root / domain — see `docs/PLACEHOLDERS.md`) and the §6 device test. HARD STOP unchanged:
-  no Android (item 20), no items 13-19/21, until §6 green.
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-02)
+
+**GOAL:** ClipDrop = full iOS app + App Clip (clip does the SENDING) + Android receiver.
+**UX RULE (HARD, user 2026-08-02):** the UI is **PULLED FROM OnePlus O+ Connect**. Designing ClipDrop
+UI from scratch is FORBIDDEN ("you were bad at that"). Source of truth = `docs/UX_SOURCE.md`,
+extracted from the decompile at `/root/agent-work/projects/oneplus_share_fixed/res/`.
+
+**DONE + VERIFIED**
+- Protocol v0 frozen; 13/13 machine gate (`tools/verify_fixes.py`); Python reference receiver + tests.
+- macOS CI green 3x: `c4725ef`, `d6ce065`, `96d1b84` (Xcode 16.4) — the Swift COMPILES on real macOS.
+- `docs/UX_SOURCE.md` written this turn: share panel + device tile + iPhone screens + every dimen,
+  style, colour (incl. values-night) and verbatim string, each cited to the decompiled file.
+
+**SUPERSEDED / DEBT**
+- Commit `96d1b84` (`ClipSendView.swift`) UI was **invented by me** — a rule violation. Its BEHAVIOUR
+  (cancel, retry, idle-timer hold, DONE-ack) is kept; its PRESENTATION must be replaced per UX_SOURCE.
+- User correction: O+ Connect does BOTH directions — there is NO direction flip to apply.
+
+**NEXT STEP (exact):** rebuild the App Clip send screen against `docs/UX_SOURCE.md` §1+§2+§4
+(title bar w/ "Current device: %s", 222dp content area, device tile = 64dp avatar inside a 62dp
+progress ring w/ 20dp badge at 135°, status line driven by the Pending → Connecting… → "%1$s received"
+→ Canceled/Disconnected machine), then push and confirm CI. Then build the full app's send screen
+from the same spec. Assets in UX_SOURCE §6 are NOT yet extracted — do that before wiring drawables.
+
+**BLOCKED ON USER:** Apple Developer account + Team ID + domain (`docs/PLACEHOLDERS.md`); a Mac +
+iPhone + Android to run `docs/DEVICE_TEST.md` §6. DiagLog auto-uploads results to
+`https://204-168-163-118.sslip.io/imelog/clipdrop-appclip` — the user is never the courier.
 
 ## Open unknowns (need Mac + 2 devices — cannot close on this box)
 - Does the App Clip **card** fire from our QR/NFC universal link vs Safari fallback (region/iOS/registration)?
@@ -117,3 +117,6 @@ UNVERIFIED: Swift compile/type-check remains macOS CI-gated; this Linux box has 
 
 ## 2026-08-02 — NFC Local-Experience plan (no App Store) delivered
 VERIFIED on disk this session: parent+clip targets real (`project.yml` clip = application.on-demand-install-capable), entitlements split done, CI builds both schemes, DiagLog + UX item 19 committed (96d1b84). Remaining for NFC tap test = placeholder substitution (TEAMID + bundle root only; domain NOT needed), portal App IDs/app-group/capabilities, Mac build+install, Local Experience registration, NDEF URI tag write (URL must string-prefix-match the registered prefix). Doc correction: MAKE_OR_BREAK §5 "Domain + AASA needed for the real NFC invocation" is WRONG for local-experience NFC — AASA only for Safari banner/Messages/production App-Store path. Plan delivered in chat 2026-08-02.
+
+### 2026-08-02 — UX source corrected to O+ Connect
+VERIFIED (read this session): decompiled OnePlus Share at /root/agent-work/projects/oneplus_share_fixed/res has the full iPhone-share UX (share.xml, device_adapter.xml, ios_qr_dialog.xml, view_single_tap_with_apple.xml + ios_* strings). Extracted to docs/UX_SOURCE.md with dimens/styles/colours/strings cited. DECISION (user): no direction flip; build BOTH full app and App Clip; clip sends. DEBT: 96d1b84's invented UI must be replaced.
