@@ -1,20 +1,23 @@
 #!/usr/bin/env python3
 """On-box loopback test for PROTOCOL.md v0 — the only runnable proof on this Linux box.
 
-Proves: happy path (2 files + a 0-byte file, sha256 byte-compare sent-vs-received), and the
-wrong-code reject path (ERR:badcode). Prints PROTOCOL-PASS on success; exits non-zero on any failure.
+Proves: happy path (2 files + a 0-byte file, sha256 byte-compare sent-vs-received), the wrong-code
+reject path (ERR:badcode), a zero-file session, META violations (out-of-order index, missing
+index/count), the multibyte-name 255-UTF-8-byte cap, and that 5 bad codes close only their own
+connections — a good-code transfer still succeeds after them (no global lockout).
+Prints PROTOCOL-PASS on success; exits non-zero on any failure.
 
 RUN:  python3 tools/test_protocol.py
 STATUS: this IS the verification — run it, read PROTOCOL-PASS.
 """
 import hashlib
+import json
 import os
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -35,16 +38,55 @@ def free_port() -> int:
     return p
 
 
-def start_receiver(port: int, out: str, code: str, reject: bool = False) -> subprocess.Popen:
+def start_receiver(port: int, out: str, code: str) -> subprocess.Popen:
     args = [sys.executable, os.path.join(HERE, "reference_receiver.py"),
             "--host", "127.0.0.1", "--port", str(port), "--code", code, "--out", out]
-    if reject:
-        args.append("--reject-code")
     p = subprocess.Popen(args, stderr=subprocess.PIPE, text=True)
     for line in p.stderr:  # block on the receiver's own "listening" line (no throwaway connection)
         if "listening" in line:
             return p
     raise RuntimeError("receiver did not come up")
+
+
+def raw_session(port: int, code: str, entries: list[tuple[bytes, bytes]], done: bool = True) -> str:
+    """Raw-socket client: valid HELLO, custom META/body entries, optional DONE marker, then reply."""
+    s = socket.socket()
+    try:
+        s.settimeout(10)
+        s.connect(("127.0.0.1", port))
+        hello = f"HI:{code}".encode()
+        s.sendall(len(hello).to_bytes(4, "big") + hello)
+        reply = _rx_frame(s)
+        if reply != b"OK":
+            return "no-OK-after-HELLO"
+        for meta, body in entries:
+            s.sendall(len(meta).to_bytes(4, "big") + meta + body)
+        if done:
+            s.sendall((0).to_bytes(4, "big"))
+        return _rx_frame(s).decode()
+    finally:
+        s.close()
+
+
+def raw_reply(port: int, code: str, meta: bytes, body: bytes = b"", done: bool = False) -> str:
+    """Raw-socket client: valid HELLO, then one custom META frame (+ optional body and DONE
+    marker) — returns the receiver's next reply frame (e.g. "OK" or "ERR:...")."""
+    return raw_session(port, code, [(meta, body)], done=done)
+
+
+def _rx_frame(s: socket.socket) -> bytes:
+    n = int.from_bytes(_rx(s, 4), "big")
+    return _rx(s, n)
+
+
+def _rx(s: socket.socket, n: int) -> bytes:
+    buf = bytearray()
+    while len(buf) < n:
+        c = s.recv(n - len(buf))
+        if not c:
+            raise ConnectionError("peer closed")
+        buf.extend(c)
+    return bytes(buf)
 
 
 def send(port: int, use_code: str, files: list) -> str:
@@ -88,7 +130,70 @@ def main() -> int:
         if send(port, code, []) != "OK":
             print("FAIL zero-file: expected OK"); return 1
 
-        print("PROTOCOL-PASS: happy(3 files incl 0-byte, sha256 match) + reject(ERR:badcode) + zero-file(OK)")
+        # META enforcement: first file claiming index=1 must be rejected (ordering rule)
+        port = free_port()
+        receivers.append(start_receiver(port, os.path.join(work, "recv4"), code))
+        bad = b'{"v":0,"name":"x.bin","mime":"application/octet-stream","size":1,"index":1,"count":2}'
+        reply = raw_reply(port, code, bad)
+        if not reply.startswith("ERR:"):
+            print(f"FAIL meta: expected ERR:* for out-of-order index, got {reply!r}"); return 1
+
+        # META enforcement: index/count are REQUIRED — a META without them must be rejected
+        port = free_port()
+        receivers.append(start_receiver(port, os.path.join(work, "recv5"), code))
+        reply = raw_reply(port, code, b'{"v":0,"name":"x.bin","size":0}')
+        if not reply.startswith("ERR:"):
+            print(f"FAIL meta-required: expected ERR:* for missing index/count, got {reply!r}"); return 1
+
+        # bad-code retry: 5 bad codes close only those connections; the legitimate sender then
+        # connects with the right code and transfers — the listener never shuts down (no lockout)
+        port = free_port()
+        receivers.append(start_receiver(port, os.path.join(work, "recv6"), code))
+        for _ in range(5):
+            if send(port, "000000", []) != "ERR:badcode":
+                print("FAIL retry: expected ERR:badcode"); return 1
+        if send(port, code, [src[0]]) != "OK":
+            print("FAIL retry: good code rejected after 5 bad codes (listener down?)"); return 1
+
+        # multibyte name: 300 two-byte chars (600 B) -> saved name capped at <=255 UTF-8 bytes,
+        # decodable (no split code point), file content intact
+        port = free_port(); out_mb = os.path.join(work, "recv7")
+        receivers.append(start_receiver(port, out_mb, code))
+        mb_meta = json.dumps({"v": 0, "name": "é" * 300, "mime": "application/octet-stream",
+                              "size": 3, "index": 0, "count": 1}).encode("utf-8")
+        reply = raw_reply(port, code, mb_meta, body=b"abc", done=True)
+        if reply != "OK":
+            print(f"FAIL mbname: expected OK, got {reply!r}"); return 1
+        names = os.listdir(out_mb)
+        if len(names) != 1 or len(names[0].encode("utf-8")) > 255:
+            print(f"FAIL mbname: bad saved name(s) {names!r}"); return 1
+        if open(os.path.join(out_mb, names[0]), "rb").read() != b"abc":
+            print("FAIL mbname: content mismatch"); return 1
+
+        # duplicate long multibyte names: de-dupe suffix is also inside the 255-byte basename cap
+        port = free_port(); out_dupe = os.path.join(work, "recv8")
+        receivers.append(start_receiver(port, out_dupe, code))
+        dupe_name = "é" * 300
+        dupe_entries = [
+            (json.dumps({"v": 0, "name": dupe_name, "mime": "application/octet-stream",
+                         "size": 1, "index": 0, "count": 2}).encode("utf-8"), b"a"),
+            (json.dumps({"v": 0, "name": dupe_name, "mime": "application/octet-stream",
+                         "size": 1, "index": 1, "count": 2}).encode("utf-8"), b"b"),
+        ]
+        reply = raw_session(port, code, dupe_entries)
+        if reply != "OK":
+            print(f"FAIL dupename: expected OK, got {reply!r}"); return 1
+        names = os.listdir(out_dupe)
+        if len(names) != 2 or any(len(n.encode("utf-8")) > 255 for n in names):
+            print(f"FAIL dupename: bad saved name(s) {names!r}"); return 1
+        bodies = sorted(open(os.path.join(out_dupe, n), "rb").read() for n in names)
+        if bodies != [b"a", b"b"]:
+            print(f"FAIL dupename: content mismatch {bodies!r}"); return 1
+
+        print("PROTOCOL-PASS: happy(3 files incl 0-byte, sha256 match) + reject(ERR:badcode) "
+              "+ zero-file(OK) + meta-violations(ERR: out-of-order, missing index/count) "
+              "+ bad-code-then-good-code retry (listener stays up) + multibyte-name 255-byte cap "
+              "+ duplicate-name suffix cap")
         return 0
     finally:
         for p in receivers:
