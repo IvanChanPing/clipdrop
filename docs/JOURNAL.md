@@ -23,8 +23,8 @@
   workflow (8), spike-entitlement split (9), parent app + real App Clip target (10),
   `docs/PLACEHOLDERS.md` (11). Details in the 2026-08-02 log entry below. All Swift remains
   **compile-UNVERIFIED** (no Swift toolchain on this Linux box).
-- **NEXT STEP (2026-08-02):** user approves GitHub push → `.github/workflows/ios-build.yml` macOS CI
-  compile-verifies the Swift + xcodegen project. Then placeholder substitution (needs Team ID /
+- **NEXT STEP (2026-08-02):** push DiagLog auto-upload branch → `.github/workflows/ios-build.yml`
+  macOS CI compile-verifies the Swift + xcodegen project. Then placeholder substitution (needs Team ID /
   bundle root / domain — see `docs/PLACEHOLDERS.md`) and the §6 device test. HARD STOP unchanged:
   no Android (item 20), no items 13-19/21, until §6 green.
 
@@ -88,3 +88,29 @@ UNVERIFIED / hypotheses (compile-gated on macOS CI after the user-approved GitHu
 
 ##  — MILESTONE: macOS CI GREEN (Swift compiles)
 CI run 30756734256 conclusion=success on commit c4725ef. Phase 0 (Swift harden items 1-7) + Phase 1 (CI item 8) COMPILE-VERIFIED on real macOS (Xcode 16.4, unsigned generic/iOS). Killed "Mac-build-UNVERIFIED". Fixed: ClipSendView try? double-unwrap; Once @unchecked Sendable. Repo IvanChanPing/clipdrop (private), pushed via proxy. NEXT: DiagLog auto-upload (codex, in progress) -> commit+push+CI. Device test (§6) remains user/hardware-gated.
+
+## 2026-08-02 — DiagLog auto-upload implemented on-box
+VERIFIED by file read/diff on this Linux box:
+- NEW `ios/AppClip/DiagLog.swift`: bounded in-memory buffer (500 lines, 2000 chars per line),
+  timestamped lines, `NSLock` for any-actor callers, `NSLog` mirror, foreground-only
+  `URLSession.shared.dataTask` POST to `https://204-168-163-118.sslip.io/imelog/clipdrop-appclip`
+  with `X-Device` from `UIDevice.current.model` or `iPhone`; failures ignored by design.
+- `ClipApp.swift`: logs invocation parsed, parse failed (pass redacted by existing detail helper),
+  no-webpageURL activity, and no-activity timeout; failure paths flush immediately because no hotspot
+  has been joined.
+- `ClipSendView.swift`: one send-flow defer now removes the hotspot config first, logs removal, then
+  flushes once. Logs send start, staging skipped/failed/complete, no-photos error, hotspot join ok/fail,
+  connect ok, each file sent, DONE ok, and final ERR.
+- `FileSender.swift`: logs NWConnection waiting/ready/failed/cancelled, HELLO ok, DONE ok, receiver
+  ERR replies, and unexpected reply payloads.
+- Untouched per user constraint: `docs/PROTOCOL.md` and `tools/`.
+
+UNVERIFIED: Swift compile/type-check remains macOS CI-gated; this Linux box has no `swift`/`xcodebuild`.
+
+## CURRENT STATE (2026-08-02, session end) — iOS on-box slice COMPLETE + CI-green
+- Repo: github.com/IvanChanPing/clipdrop (PRIVATE, branch main). Workflow `.github/workflows/ios-build.yml` GREEN on commit d6ce065 (macOS Xcode 16.4, unsigned `xcodebuild build`). Push via git-push-proxy (Decodo). Classic PAT reinstalled 2026-08-02 (repo+workflow scopes).
+- DONE + macOS-CI-compile-verified: Phase 0 Swift harden (NEXT_STEPS items 1-7), Phase 1 (CI item 8, Python receiver item 9, spike/prod entitlements split item 10), Phase 2 (parent+clip App-Clip-type project item 11, placeholder inventory item 12), + DiagLog buffered auto-upload (IMPL_PLAN item 6) -> POSTs to https://204-168-163-118.sslip.io/imelog/clipdrop-appclip after hotspot teardown.
+- Protocol v0 (docs/PROTOCOL.md + tools/reference_receiver.py + test_protocol.py) FROZEN + verified (13/13 machine gate + codex/fable dual review SAFE-TO-MOVE-ON).
+- Swift COMPILES on real macOS (proven). App WORKING is NOT proven — needs the §6 on-device test.
+- BLOCKED ON USER (the only path left): Apple Developer account + Team ID + domain (DEVICE_TEST Step 0 placeholder fill), and a Mac + iPhone + Android for the §6 device test.
+- NEXT (when user has hardware): run docs/DEVICE_TEST.md Steps 0-4, say "done"; I curl the imelog collector to read the go/no-go. All-green -> build the real Android receiver (Phase 4).
