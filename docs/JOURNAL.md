@@ -114,3 +114,6 @@ UNVERIFIED: Swift compile/type-check remains macOS CI-gated; this Linux box has 
 - Swift COMPILES on real macOS (proven). App WORKING is NOT proven — needs the §6 on-device test.
 - BLOCKED ON USER (the only path left): Apple Developer account + Team ID + domain (DEVICE_TEST Step 0 placeholder fill), and a Mac + iPhone + Android for the §6 device test.
 - NEXT (when user has hardware): run docs/DEVICE_TEST.md Steps 0-4, say "done"; I curl the imelog collector to read the go/no-go. All-green -> build the real Android receiver (Phase 4).
+
+## 2026-08-02 — NFC Local-Experience plan (no App Store) delivered
+VERIFIED on disk this session: parent+clip targets real (`project.yml` clip = application.on-demand-install-capable), entitlements split done, CI builds both schemes, DiagLog + UX item 19 committed (96d1b84). Remaining for NFC tap test = placeholder substitution (TEAMID + bundle root only; domain NOT needed), portal App IDs/app-group/capabilities, Mac build+install, Local Experience registration, NDEF URI tag write (URL must string-prefix-match the registered prefix). Doc correction: MAKE_OR_BREAK §5 "Domain + AASA needed for the real NFC invocation" is WRONG for local-experience NFC — AASA only for Safari banner/Messages/production App-Store path. Plan delivered in chat 2026-08-02.

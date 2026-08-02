@@ -11,7 +11,9 @@ Grounded in the actual code: invocation URL contract = `ios/AppClip/Invocation.s
 ## What you need (one-time)
 - **Apple Developer Program** membership; an **App ID** (parent, e.g. `com.example.clipdrop`) + an **App
   Clip** App ID (`....Clip`) with capabilities: **App Clips**, **Associated Domains**, **Hotspot
-  Configuration**, **App Groups**.
+  Configuration**, **App Groups**. (Associated Domains is needed only because `AppClip.entitlements`
+  names `appclips:example.com`; the tag/QR local-experience path itself does not use it — you may drop
+  that entitlement block for a dev build. You do **not** need to own the domain.)
 - A **Mac + Xcode**, an **iPhone** (dev-trusted), and an **Android phone** that can start a hotspot.
 - `brew install xcodegen`.
 
@@ -50,10 +52,14 @@ Build the invocation URL (this is exactly what `Invocation.swift` parses) and ma
 ```
 https://example.com/s?ssid=<SSID>&pass=<PASS>&host=<GATEWAY_IP>&port=9999&code=428913&name=Pixel
 ```
-(`qrencode -o clip.png "<that URL>"`, or any QR site.)
+Then trigger it **either** way — both launch the same local experience, no domain / AASA / review:
+- **NFC (the intended trigger):** write that URL to a tag as a **single NDEF URI record (RTD `U`)** — e.g.
+  "NFC Tools" ▸ Write ▸ URL. Use NTAG215/216 (NTAG213's ~132 usable bytes is tight for this URL). The tag
+  URL must **string-prefix-match** the registered URL prefix; the query params ride through untouched.
+- **QR:** `qrencode -o clip.png "<that URL>"`, or any QR site.
 
 ## Step 4 — run the test (§6 a–e)
-Scan the QR with the iPhone **Camera app**, then:
+**Tap the tag** to the top of the iPhone (unlocked, screen on) — or scan the QR with the **Camera app** — then:
 - **(a)** an **App Clip card** appears (NOT a Safari page). ← if Safari instead, the Local Experience
   prefix/bundle-id is wrong.
 - **(b)** tap **Open** → the clip launches showing "Send photos to Pixel" (proves the URL params parsed).

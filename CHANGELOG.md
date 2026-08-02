@@ -15,3 +15,5 @@
 - Reference receiver enforces required META index/count, byte-safe 255-byte name/dedupe caps, mime validation, and unique mkstemp temp files, with PROTOCOL.md and tests updated to match.
 
 - Terminate the receiver subprocess when it fails to come up and drain its stderr in the protocol test; note per-file (non-transactional) atomicity in PROTOCOL.md.
+
+- Document NFC-tag App Clip invocation via local experience and correct the docs that wrongly required a domain + AASA for it

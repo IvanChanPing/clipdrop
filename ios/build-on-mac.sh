@@ -21,6 +21,9 @@ xcodebuild -list -project ClipDrop.xcodeproj
 #   iPhone Settings -> Developer -> App Clips Testing / Local Experience:
 #     URL prefix: https://example.com/s
 #     Bundle ID:  com.example.clipdrop.Clip
-#   Make a QR of:  https://example.com/s?ssid=..&pass=..&host=..&port=..&code=..&name=Pixel
-#   Scan it with the Camera app -> the App Clip card should appear.
+#   Invocation URL: https://example.com/s?ssid=..&pass=..&host=..&port=..&code=..&name=Pixel
+#   Trigger it either way -- both work off the local experience, no domain/AASA/review:
+#     QR  : make a QR of that URL, scan with the Camera app
+#     NFC : write that URL to a tag as a single NDEF URI record (RTD 'U'), tap the iPhone to it
+#   -> the App Clip card should appear (NOT a Safari page).
 echo "==> see docs/MAKE_OR_BREAK.md §6 for the full device test."

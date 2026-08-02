@@ -52,8 +52,10 @@ Anything marked **[device]** needs a real Mac + iPhone + Android to close; docs 
   Configuration, App Groups) + an **App ID** `com.example.clipdrop` with an **App Clip** `...clip`.
 - A **Mac + Xcode** to build/sign/run on a real iPhone (dev provisioning, no App Store review needed for the
   local-experience test).
-- **Domain + AASA** only needed for the *real* NFC/QR invocation; the **local-experience** preview can test
-  the card + params **without** the domain. Ship `aasa/apple-app-site-association` when the domain exists.
+- **Domain + AASA** are **NOT** needed for the NFC-tag / QR / App Clip Code invocation. Apple: a registered
+  **local experience** launches from a tag/QR/Clip Code with no Associated Domains entitlement and no website
+  association. AASA is required only for the Safari Smart App Banner / website / Messages routes (which also
+  need App Store review + release). Ship `aasa/apple-app-site-association` when the domain exists.
 
 ## 6. THE DEVICE TEST that closes the make-or-break **[device]**
 Order, on a Mac with a real iPhone + a real Android phone:

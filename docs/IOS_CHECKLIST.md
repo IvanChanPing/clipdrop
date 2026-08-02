@@ -59,7 +59,9 @@ Linux box; `[Mac]` = needs Xcode; `[user]` = user-provided prerequisite; `[devic
 ## Phase 4 — Harden to a product (post-green only) `[Mac]`
 17. **Domain + AASA** at `https://<domain>/.well-known/apple-app-site-association` with real
     `TEAMID.com.<domain>.clipdrop.Clip` + `/s` path; re-verify the card fires from a **real** universal
-    link + an NFC tag (CDN cache delay, `appclips` key format are separately-failable).
+    link + an NFC tag (CDN cache delay, `appclips` key format are separately-failable). NOTE: the NFC-tag
+    invocation itself does **not** wait for this phase — a tag launches the dev-signed clip today via a
+    local experience (no domain, no AASA, no review); this item only covers the *public* universal-link path.
 18. **Protocol v1:** TLS-PSK derived from `code` (`NWProtocolTLS.Options` +
     `sec_protocol_options_add_pre_shared_key`); protocol versioning; authenticated handshake; per-chunk
     progress frames (removes the per-photo memory ceiling, gives resume a foothold); receiver
