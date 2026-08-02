@@ -43,16 +43,29 @@ All integers big-endian. All text UTF-8.
    - `ERR:<reason>` → receiver failed (e.g. `ERR:disk`, `ERR:short`); sender surfaces the error, does
      NOT claim success.
 
+## Limits (normative — both sides enforce)
+- A control frame length `N` MUST be ≤ 65536 (64 KiB). Reject a larger `N` — including the HELLO
+  frame, *before* the code is checked — and do not allocate it.
+- `size` MUST be an integer with `0 ≤ size ≤ 4 GiB`. Reject otherwise.
+- The receiver sets a read timeout (reference: 30 s) so a stalled peer cannot hang it.
+- The receiver MUST reduce `name` to its basename, replace an empty/`.`/`..` result with a generated
+  name, and de-dupe against existing files — never trust the sender's path.
+- The sender MUST transmit exactly `size` bytes as measured at META time (a file that changes size
+  mid-send desyncs the stream).
+- `ERR:<reason>` strings are informational only; the sender branches on `OK` vs not-`OK`.
+
 ## Receiver algorithm (normative)
 ```
-read HELLO control frame; if payload != "HI:"+expected_code: send "ERR:badcode"; close.
+set a read timeout on the connection
+read HELLO control frame (N ≤ 64 KiB); if payload != "HI:"+expected_code: send "ERR:badcode"; close.
 send "OK"
 loop:
     read 4-byte length N
-    if N == 0: break            # DONE
-    meta = json.loads(read N bytes)
-    data = read exactly meta["size"] bytes
-    save data as meta["name"]
+    if N == 0: break                       # DONE
+    if N > 64 KiB: send "ERR:badmeta"; close
+    meta = json.loads(read N bytes); require meta.v == 0 and 0 <= meta.size <= 4 GiB
+    name = basename(meta.name); if name in ("", ".", ".."): name = generated
+    STREAM exactly meta.size bytes straight to disk under a de-duped path (do NOT buffer in RAM)
 send "OK" (or "ERR:<reason>" on failure)
 ```
 

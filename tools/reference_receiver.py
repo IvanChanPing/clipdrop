@@ -18,6 +18,9 @@ import os
 import socket
 import sys
 
+MAX_CTRL = 64 * 1024                  # max HELLO/META/reply control-frame size
+MAX_FILE = 4 * 1024 * 1024 * 1024     # 4 GiB per-file cap
+
 
 def recv_exact(sock: socket.socket, n: int) -> bytes:
     """Read exactly n bytes or raise — TCP may deliver a frame across several segments."""
@@ -37,10 +40,13 @@ def send_frame(sock: socket.socket, payload: bytes) -> None:
 def recv_frame(sock: socket.socket) -> bytes:
     """Read one control frame; returns b'' for the DONE (N==0) marker."""
     n = int.from_bytes(recv_exact(sock, 4), "big")
+    if n > MAX_CTRL:
+        raise ValueError(f"control frame too large: {n}")
     return recv_exact(sock, n) if n > 0 else b""
 
 
 def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: bool) -> None:
+    conn.settimeout(30)  # a stalled peer must not hang the single-threaded accept loop forever
     hello = recv_frame(conn)
     print(f"[recv] HELLO {hello!r}", file=sys.stderr)
     ok = (not reject_code) and hello == f"HI:{expected_code}".encode()
@@ -57,21 +63,36 @@ def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: b
             n = int.from_bytes(recv_exact(conn, 4), "big")
             if n == 0:  # DONE marker (a 0-length control frame)
                 break
+            if n > MAX_CTRL:
+                raise ValueError(f"meta frame too large: {n}")
             meta = json.loads(recv_exact(conn, n).decode("utf-8"))
-            data = recv_exact(conn, int(meta["size"]))
+            if not isinstance(meta, dict) or meta.get("v") != 0:
+                raise ValueError("bad or unversioned META")
+            size = meta.get("size")
+            if not isinstance(size, int) or size < 0 or size > MAX_FILE:
+                raise ValueError(f"bad size: {size!r}")
             # sanitize the suggested name to a basename so a hostile name can't escape out_dir
-            name = os.path.basename(str(meta.get("name", "file")))
+            name = os.path.basename(str(meta.get("name", "")).strip())
+            if name in ("", ".", ".."):
+                name = f"file_{len(saved)}"
             path = os.path.join(out_dir, name)
             i = 1
             stem, ext = os.path.splitext(name)
             while os.path.exists(path):  # de-dupe like the OS: "IMG_0001 (1).heic"
                 path = os.path.join(out_dir, f"{stem} ({i}){ext}")
                 i += 1
+            # stream size bytes straight to disk (never buffer a whole file in RAM)
+            remaining = size
             with open(path, "wb") as f:
-                f.write(data)
+                while remaining > 0:
+                    chunk = conn.recv(min(65536, remaining))
+                    if not chunk:
+                        raise ConnectionError("peer closed mid-file")
+                    f.write(chunk)
+                    remaining -= len(chunk)
             saved.append(path)
             print(f"[recv] file {meta.get('index')}/{meta.get('count')} "
-                  f"{name} {len(data)}B -> {path}", file=sys.stderr)
+                  f"{name} {size}B -> {path}", file=sys.stderr)
     except (OSError, ValueError, KeyError) as exc:
         send_frame(conn, f"ERR:{type(exc).__name__}".encode())
         print(f"[recv] failure -> ERR: {exc}", file=sys.stderr)
@@ -100,7 +121,7 @@ def main() -> None:
         print(f"[recv] connection from {addr}", file=sys.stderr)
         try:
             handle(conn, args.code, args.out, args.reject_code)
-        except ConnectionError as exc:
+        except (ConnectionError, ValueError, socket.timeout) as exc:
             print(f"[recv] connection error: {exc}", file=sys.stderr)
         finally:
             conn.close()

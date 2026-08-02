@@ -9,6 +9,7 @@ STATUS: this IS the verification — run it, read PROTOCOL-PASS.
 """
 import hashlib
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -80,7 +81,7 @@ def main() -> int:
 
     # --- wrong-code reject path ---
     port = free_port()
-    rx = start_receiver(port, os.path.join(work, "recv2"), code, reject=True)
+    rx = start_receiver(port, os.path.join(work, "recv2"), code)  # correct code -> exercises the real hello== compare
     result = subprocess.run(
         [sys.executable, os.path.join(HERE, "mimic_sender.py"),
          "--host", "127.0.0.1", "--port", str(port), "--code", "000000", "--files", src[0]],
@@ -90,6 +91,7 @@ def main() -> int:
         print(f"FAIL reject: expected ERR:badcode, got {result.stdout.strip()!r}")
         return 1
 
+    shutil.rmtree(work, ignore_errors=True)
     print("PROTOCOL-PASS: happy(3 files incl 0-byte, sha256 match) + reject(ERR:badcode)")
     return 0
 

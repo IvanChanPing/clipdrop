@@ -71,7 +71,7 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=9999)
     ap.add_argument("--code", default="428913")
-    ap.add_argument("--files", nargs="+", required=True)
+    ap.add_argument("--files", nargs="*", default=[])  # 0 files allowed: HELLO -> DONE
     args = ap.parse_args()
     result = send(args.host, args.port, args.code, args.files)
     print(result)

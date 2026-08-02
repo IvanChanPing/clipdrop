@@ -7,3 +7,5 @@
 - Update JOURNAL.md NEXT STEP to reference the ordered EXECUTION_PLAN A0–A6 on-box steps
 
 - Add ClipDrop iOS checklist, implementation plan, research findings, PROTOCOL.md v0, and Python protocol tools (reference receiver, mimic sender, tests)
+
+- Harden protocol receiver with frame/size limits, read timeout, streamed-to-disk writes, and 0-file support; document the limits as normative
