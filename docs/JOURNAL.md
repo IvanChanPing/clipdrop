@@ -85,3 +85,6 @@ UNVERIFIED / hypotheses (compile-gated on macOS CI after the user-approved GitHu
   `$(CONTENTS_FOLDER_PATH)/AppClips` (IOS_IMPL_PLAN item 11: confirm in generated pbxproj on Mac).
 - DiagLog/imelog auto-upload from IOS_IMPL_PLAN item 6 was NOT built (NEXT_STEPS item 6 scoped it
   to launch state + timeout + redacted parse diagnostics only) — flag for a future pass.
+
+##  — MILESTONE: macOS CI GREEN (Swift compiles)
+CI run 30756734256 conclusion=success on commit c4725ef. Phase 0 (Swift harden items 1-7) + Phase 1 (CI item 8) COMPILE-VERIFIED on real macOS (Xcode 16.4, unsigned generic/iOS). Killed "Mac-build-UNVERIFIED". Fixed: ClipSendView try? double-unwrap; Once @unchecked Sendable. Repo IvanChanPing/clipdrop (private), pushed via proxy. NEXT: DiagLog auto-upload (codex, in progress) -> commit+push+CI. Device test (§6) remains user/hardware-gated.

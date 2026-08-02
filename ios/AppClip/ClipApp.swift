@@ -29,12 +29,22 @@ struct ClipApp: App {
                 }
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
-                if let url = activity.webpageURL { handle(url) }
+                if let url = activity.webpageURL {
+                    handle(url)
+                } else {
+                    DiagLog.log("invocation activity missing webpageURL")
+                    DiagLog.flush()
+                    launch = .parseFailed("activity had no webpageURL")
+                }
             }
             .onOpenURL { url in handle(url) }
             .task {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
-                if case .waiting = launch { launch = .noActivity }
+                if case .waiting = launch {
+                    DiagLog.log("invocation timeout no activity")
+                    DiagLog.flush()
+                    launch = .noActivity
+                }
             }
         }
     }
@@ -42,9 +52,13 @@ struct ClipApp: App {
     /// Single handler for both invocation routes; parse failures surface with `pass` redacted.
     private func handle(_ url: URL) {
         if let inv = Invocation(url: url) {
+            DiagLog.log("invocation parsed host=\(inv.host) port=\(inv.port) ssid=\(inv.ssid) name=\(inv.name)")
             launch = .launched(inv)
         } else {
-            launch = .parseFailed(Self.parseFailureDetail(url))
+            let detail = Self.parseFailureDetail(url)
+            DiagLog.log("invocation parse-failed \(detail)")
+            DiagLog.flush()
+            launch = .parseFailed(detail)
         }
     }
 

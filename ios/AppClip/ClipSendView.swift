@@ -39,7 +39,17 @@ struct ClipSendView: View {
     }
 
     private func send() async {
-        sending = true; defer { sending = false }
+        sending = true
+        var joinedHotspot = false
+        defer {
+            if joinedHotspot {
+                HotspotJoiner.remove(ssid: invocation.ssid)
+                DiagLog.log("hotspot config removed ssid=\(invocation.ssid)")
+            }
+            DiagLog.flush()
+            sending = false
+        }
+        DiagLog.log("send started picks=\(picks.count) host=\(invocation.host) port=\(invocation.port) ssid=\(invocation.ssid)")
 
         // Stage every pick to a temp file BEFORE joining the hotspot: iCloud-backed originals
         // need internet and the hotspot has none. Keep only metadata — never all bytes in RAM.
@@ -52,29 +62,39 @@ struct ClipSendView: View {
             let ext = type?.preferredFilenameExtension ?? "jpg"
             let mime = type?.preferredMIMEType ?? "application/octet-stream"
             guard let data = try? await item.loadTransferable(type: Data.self) else {
-                skipped += 1; continue
+                skipped += 1
+                DiagLog.log("stage skipped index=\(i)")
+                continue
             }
             let url = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
             do { try data.write(to: url) } catch {
+                DiagLog.log("stage failed index=\(i) error=\(error.localizedDescription)")
                 status = "Couldn't stage photos: \(error.localizedDescription)"; return
             }
             staged.append(StagedFile(url: url, size: Int64(data.count), ext: ext, mime: mime))
         }
-        guard !staged.isEmpty else { status = "No photos loaded"; return }
+        DiagLog.log("stage complete staged=\(staged.count) skipped=\(skipped)")
+        guard !staged.isEmpty else {
+            DiagLog.log("done err no photos loaded")
+            status = "No photos loaded"; return
+        }
 
         status = "Joining \(invocation.ssid)…"
         do {
             try await HotspotJoiner.join(ssid: invocation.ssid, pass: invocation.pass)
+            joinedHotspot = true
+            DiagLog.log("hotspot join ok ssid=\(invocation.ssid)")
         } catch {
+            DiagLog.log("hotspot join failed ssid=\(invocation.ssid) error=\(error.localizedDescription)")
             status = "Wi-Fi join failed: \(error.localizedDescription)"; return
         }
-        defer { HotspotJoiner.remove(ssid: invocation.ssid) }
 
         status = "Connecting to \(invocation.host):\(invocation.port)…"
         do {
             let sender = FileSender(host: invocation.host, port: invocation.port, code: invocation.code)
             try await sender.connect()
+            DiagLog.log("connect ok host=\(invocation.host) port=\(invocation.port)")
             let totalBytes = staged.reduce(Int64(0)) { $0 + $1.size }
             var sentBytes: Int64 = 0
             for (i, file) in staged.enumerated() {
@@ -90,12 +110,15 @@ struct ClipSendView: View {
                     progress = totalBytes > 0 ? Double(sentBytes) / Double(totalBytes) : 1
                 }
                 status = "Sent \(i + 1)/\(staged.count)"
+                DiagLog.log("file sent index=\(i) size=\(file.size) name=IMG_\(String(format: "%04d", i)).\(file.ext)")
             }
             try await sender.finish()       // waits for the DONE OK — only then claim Done
+            DiagLog.log("done ok sent=\(staged.count) skipped=\(skipped)")
             status = skipped > 0
                 ? "Done — sent \(staged.count) photo(s); \(skipped) couldn't be loaded"
                 : "Done — sent \(staged.count) photo(s)"
         } catch {
+            DiagLog.log("done err \(error.localizedDescription)")
             status = "Joined Wi-Fi but couldn't reach \(invocation.host):\(invocation.port): \(error.localizedDescription)"
         }
     }

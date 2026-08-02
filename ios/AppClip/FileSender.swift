@@ -53,19 +53,22 @@ final class FileSender {
                     guard !once.done else { return }
                     once.done = true
                     conn?.stateUpdateHandler = nil   // drop the continuation capture
+                    DiagLog.log("connect ready")
                     cont.resume()
                 case .failed(let e):
                     guard !once.done else { return }
                     once.done = true
                     conn?.stateUpdateHandler = nil
+                    DiagLog.log("connect failed \(String(describing: e))")
                     cont.resume(throwing: e)
                 case .cancelled:                     // only our timeout cancels during connect
                     guard !once.done else { return }
                     once.done = true
                     conn?.stateUpdateHandler = nil
+                    DiagLog.log("connect cancelled timeout")
                     cont.resume(throwing: SendError.timeout)
                 case .waiting(let e):
-                    NSLog("ClipDrop connect waiting: %@", String(describing: e))
+                    DiagLog.log("connect waiting \(String(describing: e))")
                 default:
                     break
                 }
@@ -77,6 +80,7 @@ final class FileSender {
         }
         try await rawSend(Data(("HI:" + code).utf8))
         try await awaitReply()                       // HELLO reply: OK or ERR:badcode
+        DiagLog.log("hello ok")
     }
 
     /// Per-file META control frame (PROTOCOL.md v0). Exactly `size` raw bytes must follow via sendRaw.
@@ -92,6 +96,7 @@ final class FileSender {
     func finish() async throws {
         try await rawSend(Data())          // 0-length frame = DONE
         try await awaitReply()             // DONE reply: OK (all saved) or ERR:<reason>
+        DiagLog.log("done ok")
         conn.cancel()
     }
 
@@ -146,7 +151,12 @@ final class FileSender {
             throw SendError.protocolViolation
         }
         if text == "OK" { return }
-        if text.hasPrefix("ERR:") { throw SendError.rejected(String(text.dropFirst(4))) }
+        if text.hasPrefix("ERR:") {
+            let reason = String(text.dropFirst(4))
+            DiagLog.log("receiver err \(reason)")
+            throw SendError.rejected(reason)
+        }
+        DiagLog.log("protocol violation reply=\(text)")
         throw SendError.protocolViolation
     }
 }
