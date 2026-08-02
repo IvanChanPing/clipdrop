@@ -62,6 +62,8 @@ All integers big-endian. All text UTF-8.
   MUST be a string ≤ 255 chars; an over-long `name` is truncated to 255 bytes by the sanitizer.
 - The receiver MUST stream to a temporary file and atomically rename it onto the final path only after
   exactly `size` bytes arrive — a truncated/aborted transfer leaves no file under the real name.
+  This is per-file atomicity, not a per-session transaction. If a session aborts with `ERR`, files
+  already fully received remain on disk; there is no session rollback.
 - The sender MUST transmit exactly `size` bytes as measured at META time (a file that changes size
   mid-send desyncs the stream).
 - The code comparison SHOULD be constant-time (`hmac.compare_digest`). A bad-code HELLO closes only

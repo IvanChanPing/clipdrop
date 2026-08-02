@@ -18,6 +18,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -38,13 +39,25 @@ def free_port() -> int:
     return p
 
 
+def _drain(pipe) -> None:
+    for _ in pipe:
+        pass
+
+
 def start_receiver(port: int, out: str, code: str) -> subprocess.Popen:
     args = [sys.executable, os.path.join(HERE, "reference_receiver.py"),
             "--host", "127.0.0.1", "--port", str(port), "--code", code, "--out", out]
     p = subprocess.Popen(args, stderr=subprocess.PIPE, text=True)
     for line in p.stderr:  # block on the receiver's own "listening" line (no throwaway connection)
         if "listening" in line:
+            threading.Thread(target=_drain, args=(p.stderr,), daemon=True).start()
             return p
+    p.terminate()
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
     raise RuntimeError("receiver did not come up")
 
 

@@ -13,3 +13,5 @@
 - Harden the reference receiver and mimic sender (atomic .part rename, name sanitization, MAX_FILES/bool-size rejection, constant-time code check) and document the v0 limits in PROTOCOL.md
 
 - Reference receiver enforces required META index/count, byte-safe 255-byte name/dedupe caps, mime validation, and unique mkstemp temp files, with PROTOCOL.md and tests updated to match.
+
+- Terminate the receiver subprocess when it fails to come up and drain its stderr in the protocol test; note per-file (non-transactional) atomicity in PROTOCOL.md.
