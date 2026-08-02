@@ -13,6 +13,7 @@ RUN:  python3 reference_receiver.py --port 9999 --code 428913 --out /tmp/clipdro
 STATUS: on-box runnable + tested via tools/test_protocol.py (PROTOCOL-PASS). Device path untested.
 """
 import argparse
+import hmac
 import json
 import os
 import socket
@@ -20,6 +21,8 @@ import sys
 
 MAX_CTRL = 64 * 1024                  # max HELLO/META/reply control-frame size
 MAX_FILE = 4 * 1024 * 1024 * 1024     # 4 GiB per-file cap
+MAX_FILES = 10000                     # max files per session (disk-fill guard)
+MAX_NAME = 255                        # max filename bytes after sanitization
 
 
 def recv_exact(sock: socket.socket, n: int) -> bytes:
@@ -49,7 +52,7 @@ def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: b
     conn.settimeout(30)  # a stalled peer must not hang the single-threaded accept loop forever
     hello = recv_frame(conn)
     print(f"[recv] HELLO {hello!r}", file=sys.stderr)
-    ok = (not reject_code) and hello == f"HI:{expected_code}".encode()
+    ok = (not reject_code) and hmac.compare_digest(hello, f"HI:{expected_code}".encode())
     if not ok:
         send_frame(conn, b"ERR:badcode")
         print("[recv] rejected HELLO -> ERR:badcode", file=sys.stderr)
@@ -65,14 +68,17 @@ def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: b
                 break
             if n > MAX_CTRL:
                 raise ValueError(f"meta frame too large: {n}")
+            if len(saved) >= MAX_FILES:
+                raise ValueError("too many files")
             meta = json.loads(recv_exact(conn, n).decode("utf-8"))
             if not isinstance(meta, dict) or meta.get("v") != 0:
                 raise ValueError("bad or unversioned META")
             size = meta.get("size")
-            if not isinstance(size, int) or size < 0 or size > MAX_FILE:
-                raise ValueError(f"bad size: {size!r}")
-            # sanitize the suggested name to a basename so a hostile name can't escape out_dir
-            name = os.path.basename(str(meta.get("name", "")).strip())
+            if not isinstance(size, int) or isinstance(size, bool) or size < 0 or size > MAX_FILE:
+                raise ValueError(f"bad size: {size!r}")  # bool is an int subclass -> reject it too
+            # sanitize name: drop control chars, treat "\\" as a separator, basename, cap length, fallback
+            raw = "".join(c for c in str(meta.get("name", "")) if c >= " ").replace("\\", "/").strip()
+            name = os.path.basename(raw)[:MAX_NAME]
             if name in ("", ".", ".."):
                 name = f"file_{len(saved)}"
             path = os.path.join(out_dir, name)
@@ -81,15 +87,25 @@ def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: b
             while os.path.exists(path):  # de-dupe like the OS: "IMG_0001 (1).heic"
                 path = os.path.join(out_dir, f"{stem} ({i}){ext}")
                 i += 1
-            # stream size bytes straight to disk (never buffer a whole file in RAM)
+            # stream to a .part temp, atomically rename onto the final path only after ALL size bytes
+            # arrive -> a truncated/aborted transfer never leaves a partial file under the real name.
+            tmp = path + ".part"
             remaining = size
-            with open(path, "wb") as f:
-                while remaining > 0:
-                    chunk = conn.recv(min(65536, remaining))
-                    if not chunk:
-                        raise ConnectionError("peer closed mid-file")
-                    f.write(chunk)
-                    remaining -= len(chunk)
+            try:
+                with open(tmp, "wb") as f:
+                    while remaining > 0:
+                        chunk = conn.recv(min(65536, remaining))
+                        if not chunk:
+                            raise ConnectionError("peer closed mid-file")
+                        f.write(chunk)
+                        remaining -= len(chunk)
+                os.replace(tmp, path)  # atomic on POSIX
+            except BaseException:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
             saved.append(path)
             print(f"[recv] file {meta.get('index')}/{meta.get('count')} "
                   f"{name} {size}B -> {path}", file=sys.stderr)

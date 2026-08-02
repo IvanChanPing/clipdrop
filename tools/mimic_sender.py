@@ -32,6 +32,8 @@ def recv_exact(sock: socket.socket, n: int) -> bytes:
 
 def recv_frame(sock: socket.socket) -> bytes:
     n = int.from_bytes(recv_exact(sock, 4), "big")
+    if n > 64 * 1024:  # enforce PROTOCOL.md's control-frame cap (both sides enforce it)
+        raise ValueError(f"control frame too large: {n}")
     return recv_exact(sock, n) if n > 0 else b""
 
 
@@ -56,12 +58,14 @@ def send(host: str, port: int, code: str, files: list[str]) -> str:
                 "count": len(files),
             }
             send_frame(s, json.dumps(meta).encode("utf-8"))
+            remaining = size  # send EXACTLY `size` bytes (the value in META), even if the file grew
             with open(path, "rb") as f:  # stream from disk, never whole file in RAM
-                while True:
-                    b = f.read(CHUNK)
+                while remaining > 0:
+                    b = f.read(min(CHUNK, remaining))
                     if not b:
-                        break
+                        raise IOError(f"{path} shrank below its stated size")
                     s.sendall(b)
+                    remaining -= len(b)
         send_frame(s, b"")            # DONE (0-length control frame)
         return recv_frame(s).decode(errors="replace")  # "OK" or "ERR:<reason>"
 

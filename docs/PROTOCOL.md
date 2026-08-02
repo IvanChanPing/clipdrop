@@ -46,13 +46,21 @@ All integers big-endian. All text UTF-8.
 ## Limits (normative — both sides enforce)
 - A control frame length `N` MUST be ≤ 65536 (64 KiB). Reject a larger `N` — including the HELLO
   frame, *before* the code is checked — and do not allocate it.
-- `size` MUST be an integer with `0 ≤ size ≤ 4 GiB`. Reject otherwise.
+- `size` MUST be a non-negative integer (not a bool) with `0 ≤ size ≤ 4 GiB`. Reject otherwise.
+- A session carries at most 10000 files; reject beyond that.
 - The receiver sets a read timeout (reference: 30 s) so a stalled peer cannot hang it.
-- The receiver MUST reduce `name` to its basename, replace an empty/`.`/`..` result with a generated
-  name, and de-dupe against existing files — never trust the sender's path.
+- The receiver MUST sanitize `name`: strip control chars and `\`, take the basename, cap it at 255
+  bytes, replace an empty/`.`/`..` result with a generated name, and de-dupe against existing files —
+  never trust the sender's path. `index`/`count` are advisory (progress only), not enforced.
+- The receiver MUST stream to a temporary file and atomically rename it onto the final path only after
+  exactly `size` bytes arrive — a truncated/aborted transfer leaves no file under the real name.
 - The sender MUST transmit exactly `size` bytes as measured at META time (a file that changes size
   mid-send desyncs the stream).
+- The code comparison SHOULD be constant-time (`hmac.compare_digest`).
 - `ERR:<reason>` strings are informational only; the sender branches on `OK` vs not-`OK`.
+- v0 has NO per-file integrity check (no sha256): accepted because the transfer is a single, trusted,
+  one-shot exchange over the receiver-hosted hotspot and TCP guards transport corruption. v1 adds a
+  per-file sha256 in META + a FILE_OK ACK.
 
 ## Receiver algorithm (normative)
 ```
@@ -65,7 +73,8 @@ loop:
     if N > 64 KiB: send "ERR:badmeta"; close
     meta = json.loads(read N bytes); require meta.v == 0 and 0 <= meta.size <= 4 GiB
     name = basename(meta.name); if name in ("", ".", ".."): name = generated
-    STREAM exactly meta.size bytes straight to disk under a de-duped path (do NOT buffer in RAM)
+    STREAM exactly meta.size bytes to a temp file, then atomically rename onto a de-duped path
+        (never buffer in RAM; no partial file ever appears under the real name)
 send "OK" (or "ERR:<reason>" on failure)
 ```
 
