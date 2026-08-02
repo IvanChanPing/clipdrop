@@ -44,7 +44,7 @@ final class FileSender {
     /// One-shot connect: resumes exactly once, on .ready/.failed/.cancelled/timeout. .waiting is
     /// transient (the post-hotspot-join settle: .preparing -> .waiting -> .ready) — log, keep waiting.
     func connect(timeout: TimeInterval = 20) async throws {
-        final class Once { var done = false }
+        final class Once: @unchecked Sendable { var done = false }  // all access on the serial `queue`
         let once = Once()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             conn.stateUpdateHandler = { [weak conn] state in

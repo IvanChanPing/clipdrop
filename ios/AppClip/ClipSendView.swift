@@ -51,7 +51,7 @@ struct ClipSendView: View {
             let type = item.supportedContentTypes.first
             let ext = type?.preferredFilenameExtension ?? "jpg"
             let mime = type?.preferredMIMEType ?? "application/octet-stream"
-            guard let data = try? await item.loadTransferable(type: Data.self), let data else {
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
                 skipped += 1; continue
             }
             let url = FileManager.default.temporaryDirectory
