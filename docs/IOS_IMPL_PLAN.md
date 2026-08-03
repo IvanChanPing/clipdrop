@@ -299,3 +299,6 @@ All 13 docs/FIX_LIST.md items satisfied. This turn closed the two failing ones:
 - FIX-4: receiver now ENFORCES META index/count (integer non-bool, 0<=index<count<=MAX_FILES, index==files-received-so-far i.e. monotonic, count stable per session, DONE rejected unless exactly count files when count sent) + MAX_MIME=255 bound; PROTOCOL.md Limits/algorithm made normative (advisory sentence superseded).
 - FIX-11: kept hmac.compare_digest AND added real brute-force guard — MAX_BAD_HELLOS=5, receiver stops listening after 5 bad-code HELLOs; documented in PROTOCOL.md Limits.
 Also: dropped dead reject param from test harness (FIX-12 tail); added 2 test cases (META out-of-order index -> ERR, 5-bad-code lockout -> receiver exits). VERIFIED: python3 tools/verify_fixes.py -> VERIFY-PASS; python3 tools/test_protocol.py -> PROTOCOL-PASS (loopback protocol-level proof; no device UI involved).
+
+> **Correction 2026-08-03:** The FIX-11 `MAX_BAD_HELLOS=5` lockout note above is superseded and must not be implemented. The frozen v0 contract is no global bad-code listener lockout: `docs/PROTOCOL.md:69-72` rejects it as a DoS vector, `tools/test_protocol.py:161-169` asserts a good code succeeds after five bad-code attempts, and `tools/reference_receiver.py:192-199` keeps accepting connections with no `MAX_BAD_HELLOS` state. Android must implement the no-lockout behavior.
+

@@ -1,0 +1,156 @@
+// OShareTokens.swift — ClipDrop SharedUI (Phase 1, docs/ROADMAP.md step 8)
+//
+// WHAT: the O+ Connect design tokens — every colour, dimension and text style the ClipDrop
+// UI is allowed to use. HARD RULE (docs/UX_SOURCE.md): every value here was read out of the
+// OnePlus O+ Connect decompile at /root/agent-work/projects/oneplus_share_fixed/res/ —
+// nothing invented. Each constant cites its source resource (file + resource name).
+// Android dp/sp map 1:1 to iOS pt.
+//
+// USED BY: OShareStrings.swift copy is styled with OShareFont; the Phase-1b views
+// (OSharePanelView, OShareDeviceTile, …) consume OShareColor/OShareDim.
+// STATUS: compile-only until macOS CI runs; visual parity is device/simulator-gated.
+
+import SwiftUI
+import UIKit
+
+/// Android colour resources are #AARRGGBB literals.
+private func argb(_ v: UInt32) -> UIColor {
+    UIColor(red: CGFloat((v >> 16) & 0xff) / 255.0,
+            green: CGFloat((v >> 8) & 0xff) / 255.0,
+            blue: CGFloat(v & 0xff) / 255.0,
+            alpha: CGFloat((v >> 24) & 0xff) / 255.0)
+}
+
+/// Light/dark dynamic colour, mirroring Android `values/` vs `values-night/` qualifiers.
+private func dyn(light: UInt32, dark: UInt32) -> Color {
+    Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? argb(dark) : argb(light) })
+}
+
+private func fixed(_ v: UInt32) -> Color { Color(uiColor: argb(v)) }
+
+/// O+ Connect colours. Sources: res/values/colors.xml and res/values-night/colors.xml
+/// of the oneplus_share_fixed decompile (line numbers from the 2026-08-03 read).
+public enum OShareColor {
+    /// `share_app_text_color` #d9000000 — colors.xml:1679. Panel title (`@id/app_name`,
+    /// OSharePannelTitleStyle). No values-night override exists in the decompile.
+    public static let shareAppText = fixed(0xd900_0000)
+    /// `help_usage_color` — colors.xml:1412 #8c000000 / values-night/colors.xml:439 #73ffffff.
+    /// Subtitle (`@id/local_device_name`) + tips hint text.
+    public static let helpUsage = dyn(light: 0x8c00_0000, dark: 0x73ff_ffff)
+    /// `share_title_color` #8c000000 — colors.xml:1680. "My device" / "Other devices" section labels.
+    /// No values-night override exists in the decompile.
+    public static let shareTitle = fixed(0x8c00_0000)
+    /// `tips_click_color` — colors.xml:1720 #ff0066ff / values-night/colors.xml:448 #ff5c9dff.
+    /// The tappable "Quick guide" link.
+    public static let tipsClick = dyn(light: 0xff00_66ff, dark: 0xff5c_9dff)
+    /// `background_progress_color` #2c000000 — colors.xml:139. Track of COUICircleProgressBar
+    /// (`@id/oshare_progress` in res/layout/device_adapter.xml).
+    public static let backgroundProgress = fixed(0x2c00_0000)
+    /// `coui_popup_list_background_color_no_blur` — colors.xml:1200 #ffffffff /
+    /// values-night/colors.xml:395 #ff1e1e1e. Title-bar background (`@id/title_bar`, res/layout/share.xml).
+    public static let titleBarBackground = dyn(light: 0xffff_ffff, dark: 0xff1e_1e1e)
+    /// `card_solid_color` — colors.xml:153 #fffafafa / values-night/colors.xml:5 #ff2e2e2e.
+    /// Fill of the tip card (res/drawable/card_bg.xml `<solid>`).
+    public static let cardSolid = dyn(light: 0xfffa_fafa, dark: 0xff2e_2e2e)
+    /// `card_stroke_color` — colors.xml:154 #1f000000 / values-night/colors.xml:6 #33ffffff.
+    /// Border of the tip card (res/drawable/card_bg.xml `<stroke>`).
+    public static let cardStroke = dyn(light: 0x1f00_0000, dark: 0x33ff_ffff)
+    /// `#000000` textColor of `@id/oshare_user_name` / `@id/oshare_user_status` —
+    /// res/layout/device_adapter.xml (docs/UX_SOURCE.md §2). Literal in the layout, not a resource.
+    public static let deviceLabelText = fixed(0xff00_0000)
+}
+
+/// O+ Connect dimensions (pt). Source: res/values/dimens.xml of the decompile
+/// (line numbers from the 2026-08-03 read); layout-literal values cite their layout XML.
+public enum OShareDim {
+    // — Title bar (res/layout/share.xml §1a of docs/UX_SOURCE.md) —
+    /// `head_padding` 2dp — dimens.xml:1340. Title-bar paddingTop/Bottom.
+    public static let headPadding: CGFloat = 2
+    /// `title_right_margin` 16dp — dimens.xml:2245. Title-bar marginRight.
+    public static let titleRightMargin: CGFloat = 16
+    /// `arrow_back_padding` 12dp — dimens.xml:111. Padding around `icon_arrow_back`.
+    public static let arrowBackPadding: CGFloat = 12
+
+    // — Content area (res/layout/share.xml §1b) —
+    /// `share_content_height` 222dp — dimens.xml:2093. Fixed height of `@id/share_content`.
+    public static let shareContentHeight: CGFloat = 222
+    /// `scan_width` 161dp — dimens.xml:2089. Searching/closed-state art width.
+    public static let scanWidth: CGFloat = 161
+    /// `scan_height` 115dp — dimens.xml:2087.
+    public static let scanHeight: CGFloat = 115
+    /// `scan_text_margin_top` 16dp — dimens.xml:2088. Gap art → "Searching…" label.
+    public static let scanTextMarginTop: CGFloat = 16
+    /// `share_margin_left` 30dp — dimens.xml:2097. Section-label leading margin.
+    public static let shareMarginLeft: CGFloat = 30
+    /// `share_device_list_margin` 16dp — dimens.xml:2095. Device-list left/right margin.
+    public static let shareDeviceListMargin: CGFloat = 16
+    /// `share_list_margin_title` 8dp — dimens.xml:2096. Gap section label → list.
+    public static let shareListMarginTitle: CGFloat = 8
+    /// `share_recent_margin_bottom` 24dp — dimens.xml:2099. Below the "My device" block.
+    public static let shareRecentMarginBottom: CGFloat = 24
+    /// `help_button_width` 220dp — dimens.xml:1341. "Turn on sharing" COUIButton width.
+    public static let helpButtonWidth: CGFloat = 220
+    /// `share_more_margin_top` 16dp — dimens.xml:2098. Gap message → button in closed state.
+    public static let shareMoreMarginTop: CGFloat = 16
+
+    // — Tips container (res/layout/share.xml §1c) —
+    /// `tips_container_margin` 16dp — dimens.xml:2241.
+    public static let tipsContainerMargin: CGFloat = 16
+    /// `tips_container_margin_bottom` 8dp — dimens.xml:2242.
+    public static let tipsContainerMarginBottom: CGFloat = 8
+    /// `tips_hint_margin` 16dp — dimens.xml:2243. "Device not found?" paddingStart.
+    public static let tipsHintMargin: CGFloat = 16
+    /// `tips_hint_padding` 8dp — dimens.xml:2244. "Device not found?" paddingTop/Bottom.
+    public static let tipsHintPadding: CGFloat = 8
+
+    // — Tip card (res/layout/view_single_tap_with_apple.xml + res/drawable/card_bg.xml) —
+    /// `tip_card_padding` 12dp — dimens.xml:2221.
+    public static let tipCardPadding: CGFloat = 12
+    /// `tip_card_bg_radius` 8dp — dimens.xml:2214. card_bg corner radius.
+    public static let tipCardCornerRadius: CGFloat = 8
+    /// `tip_card_bg_stroke_width` 0.33000004dp — dimens.xml:2215. card_bg border width.
+    public static let tipCardStrokeWidth: CGFloat = 0.33000004
+    /// `tip_card_icon_width` / `tip_card_icon_height` 20dp — dimens.xml:2217-2218.
+    /// tips_icon_ios / tips_icon_info render size.
+    public static let tipCardIconSize: CGFloat = 20
+
+    // — Device tile (res/layout/device_adapter.xml §2 of docs/UX_SOURCE.md) —
+    /// `progress_circle_width` 62dp — dimens.xml:2052. COUICircleProgressBar square.
+    public static let progressCircleWidth: CGFloat = 62
+    /// `device_icon_width` / `device_icon_height` 64dp — dimens.xml:1321/1319. Avatar plate.
+    public static let deviceIconWidth: CGFloat = 64
+    /// `device_icon_padding` 6dp — dimens.xml:1320. Avatar bg/fg padding.
+    public static let deviceIconPadding: CGFloat = 6
+    /// `device_icon_anim_width` / `device_icon_anim_height` 20dp — dimens.xml:1318/1316.
+    /// The send-complete animation overlay.
+    public static let deviceIconAnimWidth: CGFloat = 20
+    /// `device_icon_anim_margin` 20dp — dimens.xml:1317.
+    public static let deviceIconAnimMargin: CGFloat = 20
+    /// `device_subscript_radius` 28dp — dimens.xml:1325. Badge orbit radius around the avatar.
+    public static let deviceSubscriptRadius: CGFloat = 28
+    /// Badge angle 135° — literal on `@id/oshare_device_subscript` in res/layout/device_adapter.xml
+    /// (docs/UX_SOURCE.md §2).
+    public static let deviceSubscriptAngleDegrees: Double = 135
+    /// `device_name_margin_top` 2dp — dimens.xml:1322.
+    public static let deviceNameMarginTop: CGFloat = 2
+    /// `device_name_max_width` 70dp — dimens.xml:1323. Name/status label width cap.
+    public static let deviceNameMaxWidth: CGFloat = 70
+    /// `status_margin_bottom` 10dp — dimens.xml:2107.
+    public static let statusMarginBottom: CGFloat = 10
+}
+
+/// O+ Connect text styles. Sizes from res/values/dimens.xml; weight `sans-serif-medium`
+/// from res/values/styles.xml (OSharePannelTitleStyle / OShareContentTitleStyle,
+/// docs/UX_SOURCE.md §1). Android sp maps to pt at 1x.
+public enum OShareFont {
+    /// OSharePannelTitleStyle — `share_title_size` 18sp (dimens.xml:2103), sans-serif-medium.
+    public static let panelTitle = Font.system(size: 18, weight: .medium)
+    /// OSharePannelSubtitleStyle — `share_subtitle_size` 14sp (dimens.xml:2101), regular.
+    public static let panelSubtitle = Font.system(size: 14)
+    /// OShareContentTitleStyle — `share_scanning_text_size` 16sp (dimens.xml:2100), sans-serif-medium.
+    public static let contentTitle = Font.system(size: 16, weight: .medium)
+    /// TipsHintStyle / TipsTitleStyle body — `share_tip_text_size` 12sp (dimens.xml:2102), regular.
+    public static let tips = Font.system(size: 12)
+    /// Device tile name/status — `status_size` 10sp (dimens.xml:2108), regular.
+    public static let status = Font.system(size: 10)
+}

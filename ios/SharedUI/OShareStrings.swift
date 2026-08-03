@@ -1,0 +1,113 @@
+// OShareStrings.swift — ClipDrop SharedUI (Phase 1, docs/ROADMAP.md step 8)
+//
+// WHAT: the exact O+ Connect UI copy, verbatim from the OnePlus decompile
+// res/values/strings.xml (keys cited per constant; extraction record: docs/UX_SOURCE.md §4).
+// HARD RULE: no invented copy — ClipDrop UI text comes from these constants only.
+// Android positional placeholders (%1$s …) are kept verbatim; use `formatted(_:_:)`
+// to substitute them.
+// STATUS: compile-only until macOS CI runs.
+
+import Foundation
+
+public enum OShareStrings {
+    // — Transfer states (the state machine driving `oshare_user_status`) —
+    /// `main_oshare_state_waiting_send`
+    public static let pending = "Pending"
+    /// `ios_hotspot_connecting`
+    public static let connecting = "Connecting…"
+    /// `ios_hotspot_connecting_sub`
+    public static let connectingSub = "The recipient is connecting to your hotspot."
+    /// `has_received_percent` — substitute %1$s with the percent string.
+    public static let hasReceivedPercent = "%1$s received"
+    /// `oshare_canceling`
+    public static let canceling = "Canceling…"
+    /// `main_oshare_state_cancel`
+    public static let canceled = "Canceled"
+    /// `main_oshare_state_cancel_wait` (three ASCII dots in the source, unlike `oshare_canceling`)
+    public static let cancelingWait = "Canceling..."
+    /// `connect_interruption`
+    public static let disconnected = "Disconnected"
+
+    // — Accept / decline —
+    /// `receive_ack_positive`
+    public static let accept = "Accept"
+    /// `receive_ack_negative`
+    public static let decline = "Decline"
+    /// `confirm_capsule_wait_receive`
+    public static let confirmCapsuleWaitReceive = "Accept"
+    /// `receive_ack_wait`
+    public static let receiveAckWait = "Pending"
+    /// `receive_ack_message_one` — %1$s sender, %2$s first file, %3$s count, %4$s total.
+    public static let receiveAckMessageOne =
+        "\"%1$s\" would like to send you %3$s files including \"%2$s\". %4$s files in total"
+    /// `receive_cancel_title_common`
+    public static let receiveCancelTitle = "Receiving is not complete. Cancel receiving?"
+    /// `receive_continue`
+    public static let receiveContinue = "Continue"
+    /// `receive_cancel`
+    public static let receiveCancel = "Cancel"
+
+    // — iPhone flow —
+    /// `ios_app_name`
+    public static let iosAppName = "O+ Connect"
+    /// `ios_intro_title`
+    public static let introTitle = "Share with iPhone"
+    /// `ios_intro_content`
+    public static let introContent = "Share images, videos, documents, and more with an iPhone."
+    /// `ios_share_iPhone`
+    public static let sendToIPhone = "Send to iPhone?"
+    /// `ios_share_current_device` — %1$s device name, %2$s model.
+    public static let currentDevice = "Current device: %1$s (%2$s)"
+    /// `ios_share_other_device`
+    public static let otherDevices = "Other devices"
+    /// `ios_share_remind_hotspot`
+    public static let remindHotspot =
+        "After the recipient agrees to receive the files, they'll be connected to your hotspot."
+    /// `ios_share_sharing_page`
+    public static let sharingPage = "Share with nearby devices without using mobile data."
+    /// `ios_intro_btn_start_app`
+    public static let startSending = "Start sending"
+    /// `ios_intro_known`
+    public static let gotIt = "Got it"
+    /// `ios_intro_setting_link`
+    public static let howToInstall = "How to install?"
+    /// `ios_click_to_qr`
+    public static let scanToDownload = "Scan to download"
+    /// `ios_intro_detail_new_title1`
+    public static let introStep1 = "Step 1: The other party scans the code"
+    /// `ios_intro_detail_title2`
+    public static let introStep2 = "Step 2: The recipient opens the app"
+    /// `ios_intro_detail_title3`
+    public static let introStep3 = "Step 3: Tap the recipient's profile picture"
+    /// `ios_single_tip_title`
+    public static let iphoneNotFound = "iPhone not found?"
+
+    // — Panel / misc —
+    /// `my_device`
+    public static let myDevice = "My device"
+    /// `searching_device`
+    public static let searchingDevice = "Searching for nearby devices…"
+    /// `share_panel_title`
+    public static let deviceNotFound = "Device not found?"
+    /// `ios_tips_hint`
+    public static let quickGuide = "Quick guide"
+    /// `oplus_share_panel_title`
+    public static let turnOnSharing = "Turn on sharing"
+    /// `cannot_send`
+    public static let cannotSendZeroByte = "Unable to send a zero-byte file"
+    /// `cancel`
+    public static let cancel = "Cancel"
+    /// `hint_transfer_big_file_wlan_disconnect`
+    public static let bigFileWlanDisconnectHint =
+        "Wi-Fi temporarily disconnected to enable fast transfer of large files"
+
+    /// Substitutes Android positional placeholders %1$s, %2$s, … in order.
+    /// e.g. `formatted(hasReceivedPercent, "42%")` -> "42% received".
+    public static func formatted(_ template: String, _ args: String...) -> String {
+        var out = template
+        for (i, arg) in args.enumerated() {
+            out = out.replacingOccurrences(of: "%\(i + 1)$s", with: arg)
+        }
+        return out
+    }
+}
