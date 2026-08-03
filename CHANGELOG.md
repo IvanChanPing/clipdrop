@@ -17,3 +17,8 @@
 - Terminate the receiver subprocess when it fails to come up and drain its stderr in the protocol test; note per-file (non-transactional) atomicity in PROTOCOL.md.
 
 - Document NFC-tag App Clip invocation via local experience and correct the docs that wrongly required a domain + AASA for it
+
+- Add docs/ROADMAP.md with an 11-phase master build plan, D1–D6 decision points, and a corrected no-lockout protocol note.
+
+## 2026-08-03 — Master project roadmap
+- Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).

@@ -1,6 +1,18 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-02)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-03)
+
+**2026-08-03:** Master roadmap WRITTEN → `docs/ROADMAP.md` — 11 phases covering all three
+deliverables (full iOS app, App Clip sender, Android receiver), every step with exact files,
+verification command, and gating tag ([on-box]/[CI]/[Mac]/[device]/[user]). VERIFIED during
+writing: no-lockout contract (`tools/test_protocol.py:161-169` — listener stays up after 5 bad
+codes; `IOS_IMPL_PLAN.md:300`'s MAX_BAD_HELLOS note is STALE). Decision points D1–D6 (OnePlus
+artwork, lottie deps, applicationId, push approvals, NFC route, accept-gate) are in the roadmap.
+**NEXT STEP:** user picks D1/D2 (or approves defaults), then execute ROADMAP.md Phase 1
+(Step 1.1 project.yml SharedUI wiring + 1.2 asset converter) on-box.
+
+---
+
 
 **GOAL:** ClipDrop = full iOS app + App Clip (clip does the SENDING) + Android receiver.
 **UX RULE (HARD, user 2026-08-02):** the UI is **PULLED FROM OnePlus O+ Connect**. Designing ClipDrop
