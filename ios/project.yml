@@ -10,11 +10,22 @@ settings:
   base:
     DEVELOPMENT_TEAM: TEAMID        # <-- your Apple Developer team id
     CODE_SIGN_STYLE: Automatic
+# Lottie renderer for the O+ animations (D2 APPROVED 2026-08-03, docs/ASSET_POLICY.md).
+# Official airbnb SPM distribution repo per the lottie-ios README.
+packages:
+  Lottie:
+    url: https://github.com/airbnb/lottie-spm.git
+    from: 4.6.1
 targets:
   ClipDrop:                         # near-empty parent app — also the future receive-phase host
     type: application
     platform: iOS
-    sources: [Parent]
+    sources:                        # Phase 1 (ROADMAP step 5): parent compiles the shared O+ UI + send core
+      - Parent
+      - path: SharedCore
+        excludes: ["**/*.md"]
+      - path: SharedUI
+        excludes: ["**/*.md"]
     info:
       path: Parent/Info.plist
     entitlements:
@@ -26,10 +37,16 @@ targets:
     dependencies:
       - target: ClipDropClip
         embed: true                 # xcodegen embeds app-clip deps into $(CONTENTS_FOLDER_PATH)/AppClips
+      - package: Lottie
   ClipDropClip:
     type: application.on-demand-install-capable   # real App Clip, embedded in the parent above
     platform: iOS
-    sources: [AppClip]
+    sources:                        # Phase 1 (ROADMAP step 5): clip compiles the shared O+ UI + send core
+      - AppClip
+      - path: SharedCore
+        excludes: ["**/*.md"]
+      - path: SharedUI
+        excludes: ["**/*.md"]
     info:
       path: AppClip/Info.plist
     entitlements:
@@ -38,10 +55,17 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Clip
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    dependencies:
+      - package: Lottie
   ClipDropSpike:                    # standalone spike — Local Experience testing without the parent
     type: application
     platform: iOS
-    sources: [AppClip]
+    sources:                        # Phase 1 (ROADMAP step 5): spike compiles the shared O+ UI + send core
+      - AppClip
+      - path: SharedCore
+        excludes: ["**/*.md"]
+      - path: SharedUI
+        excludes: ["**/*.md"]
     info:
       path: AppClip/Info.plist
     entitlements:
@@ -50,3 +74,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Spike
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    dependencies:
+      - package: Lottie

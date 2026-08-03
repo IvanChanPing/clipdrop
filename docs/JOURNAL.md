@@ -1,18 +1,24 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-03)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-03, Phase-1 foundation pass)
 
-**2026-08-03:** Master roadmap WRITTEN → `docs/ROADMAP.md` — 11 phases covering all three
-deliverables (full iOS app, App Clip sender, Android receiver), every step with exact files,
-verification command, and gating tag ([on-box]/[CI]/[Mac]/[device]/[user]). VERIFIED during
-writing: no-lockout contract (`tools/test_protocol.py:161-169` — listener stays up after 5 bad
-codes; `IOS_IMPL_PLAN.md:300`'s MAX_BAD_HELLOS note is STALE). Decision points D1–D6 (OnePlus
-artwork, lottie deps, applicationId, push approvals, NFC route, accept-gate) are in the roadmap.
-**NEXT STEP:** user picks D1/D2 (or approves defaults), then execute ROADMAP.md Phase 1
-(Step 1.1 project.yml SharedUI wiring + 1.2 asset converter) on-box.
+**2026-08-03 (later):** ROADMAP **Phase 1 steps 4–8 implemented on-box** (fable). D1 (O+ artwork) +
+D2 (Lottie) were APPROVED by the user → recorded in `docs/ASSET_POLICY.md`
+(`copy-verbatim-for-private-builds`). Built: `tools/convert_oplus_vector_assets.py` (deterministic
+Android-vector-XML→SVG→PDF pipeline via rsvg-convert, refuses missing sources, regenerates the
+sha256 provenance manifest — `CONVERT-CHECK-PASS`/`CONVERT-PASS` both VERIFIED on-box);
+`ios/SharedUI/Assets.xcassets` (11 imagesets from the REAL decompile incl. drawable-night dark
+variants — converted PDFs rendered to PNG and visually inspected: art draws correctly);
+`ios/SharedUI/Animations/` (both O+ Lottie JSONs, byte-copies); `ios/SharedUI/OShareTokens.swift`
++ `OShareStrings.swift` (every value cited to dimens/colors/styles/strings.xml);
+`ios/SharedUI/LottieView.swift` (`OShareLottieView`, lottie-ios API verified against airbnb
+sources); `ios/project.yml` wires SharedCore+SharedUI into ClipDrop/ClipDropClip/ClipDropSpike +
+`lottie-spm` 4.6.1 package (YAML parse VERIFIED on-box). Swift is **compile-UNVERIFIED** (no Mac
+here) — needs the macOS CI run after a user-approved push.
+**NEXT STEP:** ROADMAP steps 9–10 (OShareDeviceTile / OSharePanelView + state views), then push →
+CI compile gate for Phase 1 (codex cross-review per the build-order rule).
 
 ---
-
 
 **GOAL:** ClipDrop = full iOS app + App Clip (clip does the SENDING) + Android receiver.
 **UX RULE (HARD, user 2026-08-02):** the UI is **PULLED FROM OnePlus O+ Connect**. Designing ClipDrop
@@ -30,15 +36,29 @@ extracted from the decompile at `/root/agent-work/projects/oneplus_share_fixed/r
   (cancel, retry, idle-timer hold, DONE-ack) is kept; its PRESENTATION must be replaced per UX_SOURCE.
 - User correction: O+ Connect does BOTH directions — there is NO direction flip to apply.
 
-**NEXT STEP (exact):** rebuild the App Clip send screen against `docs/UX_SOURCE.md` §1+§2+§4
-(title bar w/ "Current device: %s", 222dp content area, device tile = 64dp avatar inside a 62dp
-progress ring w/ 20dp badge at 135°, status line driven by the Pending → Connecting… → "%1$s received"
-→ Canceled/Disconnected machine), then push and confirm CI. Then build the full app's send screen
-from the same spec. Assets in UX_SOURCE §6 are NOT yet extracted — do that before wiring drawables.
+**NEXT STEP (exact, superseded by 2026-08-03 merge):** execute `docs/ROADMAP.md` from Phase 0/1. The
+first implementation unit is the O+ UI foundation: `ios/SharedUI`, `ios/SharedCore`, asset policy,
+asset manifest/conversion, and replacement of the invented `ClipSendView.swift` presentation while
+preserving its current send behavior. Do not build Android hotspot/product work until the App Clip
+sender device test in `docs/DEVICE_TEST.md` is green or the user explicitly overrules that gate.
 
 **BLOCKED ON USER:** Apple Developer account + Team ID + domain (`docs/PLACEHOLDERS.md`); a Mac +
 iPhone + Android to run `docs/DEVICE_TEST.md` §6. DiagLog auto-uploads results to
 `https://204-168-163-118.sslip.io/imelog/clipdrop-appclip` — the user is never the courier.
+
+## 2026-08-03 — Master roadmap authored
+- VERIFIED: created the prior master roadmap, later merged into canonical `docs/ROADMAP.md`, as a
+  dependency-ordered build plan covering the full iOS app, App Clip sender, and Android receiver. It
+  names exact repo-relative files per step, includes per-step verification commands/checks, gating
+  tags, final file tree, user decision points, and on-box/device/CI risk separation.
+- VERIFIED: roadmap was grounded by reading `docs/PROTOCOL.md`, `tools/reference_receiver.py`,
+  `tools/test_protocol.py`, `docs/UX_SOURCE.md`, `docs/UI_REUSE_ROADMAP.md`, `ios/project.yml`,
+  current App Clip/Parent Swift files, `docs/DEVICE_TEST.md`, `docs/PLACEHOLDERS.md`, and the existing
+  project journal/memory notes.
+- VERIFIED: `python3 tools/verify_fixes.py` prints `VERIFY-PASS: all 13 fix-list items satisfied`.
+- DEAD END (tentative): `python3 tools/test_protocol.py` could not run in this sandbox because
+  `socket.socket()` raised `PermissionError: [Errno 1] Operation not permitted`; rerun it in a shell
+  profile that permits local TCP sockets before treating protocol loopback as passed for this turn.
 
 ## Open unknowns (need Mac + 2 devices — cannot close on this box)
 - Does the App Clip **card** fire from our QR/NFC universal link vs Safari fallback (region/iOS/registration)?

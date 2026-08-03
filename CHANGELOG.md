@@ -20,5 +20,21 @@
 
 - Add docs/ROADMAP.md with an 11-phase master build plan, D1–D6 decision points, and a corrected no-lockout protocol note.
 
+- Adds ios/SharedUI (asset catalog, Lottie animations, tokens, strings, LottieView) plus tools/convert_oplus_vector_assets.py and docs/ASSET_POLICY.md, and wires SharedCore+SharedUI and lottie-spm into the three targets in ios/project.yml
+
 ## 2026-08-03 — Master project roadmap
 - Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).
+
+## 2026-08-03 — Phase 1 iOS SharedUI foundation (ROADMAP steps 4–8)
+- D1/D2 recorded in `docs/ASSET_POLICY.md` (copy-verbatim-for-private-builds; Lottie approved).
+- New `tools/convert_oplus_vector_assets.py`: deterministic O+ Android-vector-XML→SVG→PDF converter
+  (rsvg-convert), refuses missing sources/unknown vector features, regenerates
+  `ios/SharedUI/OnePlusAssetManifest.md` with per-source sha256. `CONVERT-CHECK-PASS`/`CONVERT-PASS` on-box.
+- New `ios/SharedUI/Assets.xcassets`: 11 imagesets from the real decompile (icon_arrow_back,
+  oshare_has_closed, icon_mobile/pad/macbook/imac, oshare_icon_default(+_bg), card_bg,
+  tips_icon_ios/info) incl. drawable-night dark variants; PDFs render-verified via pdftoppm.
+- New `ios/SharedUI/Animations/`: device_not_found.json + anim_send_complete_for_ios.json (byte copies).
+- New `ios/SharedUI/OShareTokens.swift` + `OShareStrings.swift` (every value cited to
+  dimens/colors/styles/strings.xml) and `LottieView.swift` (OShareLottieView wrapper).
+- `ios/project.yml`: ClipDrop/ClipDropClip/ClipDropSpike now compile SharedCore+SharedUI; lottie-spm 4.6.1
+  package added. Swift compile still CI-gated (no Mac on-box).

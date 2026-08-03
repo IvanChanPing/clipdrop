@@ -1,4 +1,4 @@
-# ClipDrop — Master Project Roadmap
+# ClipDrop — Canonical Project Roadmap
 
 One document, executed top-to-bottom. Written 2026-08-03, grounded in files read this session:
 `docs/PROTOCOL.md` (FROZEN v0), `docs/UX_SOURCE.md` (HARD UX rule), `docs/UI_REUSE_ROADMAP.md`
@@ -33,675 +33,1585 @@ Team ID, domain, or a decision).
 
 ---
 
-## Phase 1 — iOS SharedUI foundation (assets + tokens) `[on-box → CI]`
+## Conflicts resolved during merge
 
-### Step 1.1 — Create the SharedUI source group and wire it into all three targets
-- **Goal:** one UI module compiled by parent app, App Clip, and Spike, so the O+ UI is written once.
-- **Files:** EDIT `ios/project.yml`; CREATE directory `ios/SharedUI/` (first file lands in 1.4).
-- **Contents:** change `sources: [Parent]` → `sources: [Parent, SharedUI]` (line 17),
-  `sources: [AppClip]` → `sources: [AppClip, SharedUI]` (lines 32 and 44). `@main` files stay where
-  they are (`Parent/ParentApp.swift`, `AppClip/ClipApp.swift`); SharedUI contains no `@main`.
-- **Depends on:** nothing.
-- **Verification:** CI (`.github/workflows/ios-build.yml`) runs `xcodegen generate` + both unsigned
-  builds; green run = the wiring is valid. (xcodegen itself is not installed on this box.)
-- **Gating:** `[on-box]` edit, `[CI]` verify.
+- **Bad-code lockout:** `docs/IOS_IMPL_PLAN.md:300-301` says `MAX_BAD_HELLOS=5` and listener shutdown after five bad-code HELLOs. That is superseded. Evidence read during this merge: `docs/PROTOCOL.md:69-72` says a bad-code HELLO closes only that connection and rejects global lockout as a denial-of-service vector; `tools/test_protocol.py:161-169` sends five bad codes and then requires a good-code transfer to succeed; `tools/reference_receiver.py:192-199` accepts connections in a loop and has no `MAX_BAD_HELLOS` state. Canonical roadmap rule: Android receiver must keep the listener up after bad codes.
+- **Android package/applicationId:** `docs/MASTER_PROJECT_ROADMAP.md` planned `com.clipdrop` paths and launch commands; `docs/ROADMAP.md:252-253` and D3 planned `io.clipdrop.receive`. Evidence read during this merge: the current repo has only `android/README.md` and no existing Gradle namespace/applicationId, so this is a planning conflict, not an implemented fact. Canonical choice: `io.clipdrop.receive`, with D3 left as the user decision point.
+- **Android NFC route:** `docs/MASTER_PROJECT_ROADMAP.md` planned writing a URL to a physical NFC tag; `docs/ROADMAP.md` requires a research-gated HCE Type 4 NDEF route before building dynamic tap invocation. Evidence read during this merge: the repo currently has no Android NFC implementation, so this is a planning conflict. Canonical choice: ROADMAP's research-first HCE-NDEF step, with QR-only fallback if documentation says it is not viable.
+- **Protocol v1 timing:** `docs/MASTER_PROJECT_ROADMAP.md` listed post-v0 protocol hardening as a decision point; `docs/ROADMAP.md` explicitly parks Protocol v1 in Phase 11. Canonical choice: v0 remains frozen; v1 is future-only and requires explicit user decision to unfreeze.
 
-### Step 1.2 — Asset conversion pipeline (Android vector XML → iOS-consumable)
-- **Goal:** mechanically convert the DECISION-GATED (see D1) subset of O+ drawables into an asset
-  catalog, with provenance recorded per asset.
-- **Files:** CREATE `tools/convert_oplus_assets.py`; CREATE `ios/SharedUI/Assets.xcassets/` (script
-  output: one `.imageset` per asset + `Contents.json`); CREATE `ios/SharedUI/OPLUS_ASSET_MANIFEST.md`.
-- **Contents:**
-  - `tools/convert_oplus_assets.py`: reads an explicit asset list (paths under
-    `/root/agent-work/projects/oneplus_share_fixed/res/drawable*/`), converts Android
-    `<vector>`/`<path android:pathData>` XML to SVG (the pathData grammar is SVG path syntax;
-    map `viewportWidth/Height` → SVG viewBox, `fillColor`/`strokeColor`/`fillAlpha`,
-    `autoMirrored` noted in the manifest), writes each SVG into an `.imageset` with
-    `"preserves-vector-representation": true`, and appends a manifest row
-    `(ios asset name, source path, byte size, conversion notes)`. Copies Lottie JSON
-    (`device_not_found.json`, `anim_send_complete_for_ios.json`) verbatim into
-    `ios/SharedUI/Lottie/` as data resources. Ends by printing total copied bytes vs the
-    15 MB clip budget (`docs/MAKE_OR_BREAK.md:27`).
-  - Minimum asset set (from `docs/UI_REUSE_ROADMAP.md` §A, send-path only): `icon_arrow_back`,
-    `oshare_has_closed` (+night), `device_not_found.json`, `anim_send_complete_for_ios.json`,
-    `icon_mobile`, `icon_pad`, `icon_macbook`, `icon_imac` (+night variants),
-    `oshare_icon_default`/`_bg` plus the receiver-brand families the Android app will report
-    (at minimum `oshare_icon_brandplus*`, `oshare_icon_oppo*`), `card_bg`-equivalent values
-    (rebuilt in code, not copied — it's a shape), `tips_icon_ios`, `tips_icon_info`.
-  - `user_pic_mask` is rebuilt in SwiftUI (`Circle()`), per `UI_REUSE_ROADMAP.md:38`.
-- **Depends on:** **D1 decision** (per-asset ship/substitute) for anything that leaves the box;
-  the converter itself and a dry-run can be built/run now.
-- **Verification (same command):** `python3 tools/convert_oplus_assets.py --list ... && find
-  ios/SharedUI/Assets.xcassets -name '*.svg' | wc -l && python3 -c "<svg wellformedness check>"` —
-  plus visual spot-check by rendering converted SVGs to PNG on-box (e.g. `rsvg-convert`/Playwright
-  screenshot) and eyeballing against the Android source rendered the same way. Fidelity on an
-  actual iOS build remains `[Mac]`.
-- **Gating:** `[on-box]` build+run; `[user]` D1 before shipping; `[Mac]` final fidelity.
+## Phase 0 — Keep the existing contract and gates honest `[on-box]`
 
-### Step 1.3 — Lottie strategy (decision-gated)
-- **Goal:** render `device_not_found.json` (searching state) and `anim_send_complete_for_ios.json`
-  (success tick) per D2.
-- **Files:** if D2 = dependency: EDIT `ios/project.yml` (add
-  `packages: {Lottie: {url: https://github.com/airbnb/lottie-ios, from: <pinned>}}` + per-target
-  `dependencies: [package: Lottie]`), CREATE `ios/SharedUI/LottieView.swift`
-  (`UIViewRepresentable` wrapping `LottieAnimationView`, loop mode parameterized — the searching
-  animation loops per `ShareActivity.smali:1785-1786`, the success tick plays once). If D2 = no
-  dependency: CREATE `ios/SharedUI/StaticAnimFrame.swift` rendering the first frame exported as a
-  static asset by `tools/convert_oplus_assets.py --first-frame`.
-- **Depends on:** 1.1, 1.2; **D2 decision**.
-- **Verification:** CI compile; the added dependency size is measured in Step 10.2's thinning
-  report before it is accepted as final.
-- **Gating:** `[user]` decision, `[on-box]` code, `[CI]` compile, `[Mac]` size.
+### 1. Establish `docs/ROADMAP.md` as the canonical plan
 
-### Step 1.4 — `OShareTokens.swift` — the design-token table
-- **Goal:** every dimen/colour/font from UX_SOURCE.md §1–§3 as named Swift constants; no magic
-  numbers anywhere else in SharedUI.
-- **Files:** CREATE `ios/SharedUI/OShareTokens.swift`.
-- **Contents:** `enum OShareTokens` with nested `Dimens` (e.g. `shareContentHeight: CGFloat = 222`,
-  `progressCircleWidth = 62`, `deviceIcon = 64`, `deviceIconPadding = 6`, `deviceIconAnim = 20`,
-  `subscriptRadius = 28`, `subscriptAngleDeg = 135`, `deviceNameMaxWidth = 70`, `scanWidth = 161`,
-  `scanHeight = 115`, `helpButtonWidth = 220`, margins/paddings from §1), `Colors` as
-  light/dark pairs via dynamic `Color` (e.g. `titleText = #d9000000 / dark from values-night`,
-  `subtitle = #8c000000 / #73ffffff`, `panelBackground = #ffffffff / #ff1e1e1e`,
-  `progressTrack = #2c000000`, `tipsClick = #ff0066ff`), and `Fonts`
-  (`title = system 18 medium`, `subtitle = 14`, `scanning = 16 medium`, `tip = 12`,
-  `deviceStatus = 10` — mapping `sans-serif-medium` → `.medium` weight). Every constant carries a
-  comment naming its Android resource (`share_content_height`, `help_usage_color`, …).
-- **Depends on:** 1.1.
-- **Verification:** CI compile; value audit = side-by-side grep of this file vs UX_SOURCE.md §1–§2.
-- **Gating:** `[on-box]` write, `[CI]` compile.
+**Goal:** Keep one canonical roadmap that future work follows instead of scattered partial plans.
 
-### Step 1.5 — `OShareStrings.swift` — verbatim copy table
-- **Goal:** all UI copy from UX_SOURCE.md §4, verbatim, keyed by the original Android string names.
-- **Files:** CREATE `ios/SharedUI/OShareStrings.swift`.
-- **Contents:** `enum OShareStrings` with one `static let` per §4 row used on the send path:
-  `mainOshareStateWaitingSend = "Pending"`, `iosHotspotConnecting = "Connecting…"`,
-  `hasReceivedPercent = "%1$s received"` (exposed as a `func hasReceived(_ s: String)` doing the
-  positional substitution), `oshareCanceling`, `mainOshareStateCancel`, `connectInterruption`,
-  `iosShareCurrentDevice` (2-arg func), `myDevice`, `iosShareOtherDevice`, `searchingDevice`,
-  `sharePanelTitle`, `iosTipsHint`, `cancel`, `cannotSend`. No new copy may be written; anything
-  missing goes into UX_SOURCE.md first (extract from `strings.xml`).
-- **Depends on:** 1.1. **Verification:** CI compile + grep-diff against UX_SOURCE.md §4.
-- **Gating:** `[on-box]`, `[CI]`.
+**Files:**
 
----
+- Edit `docs/ROADMAP.md`.
+- Edit `README.md`.
+- Edit `docs/JOURNAL.md`.
 
-## Phase 2 — iOS UI modules (the O+ panel + tile) `[on-box → CI]`
+**Contents:**
 
-### Step 2.1 — `OShareProgressRing.swift`
-- **Goal:** SwiftUI stand-in for `COUICircleProgressBar` (62 pt ring, track `#2c000000`, progress
-  in the accent colour), determinate 0–1.
-- **Files:** CREATE `ios/SharedUI/OShareProgressRing.swift`.
-- **Contents:** `Circle().stroke(track)` under `Circle().trim(from: 0, to: progress).stroke(...)`
-  rotated −90°; animation `tween`-equivalent (`.easeInOut` / explicit `Animation.timingCurve`) —
-  never a physics spec. Sizes from `OShareTokens`.
-- **Depends on:** 1.4. **Verification:** CI compile; geometry audit vs UX_SOURCE §2.
-- **Gating:** `[on-box]`, `[CI]`.
+- `docs/ROADMAP.md`: this canonical merged roadmap.
+- `README.md`: add one sentence near the status section: `Build plan: docs/ROADMAP.md`.
+- `docs/JOURNAL.md`: update the current-state block to point to this roadmap as the next executable plan.
 
-### Step 2.2 — `OShareDeviceTile.swift`
-- **Goal:** the core visual — avatar plate + glyph inside the progress ring, 135°/28 pt subscript
-  badge, name + status lines (UX_SOURCE §2).
-- **Files:** CREATE `ios/SharedUI/OShareDeviceTile.swift`.
-- **Contents:** `struct OShareDeviceTile: View` with inputs
-  `(name: String, deviceType: OShareDeviceType, state: TransferState, progress: Double)`.
-  ZStack: `OShareProgressRing` (62) around a 64×64 plate (`oshare_icon_*_bg` asset) + glyph
-  (`oshare_icon_*` asset, 6 pt padding); success overlay = 20×20 Lottie
-  `anim_send_complete_for_ios` (or static frame per D2); badge = `icon_mobile`/`icon_pad`/
-  `icon_macbook`/`icon_imac` positioned at angle 135°, radius 28 pt
-  (`x = r·cos(135°), y = r·sin(135°)` from centre). Below: name `Text` (10 pt, maxWidth 70,
-  single-line, tail truncation) and status `Text` fed from `TransferState` (2.4).
-  `enum OShareDeviceType { case phone, pad, macbook, imac }` maps to badge + glyph asset names.
-- **Depends on:** 1.2–1.5, 2.1. **Verification:** CI compile; `#Preview` blocks included so a Mac
-  session can screenshot-compare against `device_adapter.xml` metrics later.
-- **Gating:** `[on-box]`, `[CI]`; visual fidelity `[Mac]`.
+**Depends-on:** Current repo docs exist: `docs/PROTOCOL.md`, `docs/UX_SOURCE.md`, `docs/UI_REUSE_ROADMAP.md`, `docs/DEVICE_TEST.md`.
 
-### Step 2.3 — `OSharePanel.swift`
-- **Goal:** the share panel shell (UX_SOURCE §1): title bar, fixed-222 pt content area with three
-  mutually exclusive states, pinned tips row.
-- **Files:** CREATE `ios/SharedUI/OSharePanel.swift`.
-- **Contents:**
-  - `struct OSharePanelTitleBar`: back-arrow (`icon_arrow_back` asset, 12 pt padding, action
-    closure), VStack of `app_name` (18 pt medium, `#d9000000`) and device line
-    (`OShareStrings.iosShareCurrentDevice(deviceName, deviceModel)`, 14 pt, subtitle colour,
-    single-line tail-truncated); background `panelBackground`; paddings 2/16 from tokens.
-  - `enum OSharePanelContent { case deviceList([OShareDeviceTileModel]), searching, sharingOff }` —
-    content area fixed at `shareContentHeight` (222):
-    `deviceList` = "My device" / "Other devices" sections (labels 12-ish per token, colour
-    `#8c000000`, leading margin 30) each a horizontal `ScrollView`+`LazyHStack` of tiles
-    (list margins 16, top 8, recent bottom 24);
-    `searching` = 161×115 `device_not_found` animation + `searching_device` label
-    (16 pt medium, 16 pt top margin);
-    `sharingOff` = `oshare_has_closed` image at 161×115 + label + 220 pt-wide filled button.
-  - `struct OShareTipsRow`: `share_panel_title` ("Device not found?") 12 pt at leading,
-    `ios_tips_hint` ("Quick guide") in `#ff0066ff` at trailing (hidden by default), margins 16/8.
-- **Depends on:** 1.2–1.5, 2.2. **Verification:** CI compile + `#Preview` per state.
-- **Gating:** `[on-box]`, `[CI]`; visual `[Mac]`.
+**Verification:**
 
-### Step 2.4 — `TransferState.swift` — the O+ state machine
-- **Goal:** one enum both apps use, mapped 1:1 to the §4 state strings, replacing free-text status.
-- **Files:** CREATE `ios/SharedUI/TransferState.swift`.
-- **Contents:** `enum TransferState: Equatable { case idle, pending, connecting,
-  sending(receivedPercent: Int), canceling, canceled, done, disconnected(reason: String) }` with
-  `var statusText: String` returning EXACTLY: idle → "" ; pending →
-  `main_oshare_state_waiting_send` "Pending"; connecting → `ios_hotspot_connecting` "Connecting…";
-  sending(p) → `has_received_percent` "\(p)% received"; canceling → `oshare_canceling`
-  "Canceling…"; canceled → `main_oshare_state_cancel` "Canceled"; disconnected →
-  `connect_interruption` "Disconnected"; done → drives the success Lottie, no status string
-  invented. Also `var isTerminal: Bool` and mapping helpers used by ClipSendView.
-- **Depends on:** 1.5. **Verification:** CI compile; string-for-string grep vs UX_SOURCE §4.
-- **Gating:** `[on-box]`, `[CI]`.
-
----
-
-## Phase 3 — Wire the clip + build the parent app `[on-box → CI]`
-
-### Step 3.1 — Re-skin `ClipSendView` with the O+ presentation (behaviour preserved)
-- **Goal:** replace the invented UI (`ClipSendView.swift:33-81`) with `OSharePanel` + one
-  `OShareDeviceTile` representing the Android receiver; keep the send pipeline
-  (`send()` at `ClipSendView.swift:87-190`: stage-before-join, hotspot join, route-pinned connect,
-  HELLO-ack, META/raw/DONE, DONE-ack, cancel, retry, idle-timer hold, DiagLog) byte-identical in
-  behaviour.
-- **Files:** EDIT `ios/AppClip/ClipSendView.swift` (body + state only — `send()` logic untouched
-  except: `status: String` state becomes `transferState: TransferState` + progress; the string
-  assignments inside `send()` map to states, e.g. "Joining…" → `.connecting`, chunk loop →
-  `.sending(percent)`, cancel catch → `.canceled`, connect error → `.disconnected(reason)`).
-- **Contents:** body = `OSharePanelTitleBar` (back arrow = cancel-and-dismiss; device line shows
-  the iPhone's own name via `ProcessInfo`/fixed "iPhone" — clips get no `UIDevice.name`, note it),
-  content = `.deviceList([receiver tile])` where the tile's name = `invocation.name`, type =
-  `.phone`, state = `transferState`, ring progress = batch byte progress; PhotosPicker and the
-  Send affordance are presented inside the panel frame using token styling (the O+ flow's
-  tap-the-tile-to-send maps to: tile tap triggers `send()` when picks are staged). Cancel while
-  sending = the §4 "Canceling…" path; retry after failure re-runs `send()`. Keep
-  `.appStoreOverlay` after success. Keep all DiagLog lines.
-- **Depends on:** Phase 2 complete. **Verification:** CI compile of `ClipDropClip` + `ClipDropSpike`;
-  behavioural invariants re-checked by reading the diff (no change inside the protocol calls);
-  real click-path remains `[device]` via DEVICE_TEST.md.
-- **Gating:** `[on-box]` edit, `[CI]` compile, `[device]` behaviour.
-
-### Step 3.2 — Real parent app (full iOS app deliverable)
-- **Goal:** turn the 15-line placeholder into the full app: same O+ panel family, explains
-  receive-is-coming, hosts the App-Group handoff surface for the future receive phase.
-- **Files:** EDIT `ios/Parent/ParentApp.swift` (route `WindowGroup` to the new home view);
-  CREATE `ios/Parent/ParentHomeView.swift`; CREATE `ios/Parent/AppGroupInbox.swift`.
-- **Contents:** `ParentHomeView` = `OSharePanelTitleBar` (app name + current-device line) over an
-  `OSharePanel` in `.searching` state as the idle presentation, plus a tips row; copy strictly
-  from `OShareStrings` (e.g. `ios_share_sharing_page` for the explainer). `AppGroupInbox`: reads
-  `FileManager.containerURL(forSecurityApplicationGroupIdentifier: "group.com.example.clipdrop")`
-  and lists any files the clip parked there (empty today; the receive phase fills it) — this is
-  the documented clip→full-app durable path (`docs/MAKE_OR_BREAK.md` §7). No send code in the
-  parent (sending stays the clip's job; the parent can present the same panel later if the user
-  asks — do not build it unasked).
-- **Depends on:** Phase 2. **Verification:** CI parent-scheme build (already in
-  `.github/workflows/ios-build.yml:23-27`).
-- **Gating:** `[on-box]`, `[CI]`.
-
-### Step 3.3 — CI additions: size print + Swift file coverage
-- **Goal:** make CI catch what it can: all three targets compile; approximate clip payload printed.
-- **Files:** EDIT `.github/workflows/ios-build.yml`.
-- **Contents:** add a `ClipDropSpike` build step (same unsigned flags); add a step after the clip
-  build: `du -sk` of the built `.app` in DerivedData + `find ios/SharedUI -type f -exec du -ch {}`
-  summary, echoed into the job log with the 15 MB budget line. (The authoritative number stays the
-  Step 10.2 thinning report — this is an early-warning proxy only, and the step must say so.)
-- **Depends on:** 1.1. **Verification:** green CI run showing the size lines.
-- **Gating:** `[on-box]` edit, `[CI]` run.
-
----
-
-## Phase 4 — Android receiver: scaffold + protocol core `[on-box]`
-
-### Step 4.1 — Gradle project scaffold
-- **Goal:** a building Android app, Kotlin, minSdk 26 / target 34, package `io.clipdrop.receive`
-  (D3 if the user wants another id), no UI yet.
-- **Files:** CREATE `android/settings.gradle.kts`, `android/build.gradle.kts`,
-  `android/gradle.properties`, `android/gradle/libs.versions.toml`,
-  `android/gradle/wrapper/gradle-wrapper.properties` (+ wrapper jar/scripts `android/gradlew`,
-  `android/gradlew.bat`), `android/app/build.gradle.kts`,
-  `android/app/src/main/AndroidManifest.xml`,
-  `android/app/src/main/java/io/clipdrop/receive/MainActivity.kt` (empty shell),
-  `android/app/src/main/res/values/themes.xml`. EDIT `android/README.md` (replace the 5-line stub
-  with build instructions).
-- **Contents:** version catalog pinned to an AGP/Kotlin pair known-good with the box's JDK 21 +
-  `/opt/android-sdk` (use the same matrix as the box's other green projects); manifest declares
-  `INTERNET`, `NEARBY_WIFI_DEVICES` (33+, `usesPermissionFlags="neverForLocation"`),
-  `ACCESS_FINE_LOCATION` (maxSdk 32, LOHS pre-33), `POST_NOTIFICATIONS`,
-  `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_CONNECTED_DEVICE`, `NFC` (optional feature).
-- **Depends on:** nothing (parallel to Phases 1–3).
-- **Verification (one command):** `cd android && ./gradlew assembleDebug && ls -l ../clipdrop-debug.apk`
-  (the place-apk hook copies the artifact to the repo top level — the deliverable APK lives at
-  `clipdrop-debug.apk` beside `README.md`; every green build re-verifies that).
-- **Gating:** `[on-box]`.
-
-### Step 4.2 — Protocol core, pure JVM (the exact PROTOCOL.md port)
-- **Goal:** the receiver logic with zero Android dependencies so it runs under plain JVM tests on
-  this box and matches `tools/reference_receiver.py` exactly.
-- **Files:** CREATE under `android/app/src/main/java/io/clipdrop/receive/protocol/`:
-  - `WireFormat.kt` — constants mirroring the reference: `MAX_FRAME = 65536`,
-    `MAX_SIZE = 4L * 1024 * 1024 * 1024`, `MAX_FILES = 10000`, `MAX_MIME = 255`,
-    `NAME_CAP_BYTES = 255`, `READ_TIMEOUT_MS = 30_000`; `readFrame(DataInputStream)` /
-    `writeFrame` (4-byte BE length; N==0 = DONE; reject N>MAX_FRAME **before** allocating).
-  - `NameSanitizer.kt` — port of the reference sanitizer: strip control chars and `\`, basename,
-    UTF-8 truncate to 255 bytes without splitting a code point, `""`/`"."`/`".."` → generated
-    name, de-dupe suffix kept inside the same 255-byte cap.
-  - `MetaValidator.kt` — META JSON checks exactly as `docs/PROTOCOL.md` Limits: `v == 0`;
-    `size` integer non-bool `0..4GiB`; `index`/`count` REQUIRED integer non-bool,
-    `0 < count ≤ 10000`, `0 ≤ index < count`, `index == filesReceivedSoFar`, `count` stable per
-    session; `name` must be a JSON string; `mime` (when present) string ≤255. Use `org.json` or
-    kotlinx-serialization `JsonElement` — whichever distinguishes bool-vs-int like Python does;
-    write the bool-check explicitly.
-  - `ReceiverSession.kt` — one connection: read timeout; HELLO (`HI:<code>`, constant-time compare
-    via `MessageDigest.isEqual` on the UTF-8 bytes) → `OK`/`ERR:badcode`+close; loop
-    META→stream exactly `size` bytes to a **temp file in the same directory** then atomic rename
-    onto the de-duped final name (via a `FileSink` — 4.4); DONE → reject unless
-    `filesReceived == count` (zero-file session OK) → `OK` / `ERR:<reason>`.
-  - `ReceiverServer.kt` — `ServerSocket` accept-loop; a bad-code or errored connection NEVER stops
-    the listener (frozen-contract requirement); stop() closes the socket cleanly.
-- **Depends on:** 4.1. **Verification:** 4.3.
-- **Gating:** `[on-box]`.
-
-### Step 4.3 — Parity harness: the Python test suite drives the Kotlin receiver
-- **Goal:** byte-level proof the Android core equals the normative receiver.
-- **Files:** CREATE `android/app/src/test/java/io/clipdrop/receive/protocol/ProtocolCoreTest.kt`
-  (JVM unit tests: sanitizer vectors incl. multibyte 255-byte cap + de-dupe-in-cap, validator
-  reject cases, frame cap pre-allocation); CREATE `tools/test_android_receiver.py`; CREATE
-  `android/app/src/test/java/io/clipdrop/receive/protocol/CliReceiverMain.kt` (a `main()` that
-  runs `ReceiverServer` with `--port --code --out`, same CLI shape as the reference).
-- **Contents:** `tools/test_android_receiver.py` = the same scenario list as
-  `tools/test_protocol.py` (happy path with sha256 byte-compare + zero-byte file, `ERR:badcode`,
-  zero-file session, out-of-order index, missing index/count, multibyte name cap + duplicate
-  suffixing, 5-bad-codes-then-good-code with listener still up) but launching the Kotlin CLI
-  receiver (`java -cp <test classpath> ...CliReceiverMain`) instead of the Python one, reusing
-  `tools/mimic_sender.py` framing helpers. Print `ANDROID-PARITY-PASS` on success.
-- **Depends on:** 4.2.
-- **Verification (one command):** `cd android && ./gradlew :app:testDebugUnitTest && cd .. &&
-  python3 tools/test_android_receiver.py` → both suites green.
-- **Gating:** `[on-box]`.
-
-### Step 4.4 — `FileSink` abstraction (Directory now, MediaStore later)
-- **Goal:** keep the protocol core JVM-testable while the device build saves via MediaStore.
-- **Files:** CREATE `android/app/src/main/java/io/clipdrop/receive/protocol/FileSink.kt`
-  (interface: `openTemp(name) → handle`, `commit(handle, finalName)` with atomic semantics,
-  `exists(name)` for de-dupe) and `DirectoryFileSink.kt` (plain `java.io.File` + `renameTo`,
-  used by tests and the CLI receiver).
-- **Depends on:** 4.2 (extracted during it). **Verification:** covered by 4.3.
-- **Gating:** `[on-box]`.
-
----
-
-## Phase 5 — Android system integration `[on-box code; device verify]`
-
-### Step 5.1 — Hotspot controller + manual-endpoint degrade
-- **Goal:** LocalOnlyHotspot lifecycle on hardware; a manually-entered-IP mode so everything else
-  is testable on redroid (no Wi-Fi radio on this box — design requirement from the brief).
-- **Files:** CREATE `android/app/src/main/java/io/clipdrop/receive/net/HotspotController.kt`;
-  CREATE `.../net/EndpointMode.kt`.
-- **Contents:** `HotspotController.start(callback)` wraps
-  `WifiManager.startLocalOnlyHotspot(LocalOnlyHotspotCallback)`; on `onStarted` read
-  `reservation.softApConfiguration` → SSID/passphrase + **log the security type** (WPA2 vs
-  WPA3/transition — the R2 evidence `docs/IOS_CHECKLIST.md:84-85` needs); resolve the gateway IP
-  from the AP interface (`ConnectivityManager`/`LinkProperties`, `DhcpInfo` fallback).
-  `EndpointMode` = sealed: `Hotspot(ssid, pass, hostIp, port)` |
-  `Manual(hostIp, port)` — Manual skips the hotspot entirely and serves on the current network
-  interface; the UI exposes it as a debug row (this is the ONLY on-box-exercisable mode; say so in
-  a code comment).
-- **Depends on:** 4.1. **Verification:** compile via `assembleDebug`; Hotspot path is
-  radio-dependent → `[device]`; Manual path exercised in Phase 7.
-- **Gating:** `[on-box]` code, `[device]` hotspot behaviour.
-
-### Step 5.2 — Foreground receive service
-- **Goal:** hold the hotspot + `ReceiverServer` alive with a visible notification, per-transfer
-  progress events to the UI.
-- **Files:** CREATE `.../ReceiveService.kt`; EDIT `android/app/src/main/AndroidManifest.xml`
-  (service with `foregroundServiceType="connectedDevice"`); CREATE `.../TransferEvents.kt`
-  (a `StateFlow<ReceiverUiState>` singleton the service writes and the UI collects: searching /
-  incoming-offer(name, count, firstFile) / receiving(percent, fileIndex) / done / error / canceled).
-- **Contents:** service starts EndpointMode, generates the 6-digit `code`
-  (`SecureRandom`, 000000–999999 zero-padded), starts `ReceiverServer` on a fixed port (9999 to
-  match the runbooks), publishes the invocation parameters to the UI, stops hotspot + listener on
-  completion/cancel. Progress hook: `ReceiverSession` gets an optional progress callback
-  (bytes/file index) — additive, does not change wire behaviour.
-- **Depends on:** 4.2, 5.1. **Verification:** `assembleDebug`; behaviour in Phase 7.
-- **Gating:** `[on-box]` code.
-
-### Step 5.3 — MediaStore sink
-- **Goal:** received files land in the gallery, atomically, per the frozen per-file semantics.
-- **Files:** CREATE `.../net/MediaStoreFileSink.kt`.
-- **Contents:** implements `FileSink`: insert with
-  `RELATIVE_PATH = Pictures/ClipDrop`, `IS_PENDING = 1`, stream bytes, on commit clear
-  `IS_PENDING` (this IS the temp→atomic-visible equivalent; a partial file stays pending and is
-  deleted on abort — mirror the reference's "no partial file under the real name"); de-dupe by
-  display-name query, suffix inside the 255-byte cap via `NameSanitizer`. Non-image mimes go to
-  `Download/ClipDrop` via the Downloads collection.
-- **Depends on:** 4.4, 5.2. **Verification:** compile on-box; content check in Phase 7 via
-  `adb shell content query --uri content://media/external/images/media`.
-- **Gating:** `[on-box]` code, `[device]`/redroid check.
-
-### Step 5.4 — Invocation URL builder + QR
-- **Goal:** emit EXACTLY what `ios/AppClip/Invocation.swift` parses:
-  `https://<domain>/s?ssid=..&pass=..&host=..&port=..&code=..&name=..` (port ≠ 0; all six keys;
-  `name` optional with iOS-side default).
-- **Files:** CREATE `.../net/InvitationUrl.kt`; CREATE `.../ui/QrView.kt`; EDIT
-  `android/gradle/libs.versions.toml` + `android/app/build.gradle.kts` (add `com.google.zxing:core`).
-- **Contents:** `InvitationUrl.build(endpoint, code, deviceName, domain)` URL-encodes each query
-  value (SSID/passphrase can contain spaces/`&`); unit test CREATE
-  `android/app/src/test/java/io/clipdrop/receive/net/InvitationUrlTest.kt` asserting a
-  Swift-parse-equivalent regex accepts it and that decoding round-trips. `QrView` renders the URL
-  with zxing `QRCodeWriter` into a `Bitmap`.
-- **Depends on:** 5.2. **Verification:** `./gradlew :app:testDebugUnitTest` (URL tests) +
-  `assembleDebug`; the QR is visually checked in Phase 7 (screenshot + decode it on-box with
-  `zbarimg`/Python zxing to close the loop without a phone).
-- **Gating:** `[on-box]`.
-
-### Step 5.5 — NFC emit (research-gated)
-- **Goal:** dynamic tap invocation: the Android phone presents the invocation URL as an NFC NDEF
-  tag the iPhone's background tag reader launches the clip from (repo position: needs no domain
-  or AASA — commit `bc42943`).
-- **Files:** FIRST extend `docs/RESEARCH_FINDINGS.md` with a sourced section answering: does iOS
-  background NFC reading accept an **HCE-emulated Type 4 NDEF tag** from an Android
-  `HostApduService` (Android Beam is gone, so HCE-NDEF is the only dynamic route; static physical
-  tags cannot carry per-session ssid/pass/code). Sources: Apple Core NFC docs, NFC Forum T4T spec,
-  Android HCE docs. THEN CREATE `.../nfc/NdefHostApduService.kt` + manifest
-  `<service>` with `HOST_APDU_SERVICE` intent filter and an `apduservice.xml` AID resource
-  (NDEF Tag Application AID `D2760000850101`), serving the URL as an NDEF URI record via the
-  T4T CC/NDEF file read sequence.
-- **Depends on:** 5.4; the research outcome (if documentation proves iPhone-side impossible,
-  record that in RESEARCH_FINDINGS.md and ship QR-only — do NOT build the dead end).
-- **Verification:** research = citations in the doc; code = `assembleDebug`; the actual tap is
-  `[device]` (iPhone NFC reader behaviour is only observable on hardware, and only after the
-  documentation pass is exhausted).
-- **Gating:** `[on-box]` research+code, `[device]` tap.
-
-### Step 5.6 — DiagLog auto-upload (receiver observability)
-- **Goal:** I read the receiver's logs myself — the user is never the courier (standing rule).
-- **Files:** CREATE `.../DiagLog.kt`.
-- **Contents:** the standard bounded-queue template (per the auto-log-upload recipe): buffer
-  level-filtered lines, POST to `https://204-168-163-118.sslip.io/imelog/clipdrop-android`
-  (`X-Device` header), bound the queue (drop-oldest), bind the upload to a validated-INTERNET
-  `Network` so the hotspot interface can't steal the route, flush on transfer end + service stop.
-  Instrument: hotspot start (incl. security type — the R2 evidence), listener start, HELLO
-  ok/bad, per-file save, DONE, MediaStore commit, every error.
-- **Depends on:** 5.2. **Verification:** `assembleDebug`; a Phase 7 run followed by
-  `curl -s https://204-168-163-118.sslip.io/imelog/clipdrop-android` on the box showing the lines.
-- **Gating:** `[on-box]`.
-
----
-
-## Phase 6 — Android receiver UI (native O+ reuse) `[on-box]`
-
-The Android side can reuse the decompiled resources **directly** (same platform): vector drawables,
-Lottie JSON (via lottie-android), strings, dimens — gated by the same D1/D2 decisions. COUI widgets
-(`COUIRecyclerView`, `COUIButton`, `COUICircleProgressBar`, `EffectiveAnimationView`) are not
-reusable; rebuild them with standard widgets styled by the exact tokens.
-
-### Step 6.1 — Import the resource subset
-- **Files:** CREATE (copies, decision-gated by D1) under `android/app/src/main/res/`:
-  `drawable/icon_arrow_back.xml`, `drawable/oshare_has_closed.xml` (+`drawable-night/`),
-  `drawable/icon_mobile.xml` etc. (badge set), `drawable/oshare_icon_apple.xml` + `_bg` (the
-  sender tile shows an iPhone), `raw/device_not_found.json`, `raw/anim_send_complete.json`
-  (Android→Android branch asset — the receive side uses the non-iOS tick per
-  `UI_REUSE_ROADMAP.md:36`); CREATE `android/app/src/main/res/values/oshare_dimens.xml`,
-  `values/oshare_colors.xml` + `values-night/oshare_colors.xml`, `values/oshare_strings.xml` —
-  each value copied verbatim from the decompile paths already cited in UX_SOURCE.md §1–§4;
-  CREATE `android/OPLUS_ASSET_MANIFEST.md` (same provenance format as the iOS one).
-- **Depends on:** D1. **Verification (same command):** `./gradlew assembleDebug` (aapt validates
-  every copied XML) + a diff script comparing copied values to the decompile source.
-- **Gating:** `[on-box]`, `[user]` D1.
-
-### Step 6.2 — Receive panel screen
-- **Goal:** the §1 panel as the receiver's main screen: title bar, 222 dp content
-  (searching state while waiting = the scan animation; device list once a sender connects),
-  tips row; plus the QR prominently displayed (this replaces O+'s BLE discovery — our discovery
-  IS the QR/NFC tap, state the substitution in a comment, not new visual language).
-- **Files:** CREATE `.../ui/ReceivePanelActivity.kt` (or keep `MainActivity.kt` and CREATE
-  `.../ui/ReceivePanelView.kt`), CREATE `android/app/src/main/res/layout/receive_panel.xml`
-  (structure mirroring `share.xml`: title bar / 222 dp `FrameLayout` with `layout_device`,
-  `view_empty` states / tips container — using the imported dimens/strings; `RecyclerView` for
-  the device sections; lottie-android `LottieAnimationView` for the scan animation); CREATE
-  `.../ui/DeviceTileView.kt` + `res/layout/device_tile.xml` (mirror of `device_adapter.xml`:
-  62 dp progress ring — a standard `ProgressBar` with a custom circular drawable or a small
-  custom-drawn view matching track `#2c000000` — 64 dp avatar layers, 20 dp badge at 135°/28 dp,
-  name/status lines 10 sp).
-- **Contents:** collects `TransferEvents.StateFlow`; sender tile = `oshare_icon_apple` glyph,
-  status line driven by the same §4 machine (receiver-side wording: `receive_ack_wait` "Pending",
-  `has_received_percent`, `main_oshare_state_cancel`, `connect_interruption`). All animations
-  tween/`ValueAnimator` with easing — no physics.
-- **Depends on:** 5.2, 5.4, 6.1. **Verification:** `assembleDebug`; rendered check in Phase 7
-  screenshots.
-- **Gating:** `[on-box]`.
-
-### Step 6.3 — Accept/decline gate
-- **Goal:** O+'s consent step before bytes land: when HELLO succeeds, show
-  `receive_ack_message_one` ("%1$s would like to send you…") with `receive_ack_positive` Accept /
-  `receive_ack_negative` Decline.
-- **Files:** CREATE `.../ui/AcceptDialog.kt`; EDIT `.../protocol/ReceiverSession.kt` — **carefully**:
-  the frozen v0 wire has no OFFER/ACCEPT frame (that's v1), so the gate must be implemented
-  WITHOUT changing the wire: hold the session after the HELLO `OK` **before reading the first
-  META** until the user accepts (the 30 s read timeout applies to the sender side, not us;
-  document the chosen hold semantics in a comment), or Decline = close the connection (sender
-  surfaces "Disconnected"). NO new frames, NO reply-string changes.
-- **Depends on:** 6.2. **Verification:** parity suite (4.3) MUST still pass unmodified with
-  auto-accept as the test default — proving the wire is untouched; the dialog itself checked in
-  Phase 7.
-- **Gating:** `[on-box]`.
-
----
-
-## Phase 7 — On-box integration proof (redroid, honest limits) `[on-box]`
-
-### Step 7.1 — Install + manual-endpoint end-to-end on the emulator
-- **Goal:** the closest to end-to-end this box allows: real APK, real UI rendered, real TCP, real
-  MediaStore — but **no Wi-Fi radio and no real iPhone**, so it is explicitly NOT the device test.
-- **Files:** CREATE `tools/redroid_receiver_test.sh`.
-- **Contents:** script: start the x86_64 redroid container → `adb install -r clipdrop-debug.apk` →
-  launch `ReceivePanelActivity` → drive Manual mode via real UI input (`adb shell input tap/text`
-  on the debug row) → `adb forward tcp:9999 tcp:9999` → run
-  `python3 tools/mimic_sender.py --host 127.0.0.1 --port 9999 --code <code>` with sample files →
-  assert receiver UI reached done state (screenshot via `adb exec-out screencap` + pixel/UIAutomator
-  dump check), assert files via `adb shell content query` + `adb pull` + sha256 compare → pull
-  screenshots of searching/receiving/done states for visual audit against UX_SOURCE §1–§2.
-- **Depends on:** Phases 4–6. **Verification:** script exits 0 printing `REDROID-E2E-PASS`;
-  screenshots reviewed. **Honest label:** this proves the Android app's UI + protocol + MediaStore
-  on emulator with a scripted sender. Hotspot join, NFC, and the real iPhone clip remain
-  UNVERIFIED until Phase 9.
-- **Gating:** `[on-box]`.
-
-### Step 7.2 — Update the device runbook to use the real app
-- **Files:** EDIT `docs/DEVICE_TEST.md` — Step 3 gains the primary path "install
-  `clipdrop-debug.apk`, tap Start receiving; the app shows SSID/QR itself" with the Termux
-  reference receiver demoted to fallback; add step 6: verify the received photos appear in the
-  Android gallery (MediaStore) and that `curl …/imelog/clipdrop-android` shows the receiver trace.
-- **Depends on:** 7.1. **Verification:** doc review (grep for the stale Termux-only path).
-- **Gating:** `[on-box]`.
-
----
-
-## Phase 8 — Configuration + provisioning `[user]` `[Mac]`
-
-### Step 8.1 — User supplies the three values; run configure.sh
-- **Files:** EDIT (via existing `ios/configure.sh <TEAMID> [bundle-root] [domain]`):
-  `ios/project.yml`, `ios/AppClip/AppClip.entitlements`, `ios/Parent/Parent.entitlements`,
-  `ios/build-on-mac.sh`, `aasa/apple-app-site-association` — the exact inventory in
-  `docs/PLACEHOLDERS.md`. Also pass the chosen domain into the Android side: EDIT
-  `.../net/InvitationUrl.kt` default (or a BuildConfig field in `android/app/build.gradle.kts`).
-- **Depends on:** user provides Apple Developer Team ID (+ optional bundle root/domain).
-- **Verification:** configure.sh's built-in read-back (`grep` for leftovers exits non-zero);
-  `grep -rn 'example.com\|TEAMID\|com.example' ios/ aasa/` → empty.
-- **Gating:** `[user]`, `[on-box]` execution.
-
-### Step 8.2 — Portal + Xcode signing (per docs/IOS_IMPL_PLAN.md item 14)
-- App IDs (parent + `.Clip`) with App Clip / Associated Domains / Hotspot Configuration /
-  App Groups; app group created; `cd ios && ./build-on-mac.sh`, open the project, Cmd-R
-  `ClipDropClip` onto the iPhone.
-- **Files:** none new. **Verification:** `codesign -d --entitlements -` shows the granted set.
-- **Gating:** `[user]` `[Mac]`.
-
----
-
-## Phase 9 — THE device test (go/no-go) `[device]`
-
-### Step 9.1 — Run docs/DEVICE_TEST.md (as updated in 7.2)
-- iPhone: Local Experience registered → NFC tag or QR → card → clip → pick → send.
-  Android: the real app in Hotspot mode. PROVE §6 a–e; I read both DiagLog streams on the box
-  (`curl …/imelog/clipdrop-appclip` and `…/clipdrop-android`) — the user only runs the flow.
-- **Verification:** a–e green + sha256 parity of received files + both log streams captured into
-  `docs/JOURNAL.md`.
-- **Gating:** `[device]` `[user]`.
-
-### Step 9.2 — Decision gate (frozen criteria from IOS_IMPL_PLAN item 16)
-- All green → Phase 10. (d) hotspot-join red → capture the exact `NEHotspotConfigurationError`,
-  evaluate forcing WPA2 on the LOHS (`SoftApConfiguration.Builder.setPassphrase(..., WPA2)` via
-  the reservation config — investigate on the Android side first). (e) red → the item-1/2
-  diagnostics separate route-vs-listener. Fallbacks (QR web-upload / full-app-required) are
-  evaluated BEFORE more building. Decision + evidence → `docs/JOURNAL.md`.
-- **Gating:** `[user]` decision on any red.
-
----
-
-## Phase 10 — Production hardening (post-green) `[Mac]` `[user]`
-
-### Step 10.1 — Domain + AASA + public App Clip experience
-- **Files:** EDIT `aasa/apple-app-site-association` (tighten `applinks.details[0].components` to
-  `/s*`); host it at `https://<domain>/.well-known/apple-app-site-association`
-  (content-type `application/json`, no redirect). App Store Connect: advanced App Clip experience
-  for the `/s` URL + card image/title/verb (Open/View only).
-- **Verification:** `curl https://app-site-association.cdn-apple.com/a/v1/<domain>` returns the
-  file; a FRESH iPhone (no Local Experience) gets the card, not Safari.
-- **Gating:** `[user]` (domain, ASC), `[device]` re-test.
-
-### Step 10.2 — Authoritative clip size
-- `xcodebuild archive` + `-exportArchive` with thinning → read `App Thinning Size Report.txt`;
-  the clip's uncompressed variant MUST be ≤ 15 MB (QR/NFC invocation ⇒ the 15 MB budget applies,
-  not 100 MB). Record the number in `docs/JOURNAL.md`. If over: first casualty is the Lottie
-  dependency (revisit D2), then unused asset families from 1.2.
-- **Gating:** `[Mac]`.
-
-### Step 10.3 — Release housekeeping
-- **Files:** EDIT `README.md` (badges, quickstart for both apps), `CHANGELOG.md` (every phase
-  lands entries as it merges — ongoing obligation, not just here); strip the Claude co-author
-  trailers before any GitHub push (standing rule).
-- **Gating:** `[on-box]`.
-
----
-
-## Phase 11 — Protocol v1 (FUTURE — only by explicit user decision to unfreeze)
-
-Not scheduled. Scope is already written at `docs/PROTOCOL.md` §v1 and `docs/IOS_IMPL_PLAN.md`
-item 18: TLS-PSK (HKDF-SHA256 of the code), `CDP1:` hello, per-file sha256 + `FILE_OK`,
-OFFER/ACCEPT on the wire (which would let Step 6.3's UI gate move into the protocol properly).
-Touches: `docs/PROTOCOL.md`, `ios/AppClip/FileSender.swift`, `tools/reference_receiver.py`,
-`android/.../protocol/*`, `tools/test_protocol.py`. Do not start any of it without the user
-unfreezing v0.
-
----
-
-## File tree after completion (new files marked ★, edited ✎)
-
+```bash
+test -f docs/ROADMAP.md
+rg -n 'ROADMAP|ClipDrop — Canonical Project Roadmap' README.md docs/JOURNAL.md docs/ROADMAP.md
 ```
-clipdrop/
-├── CHANGELOG.md ✎
-├── README.md ✎
-├── clipdrop-debug.apk ★            (top-level Android deliverable, per place-apk rule)
+
+**Gating:** `[on-box]`
+
+### 2. Preserve the frozen v0 protocol tests
+
+**Goal:** Keep the Python receiver as the normative v0 behavior while Android and iOS implementations are added.
+
+**Files:**
+
+- Edit `tools/test_protocol.py`.
+- Edit `tools/mimic_sender.py`.
+- Edit `tools/reference_receiver.py`.
+
+**Contents:**
+
+- Keep all existing v0 cases: happy path with byte comparison, wrong code, zero-file session, out-of-order META, missing `index`/`count`, bad-code retry, multibyte 255-byte filename cap, duplicate suffix cap.
+- Add a top-of-file comment to `tools/test_protocol.py` stating that every Android receiver change must preserve `PROTOCOL-PASS`.
+- Do not change the v0 wire sequence in `docs/PROTOCOL.md`.
+
+**Depends-on:** None.
+
+**Verification:**
+
+```bash
+python3 tools/verify_fixes.py
+python3 tools/test_protocol.py
+```
+
+Expected protocol output includes `VERIFY-PASS` and `PROTOCOL-PASS`. If the current sandbox blocks local sockets, rerun `python3 tools/test_protocol.py` in a shell profile that permits local TCP sockets before treating the protocol gate as passed.
+
+**Gating:** `[on-box]`
+
+### 3. Add a reusable protocol fixture layer for Android parity
+
+**Goal:** Make Android tests use the same edge cases as the Python reference without changing the frozen wire contract.
+
+**Files:**
+
+- Create `tools/protocol_cases.py`.
+- Edit `tools/test_protocol.py`.
+- Create `tools/test_android_protocol_cli.py`.
+
+**Contents:**
+
+- `tools/protocol_cases.py`: shared case builders for the existing Python tests: valid file set, wrong-code HELLO, zero-file session, invalid META cases, long multibyte name, duplicate long name.
+- `tools/test_protocol.py`: import `protocol_cases.py` and keep printing `PROTOCOL-PASS` on success.
+- `tools/test_android_protocol_cli.py`: start an externally supplied receiver command, run the same case builders against its host/port, and require the same pass/fail outcomes. It should accept:
+  - `--host`
+  - `--port`
+  - `--code`
+  - `--receiver-cmd`
+  - `--out`
+
+**Depends-on:** Step 2.
+
+**Verification:**
+
+```bash
+python3 tools/test_protocol.py
+python3 tools/test_android_protocol_cli.py --help
+```
+
+**Gating:** `[on-box]`
+
+## Phase 1 — iOS SharedUI foundation: O+ assets, tokens, and source groups `[on-box → CI]`
+
+### 4. User decision: proprietary OnePlus asset policy
+
+**STATUS: COMPLETE (2026-08-03).** D1/D2 decided by the user (see USER DECISIONS below); policy
+`copy-verbatim-for-private-builds` recorded in `docs/ASSET_POLICY.md`.
+
+**Goal:** Decide how far ClipDrop may go in copying OnePlus proprietary artwork and Lottie JSON.
+
+**Files:**
+
+- Edit `docs/ROADMAP.md`.
+- Create `docs/ASSET_POLICY.md`.
+
+**Contents:**
+
+- `docs/ASSET_POLICY.md`: one decision record with one selected policy:
+  - `copy-verbatim-for-private-builds`
+  - `convert-for-internal-prototype-only`
+  - `use-measured-layout-and-approved-substitutes`
+- List every affected source asset from `docs/UI_REUSE_ROADMAP.md`: `icon_arrow_back`, `oshare_has_closed`, `device_not_found.json`, `anim_send_complete_for_ios.json`, `card_bg`, `tips_icon_ios`, `tips_icon_info`, `icon_mobile`, `icon_pad`, `icon_macbook`, `icon_imac`, and selected `oshare_icon_*` glyphs.
+- `docs/ROADMAP.md`: mark this step complete once the user chooses.
+
+**Depends-on:** User has reviewed legal/provenance risk in `docs/UI_REUSE_ROADMAP.md`.
+
+**Verification:**
+
+```bash
+test -f docs/ASSET_POLICY.md
+rg -n 'copy-verbatim-for-private-builds|convert-for-internal-prototype-only|use-measured-layout-and-approved-substitutes' docs/ASSET_POLICY.md
+```
+
+**Gating:** `[user]`
+
+### 5. Add the shared iOS source groups to XcodeGen
+
+**Goal:** Let the full iOS app, App Clip, and standalone spike compile the same O+ UI and shared send core.
+
+**Files:**
+
+- Edit `ios/project.yml`.
+- Create `ios/SharedUI/README.md`.
+- Create `ios/SharedCore/README.md`.
+
+**Contents:**
+
+- `ios/project.yml`:
+  - `ClipDrop` target sources become `[Parent, SharedCore, SharedUI]`.
+  - `ClipDropClip` target sources become `[AppClip, SharedCore, SharedUI]`.
+  - `ClipDropSpike` target sources become `[AppClip, SharedCore, SharedUI]`.
+  - Keep `Parent/ParentApp.swift` and `AppClip/ClipApp.swift` out of shared folders because each has an `@main`.
+- `ios/SharedUI/README.md`: states this folder implements the OnePlus O+ visual system from `docs/UX_SOURCE.md`.
+- `ios/SharedCore/README.md`: states this folder contains code shared by the parent app and App Clip.
+
+**Depends-on:** Step 4.
+
+**Verification:**
+
+```bash
+python3 - <<'PY'
+import yaml
+doc=yaml.safe_load(open('ios/project.yml'))
+for t in ['ClipDrop','ClipDropClip','ClipDropSpike']:
+    print(t, doc['targets'][t]['sources'])
+PY
+```
+
+Then CI compile:
+
+```bash
+cd ios && xcodegen generate
+xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDropClip -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+```
+
+**Gating:** `[on-box]` for authoring, `[CI]` for compile.
+
+### 6. Convert the required OnePlus assets into the iOS asset catalog
+
+**Goal:** Reuse the real O+ assets rather than inventing ClipDrop artwork.
+
+**Files:**
+
+- Create `ios/SharedUI/Assets.xcassets/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/icon_arrow_back.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/icon_arrow_back.imageset/icon_arrow_back.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/oshare_has_closed.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/oshare_has_closed.imageset/oshare_has_closed.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/icon_mobile.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/icon_mobile.imageset/icon_mobile.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/icon_pad.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/icon_pad.imageset/icon_pad.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/icon_macbook.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/icon_macbook.imageset/icon_macbook.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/icon_imac.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/icon_imac.imageset/icon_imac.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/oshare_icon_default.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/oshare_icon_default.imageset/oshare_icon_default.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/oshare_icon_default_bg.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/oshare_icon_default_bg.imageset/oshare_icon_default_bg.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/card_bg.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/card_bg.imageset/card_bg.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/tips_icon_ios.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/tips_icon_ios.imageset/tips_icon_ios.pdf`.
+- Create `ios/SharedUI/Assets.xcassets/tips_icon_info.imageset/Contents.json`.
+- Create `ios/SharedUI/Assets.xcassets/tips_icon_info.imageset/tips_icon_info.pdf`.
+- Create `ios/SharedUI/OnePlusAssetManifest.md`.
+- Create `tools/convert_oplus_vector_assets.py`.
+
+**Contents:**
+
+- `tools/convert_oplus_vector_assets.py`: deterministic converter or wrapper instructions for converting Android vector XML from `/root/agent-work/projects/oneplus_share_fixed/res/drawable*` into iOS PDF/SVG assets. It must refuse to run if the source file is absent.
+- Asset catalog files: converted assets from the exact OnePlus source paths recorded in `docs/UI_REUSE_ROADMAP.md`.
+- `ios/SharedUI/OnePlusAssetManifest.md`: table with columns `iOS asset`, `source path`, `source sha256`, `conversion command`, `approved by docs/ASSET_POLICY.md`.
+
+**Depends-on:** Steps 4 and 5.
+
+**Verification:**
+
+```bash
+python3 tools/convert_oplus_vector_assets.py --check
+find ios/SharedUI/Assets.xcassets -type f | sort
+rg -n 'oneplus_share_fixed/res/drawable|oneplus_share_fixed/res/raw|sha256' ios/SharedUI/OnePlusAssetManifest.md
+```
+
+CI compile verifies asset catalog syntax after `ios/project.yml` includes `SharedUI`.
+
+**Gating:** `[on-box]` for conversion/check, `[CI]` for compile.
+
+### 7. User decision: Lottie renderer or static converted frames
+
+**Goal:** Decide whether the App Clip ships `lottie-ios` for O+ animation JSON, or uses approved static frames.
+
+**Files:**
+
+- Edit `docs/ASSET_POLICY.md`.
+- If approved, edit `ios/project.yml`.
+- If approved, create `ios/SharedUI/LottieView.swift`.
+- If approved, create `ios/SharedUI/Animations/device_not_found.json`.
+- If approved, create `ios/SharedUI/Animations/anim_send_complete_for_ios.json`.
+- If rejected, create `ios/SharedUI/Assets.xcassets/device_not_found_static.imageset/Contents.json`.
+- If rejected, create `ios/SharedUI/Assets.xcassets/device_not_found_static.imageset/device_not_found_static.pdf`.
+- If rejected, create `ios/SharedUI/Assets.xcassets/send_complete_static.imageset/Contents.json`.
+- If rejected, create `ios/SharedUI/Assets.xcassets/send_complete_static.imageset/send_complete_static.pdf`.
+
+**Contents:**
+
+- Approved path:
+  - `ios/project.yml`: add Swift Package Manager package for `lottie-ios` and add the dependency only to targets that need it.
+  - `ios/SharedUI/LottieView.swift`: small SwiftUI wrapper for rendering bundled JSON by name, with explicit non-physics tween/fade behavior only if needed.
+  - JSON files copied from:
+    - `/root/agent-work/projects/oneplus_share_fixed/res/raw/device_not_found.json`
+    - `/root/agent-work/projects/oneplus_share_fixed/res/raw/anim_send_complete_for_ios.json`
+- Rejected path:
+  - Static PDF assets generated from approved still frames.
+  - `docs/ASSET_POLICY.md` must explicitly say static frames were a user decision.
+
+**Depends-on:** Step 4.
+
+**Verification:**
+
+```bash
+rg -n 'lottie-ios|device_not_found|anim_send_complete_for_ios|static frames' ios/project.yml ios/SharedUI docs/ASSET_POLICY.md
+```
+
+Mac size check later in Step 19 is mandatory before shipping the App Clip.
+
+**Gating:** `[user]`, `[on-box]`, `[CI]`, `[Mac]`
+
+### 8. Add shared O+ design tokens
+
+**Goal:** Centralize the O+ dimensions, text styles, and colors extracted in `docs/UX_SOURCE.md`.
+
+**Files:**
+
+- Create `ios/SharedUI/OShareTokens.swift`.
+- Create `ios/SharedUI/OShareStrings.swift`.
+
+**Contents:**
+
+- `OShareTokens.swift`:
+  - Colors: `share_app_text_color`, `help_usage_color`, `share_title_color`, `tips_click_color`, `background_progress_color`, title-bar light/dark backgrounds.
+  - Dimensions: `head_padding`, `title_right_margin`, `share_content_height`, `scan_width`, `scan_height`, `tips_container_margin`, `progress_circle_width`, `device_icon_width`, `device_icon_padding`, `device_icon_anim_width`, `device_subscript_radius`, `device_name_max_width`, `status_size`, `tip_card_padding`.
+  - Typography helpers matching O+ styles: title 18 pt medium, subtitle 14 pt, content title 16 pt medium, tips 12 pt, status 10 pt.
+- `OShareStrings.swift`:
+  - Exact UI copy from `docs/UX_SOURCE.md` section 4, including `Pending`, `Connecting…`, `%1$s received`, `Canceling…`, `Canceled`, `Disconnected`, `My device`, `Other devices`, `Searching for nearby devices…`, `Device not found?`, `Quick guide`, `Current device: %1$s (%2$s)`, `Start sending`, and `iPhone not found?`.
+
+**Depends-on:** Steps 5 to 7.
+
+**Verification:**
+
+```bash
+rg -n 'shareContentHeight|progressCircleWidth|deviceSubscriptRadius|Connecting|Pending|Quick guide' ios/SharedUI/OShareTokens.swift ios/SharedUI/OShareStrings.swift
+```
+
+CI compile:
+
+```bash
+cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDropClip -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+```
+
+**Gating:** `[on-box]`, `[CI]`
+
+### 9. Build the shared O+ device tile
+
+**Goal:** Implement the avatar/progress tile from `res/layout/device_adapter.xml` for iOS.
+
+**Files:**
+
+- Create `ios/SharedUI/OShareDeviceTile.swift`.
+- Create `ios/SharedUI/OShareTransferState.swift`.
+- Create `ios/SharedUI/OShareProgressRing.swift`.
+
+**Contents:**
+
+- `OShareTransferState.swift`: enum cases `searching`, `pending`, `connecting`, `transferring(progress: Double)`, `canceling`, `canceled`, `disconnected`, `complete`.
+- `OShareProgressRing.swift`: SwiftUI `Circle`-based progress ring, 62 pt square, track color `#2c000000`, progress color from the O+ token theme.
+- `OShareDeviceTile.swift`:
+  - Avatar plate: background and foreground assets from `oshare_icon_default_bg` and `oshare_icon_default`.
+  - Progress ring around the avatar.
+  - Completion overlay using `anim_send_complete_for_ios` or static approved fallback.
+  - Subscript glyph at angle 135 degrees and radius 28 pt using `icon_mobile` by default.
+  - Device name and status labels capped to 70 pt width, single line, 10 pt status style.
+  - No invented copy. Status text comes from `OShareStrings`.
+
+**Depends-on:** Steps 6 to 8.
+
+**Verification:**
+
+```bash
+rg -n 'OShareDeviceTile|OShareProgressRing|deviceSubscriptRadius|anim_send_complete_for_ios|oshare_icon_default' ios/SharedUI
+```
+
+CI compile, then visual check on Mac/simulator:
+
+```bash
+cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDropClip -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+```
+
+Visual verification is not complete until a screenshot is compared against `docs/UX_SOURCE.md` section 2.
+
+**Gating:** `[on-box]`, `[CI]`, `[Mac]`
+
+### 10. Build the shared O+ share panel
+
+**Goal:** Implement `res/layout/share.xml` as the iOS send/receive shell.
+
+**Files:**
+
+- Create `ios/SharedUI/OSharePanelView.swift`.
+- Create `ios/SharedUI/OSharePanelModel.swift`.
+- Create `ios/SharedUI/OShareTipsView.swift`.
+- Create `ios/SharedUI/OShareClosedStateView.swift`.
+- Create `ios/SharedUI/OShareSearchingStateView.swift`.
+
+**Contents:**
+
+- `OSharePanelModel.swift`: value model for local device name/model, discovered devices, panel state, selected receiver, progress, and primary action availability.
+- `OSharePanelView.swift`:
+  - Title bar from O+: transparent root, title-bar background, back arrow, app-name label, local-device subtitle.
+  - Fixed 222 pt content area with mutually exclusive states: device list, sharing off, searching.
+  - Device list sections: `My device` and `Other devices`.
+  - Bottom tips container with `Device not found?` and `Quick guide`.
+- `OShareSearchingStateView.swift`: 161 x 115 animation/static asset plus `Searching for nearby devices…`.
+- `OShareClosedStateView.swift`: `oshare_has_closed` art plus O+ "Turn on sharing" button style.
+- `OShareTipsView.swift`: base tips row and single Apple tip card using `card_bg`, `tips_icon_ios`, and `tips_icon_info`.
+
+**Depends-on:** Steps 6 to 9.
+
+**Verification:**
+
+```bash
+rg -n 'OSharePanelView|shareContentHeight|Searching for nearby devices|Device not found|Quick guide|My device|Other devices' ios/SharedUI
+```
+
+CI compile and Mac/simulator screenshot inspection are required. Compile is not visual proof.
+
+**Gating:** `[on-box]`, `[CI]`, `[Mac]`
+
+## Phase 2 — Shared iOS send core and App Clip sender `[on-box → CI → device]`
+
+### 11. Move reusable sender behavior into `SharedCore`
+
+**Goal:** Let both the App Clip and full app use the same invocation, hotspot, sender, staging, and diagnostics behavior.
+
+**Files:**
+
+- Move `ios/AppClip/Invocation.swift` to `ios/SharedCore/Invocation.swift`.
+- Move `ios/AppClip/FileSender.swift` to `ios/SharedCore/FileSender.swift`.
+- Move `ios/AppClip/HotspotJoiner.swift` to `ios/SharedCore/HotspotJoiner.swift`.
+- Move `ios/AppClip/DiagLog.swift` to `ios/SharedCore/DiagLog.swift`.
+- Create `ios/SharedCore/PhotoStager.swift`.
+- Create `ios/SharedCore/SendCoordinator.swift`.
+- Edit `ios/AppClip/ClipSendView.swift`.
+- Edit `ios/project.yml`.
+
+**Contents:**
+
+- `Invocation.swift`: unchanged URL fields: `ssid`, `pass`, `host`, `port`, `code`, `name`. Keep `port != 0`.
+- `FileSender.swift`: unchanged v0 behavior: Wi-Fi route pin, `HI:<code>`, HELLO reply, per-file META JSON, raw `size` bytes, DONE frame, DONE reply.
+- `HotspotJoiner.swift`: unchanged `NEHotspotConfiguration` join/remove wrapper.
+- `DiagLog.swift`: unchanged bounded buffer and auto-upload endpoint.
+- `PhotoStager.swift`: stages `PhotosPickerItem` to temp files before Wi-Fi join, preserving ext, MIME, size, temp URL.
+- `SendCoordinator.swift`: single main-actor coordinator for `prepare -> join hotspot -> connect -> send META/raw -> wait DONE OK -> cleanup`; exposes state needed by O+ UI.
+- `ClipSendView.swift`: becomes a thin App Clip view that passes `Invocation` and selected photos into `SendCoordinator`.
+
+**Depends-on:** Step 5.
+
+**Verification:**
+
+```bash
+test ! -f ios/AppClip/FileSender.swift
+test -f ios/SharedCore/FileSender.swift
+rg -n 'HI:|sendMeta|awaitReply|NEHotspotConfiguration|clipdrop-appclip|PhotoStager|SendCoordinator' ios/SharedCore ios/AppClip
+```
+
+CI compile:
+
+```bash
+cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDropClip -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+```
+
+**Gating:** `[on-box]`, `[CI]`
+
+### 12. Replace the App Clip invented presentation with the O+ panel
+
+**Goal:** Preserve App Clip send behavior while replacing the visible UI with the O+ derived UI.
+
+**Files:**
+
+- Edit `ios/AppClip/ClipSendView.swift`.
+- Create `ios/AppClip/AppClipSendScreen.swift`.
+- Edit `ios/SharedCore/SendCoordinator.swift`.
+- Edit `ios/SharedUI/OSharePanelModel.swift`.
+
+**Contents:**
+
+- `ClipSendView.swift`: remove the invented visible `VStack` presentation with `Choose photos`, `Send`, `Cancel`, `Try again`, freeform progress, and `SKOverlay` placement. Keep behavior by delegating to `AppClipSendScreen`.
+- `AppClipSendScreen.swift`:
+  - Owns `PhotosPicker` selection.
+  - Shows `OSharePanelView`.
+  - Maps send coordinator states:
+    - no picks -> searching or pending panel state.
+    - staging -> O+ pending state.
+    - hotspot join / TCP connect -> `Connecting…`.
+    - byte progress -> O+ `%1$s received` status text and progress ring.
+    - cancel requested -> `Canceling…` then `Canceled`.
+    - network failure -> `Disconnected`.
+    - DONE `OK` -> completion animation and full-app overlay only after receiver ACK.
+  - Keeps idle-timer hold during send.
+  - Keeps cancel and retry behavior as actions, but presents them through O+ panel/tile affordances, not invented buttons.
+- `SendCoordinator.swift`: expose progress and cancel/retry actions to the panel model.
+- `OSharePanelModel.swift`: add action closures for tap receiver, cancel, retry, choose photos.
+
+**Depends-on:** Steps 9 to 11.
+
+**Verification:**
+
+```bash
+rg -n 'OSharePanelView|SendCoordinator|appStoreOverlay|Canceling|Disconnected|Connecting' ios/AppClip ios/SharedCore ios/SharedUI
+! rg -n 'Try again|Choose photos|Photos only|Send photos to' ios/AppClip/ClipSendView.swift
+```
+
+CI compile verifies syntax. Mac/simulator screenshot verifies only presentation shape. Real App Clip send remains `[device]`.
+
+**Gating:** `[on-box]`, `[CI]`, `[Mac]`, `[device]`
+
+### 13. Keep App Clip invocation diagnostics and failure screens
+
+**Goal:** Preserve launch observability while updating visual presentation.
+
+**Files:**
+
+- Edit `ios/AppClip/ClipApp.swift`.
+- Create `ios/AppClip/AppClipLaunchDiagnosticsView.swift`.
+
+**Contents:**
+
+- `ClipApp.swift`: keep `LaunchState` routing via `onContinueUserActivity` and `onOpenURL`; keep no-activity timeout and password redaction.
+- `AppClipLaunchDiagnosticsView.swift`: replace the current invented diagnostic view with O+ token typography and colors. It may use a simple native warning symbol because no equivalent O+ error asset has been extracted yet; if a matching O+ asset is later identified, add it to the asset manifest first.
+
+**Depends-on:** Steps 8 and 10.
+
+**Verification:**
+
+```bash
+rg -n 'LaunchState|onContinueUserActivity|onOpenURL|parseFailureDetail|pass' ios/AppClip/ClipApp.swift ios/AppClip/AppClipLaunchDiagnosticsView.swift
+```
+
+CI compile. Malformed URL behavior needs a Mac/iPhone Local Experience test.
+
+**Gating:** `[on-box]`, `[CI]`, `[device]`
+
+## Phase 3 — Full iOS parent app `[on-box → CI → Mac]`
+
+### 14. Build the full app shell from the same O+ UI family
+
+**Goal:** Make the parent app a real deliverable instead of a placeholder.
+
+**Files:**
+
+- Edit `ios/Parent/ParentApp.swift`.
+- Create `ios/Parent/ParentRootView.swift`.
+- Create `ios/Parent/ParentHomeView.swift`.
+- Create `ios/Parent/InstalledAppSendView.swift`.
+- Create `ios/Parent/ReceivePlaceholderView.swift`.
+- Edit `ios/Parent/Info.plist`.
+
+**Contents:**
+
+- `ParentApp.swift`: `@main` app routes to `ParentRootView`.
+- `ParentRootView.swift`: tab or segmented root with Send and Receive views. Use restrained O+ panel styling, not a marketing landing page.
+- `ParentHomeView.swift`: O+ share panel shell showing local device and quick guide.
+- `InstalledAppSendView.swift`: full-app sender using `OSharePanelView` and `SendCoordinator`.
+- `ReceivePlaceholderView.swift`: receive path status screen explaining that iPhone receive is full-app only and parked until receive phase. Use O+ copy where available; no invented promotional copy.
+- `Info.plist`: add `NSCameraUsageDescription` only when QR scanning is implemented in Step 15. Keep version fields aligned with App Clip.
+
+**Depends-on:** Steps 10 to 12.
+
+**Verification:**
+
+```bash
+rg -n 'ParentRootView|InstalledAppSendView|ReceivePlaceholderView|OSharePanelView|NSCameraUsageDescription' ios/Parent
+```
+
+CI compile parent scheme:
+
+```bash
+cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+```
+
+**Gating:** `[on-box]`, `[CI]`, `[Mac]`
+
+### 15. Add full-app QR/manual invocation entry
+
+**Goal:** Let the installed full app send to Android even when the App Clip card path is unavailable.
+
+**Files:**
+
+- Create `ios/Parent/QRScannerView.swift`.
+- Create `ios/Parent/ManualInvocationView.swift`.
+- Create `ios/Parent/InvocationEntryView.swift`.
+- Edit `ios/Parent/InstalledAppSendView.swift`.
+- Edit `ios/Parent/Info.plist`.
+
+**Contents:**
+
+- `QRScannerView.swift`: AVFoundation QR scanner that reads the same URL format parsed by `Invocation.swift`. It must not introduce a second parameter format.
+- `ManualInvocationView.swift`: developer/manual entry for `ssid`, `pass`, `host`, `port`, `code`, and display `name`.
+- `InvocationEntryView.swift`: chooser between QR scanner and manual entry.
+- `InstalledAppSendView.swift`: accepts an `Invocation` from QR/manual entry and uses the same `SendCoordinator` as the App Clip.
+- `Info.plist`: `NSCameraUsageDescription` text: `Scan the ClipDrop code shown on the receiving device.`
+
+**Depends-on:** Step 14.
+
+**Verification:**
+
+```bash
+rg -n 'AVCaptureSession|metadataObjectTypes|qr|ManualInvocationView|Invocation\\(url:' ios/Parent ios/SharedCore
+```
+
+Compile in CI. QR camera path requires Mac/iPhone or physical iPhone.
+
+**Gating:** `[on-box]`, `[CI]`, `[device]`
+
+### 16. Keep iOS placeholder configuration explicit
+
+**Goal:** Make user-supplied Apple values replaceable in one pass without mismatched entitlements.
+
+**Files:**
+
+- Edit `ios/configure.sh`.
+- Edit `docs/PLACEHOLDERS.md`.
+- Edit `aasa/apple-app-site-association`.
+- Edit `ios/project.yml`.
+- Edit `ios/AppClip/AppClip.entitlements`.
+- Edit `ios/Parent/Parent.entitlements`.
+
+**Contents:**
+
+- `configure.sh`: continue replacing `TEAMID`, `com.example.clipdrop`, `example.com`, and `group.com.example.clipdrop` across all files. Add any new parent-app files from Steps 14 and 15 if placeholders are introduced there.
+- `PLACEHOLDERS.md`: regenerate from:
+
+```bash
+rg -n 'TEAMID|com\\.example\\.clipdrop|example\\.com|group\\.com\\.example\\.clipdrop' ios aasa
+```
+
+- `apple-app-site-association`: keep parent `applinks` and clip `appclips` entries aligned with configured bundle IDs.
+
+**Depends-on:** Steps 14 and 15.
+
+**Verification:**
+
+Before user values:
+
+```bash
+rg -n 'TEAMID|com\\.example\\.clipdrop|example\\.com|group\\.com\\.example\\.clipdrop' ios aasa docs/PLACEHOLDERS.md
+```
+
+After user values:
+
+```bash
+ios/configure.sh <TEAM_ID> <BUNDLE_ROOT> <DOMAIN>
+! rg -n 'TEAMID|com\\.example\\.clipdrop|example\\.com|group\\.com\\.example\\.clipdrop' ios aasa
+```
+
+**Gating:** `[on-box]`, `[user]`, `[Mac]`
+
+## Phase 4 — Configuration, provisioning, signing, App Clip card, and size `[user] [Mac] [device]`
+
+### 17. User provisioning setup
+
+**Goal:** Create the Apple IDs/capabilities that local device tests need.
+
+**Files:**
+
+- Edit `docs/DEVICE_TEST.md`.
+- Edit `docs/PLACEHOLDERS.md`.
+
+**Contents:**
+
+- `docs/DEVICE_TEST.md`: keep ordered setup:
+  - Apple Developer Program membership.
+  - Parent App ID: `<BUNDLE_ROOT>` with Associated Domains and App Groups.
+  - App Clip App ID: `<BUNDLE_ROOT>.Clip` with App Clips, Associated Domains, Hotspot Configuration, and App Groups.
+  - App Group: `group.<BUNDLE_ROOT>`.
+  - Domain for production associated domains. Local Experience can still test without public AASA.
+- `docs/PLACEHOLDERS.md`: note the actual values once supplied, or leave placeholders if user has not supplied them.
+
+**Depends-on:** Step 16.
+
+**Verification:**
+
+Manual checks in Apple Developer portal and Xcode Signing & Capabilities. No on-box command can verify portal state.
+
+**Gating:** `[user]`, `[Mac]`
+
+### 18. Build signed iOS apps on Mac
+
+**Goal:** Build and install the parent app, App Clip, and standalone spike on a real iPhone.
+
+**Files:**
+
+- Edit `ios/build-on-mac.sh`.
+- Create `ios/ExportOptions.plist`.
+- Create `docs/MAC_BUILD.md`.
+
+**Contents:**
+
+- `build-on-mac.sh`: run `xcodegen generate`, list schemes, build `ClipDrop`, `ClipDropClip`, and `ClipDropSpike` with automatic signing when user values are configured.
+- `ExportOptions.plist`: export settings for ad hoc/development export and app thinning report.
+- `docs/MAC_BUILD.md`: exact Xcode and CLI steps for:
+  - generate project
+  - build unsigned for sanity
+  - build signed with `-allowProvisioningUpdates`
+  - install to connected iPhone
+  - register Local Experience
+
+**Depends-on:** Step 17.
+
+**Verification:**
+
+```bash
+cd ios
+./build-on-mac.sh
+xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop -destination 'generic/platform=iOS' -allowProvisioningUpdates
+```
+
+Then Xcode install to real iPhone. Do not claim runtime behavior from this compile/install alone.
+
+**Gating:** `[Mac]`, `[device]`
+
+### 19. Measure App Clip size
+
+**Goal:** Confirm the App Clip stays within the 15 MB uncompressed budget after O+ assets and any animation renderer.
+
+**Files:**
+
+- Create `docs/APP_CLIP_SIZE.md`.
+- Edit `.github/workflows/ios-build.yml`.
+
+**Contents:**
+
+- `docs/APP_CLIP_SIZE.md`: record date, commit, Xcode version, asset policy, renderer decision, and App Thinning Size Report line for `ClipDropClip`.
+- `.github/workflows/ios-build.yml`: optionally add a non-blocking product-size print after unsigned build. The authoritative size remains the Mac/Xcode export report.
+
+**Depends-on:** Steps 6, 7, and 18.
+
+**Verification:**
+
+On Mac:
+
+```bash
+cd ios
+xcodebuild archive -project ClipDrop.xcodeproj -scheme ClipDrop -archivePath build/ClipDrop.xcarchive -allowProvisioningUpdates
+xcodebuild -exportArchive -archivePath build/ClipDrop.xcarchive -exportPath build/export -exportOptionsPlist ExportOptions.plist
+find build/export -name 'App Thinning Size Report.txt' -print -exec sed -n '1,220p' {} \\;
+```
+
+The report must show the thinned App Clip under 15 MB for QR/NFC invocation.
+
+**Gating:** `[Mac]`
+
+## Phase 5 — Android receiver: scaffold and protocol core `[on-box]`
+
+### 20. Create the Android Gradle project
+
+**Goal:** Replace the Android README stub with a buildable Android receiver project.
+
+**Files:**
+
+- Edit `android/README.md`.
+- Create `android/settings.gradle.kts`.
+- Create `android/build.gradle.kts`.
+- Create `android/gradle.properties`.
+- Create `android/app/build.gradle.kts`.
+- Create `android/app/src/main/AndroidManifest.xml`.
+- Create `android/app/src/main/java/io/clipdrop/receive/MainActivity.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/ClipDropApplication.kt`.
+- Create `android/app/src/main/res/values/strings.xml`.
+- Create `android/app/src/main/res/values/colors.xml`.
+- Create `android/app/src/main/res/values/dimens.xml`.
+- Create `android/app/src/main/res/mipmap-hdpi/ic_launcher.png`.
+- Create `android/app/src/main/res/mipmap-mdpi/ic_launcher.png`.
+- Create `android/app/src/main/res/mipmap-xhdpi/ic_launcher.png`.
+- Create `android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png`.
+- Create `android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`.
+
+**Contents:**
+
+- Gradle files: Android application module, Kotlin, Java 21 compatibility, min SDK chosen explicitly, compile SDK from installed `/opt/android-sdk`.
+- `AndroidManifest.xml`: declare `MainActivity`, receiver foreground service placeholder, permissions needed later:
+  - `android.permission.INTERNET`
+  - `android.permission.ACCESS_WIFI_STATE`
+  - `android.permission.CHANGE_WIFI_STATE`
+  - `android.permission.FOREGROUND_SERVICE`
+  - `android.permission.POST_NOTIFICATIONS`
+  - `android.permission.NEARBY_WIFI_DEVICES` for Android 13+
+- `MainActivity.kt`: launches a minimal receiver shell; no networking until later steps.
+- `strings.xml`, `colors.xml`, `dimens.xml`: copy O+ strings/tokens already extracted into `docs/UX_SOURCE.md`, adjusted only for resource naming.
+
+**Depends-on:** None, but do not build Android product features before iOS send device test is green unless the user explicitly overrules that gate.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:assembleDebug
+```
+
+Compile only. This does not prove hotspot or receiving behavior.
+
+**Gating:** `[on-box]`
+
+### 21. Port the v0 receiver into pure Kotlin with no Android dependencies
+
+**Goal:** Implement the protocol in a JVM-testable class before adding services or MediaStore.
+
+**Files:**
+
+- Create `android/app/src/main/java/io/clipdrop/receive/protocol/ProtocolConstants.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/protocol/FrameIo.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/protocol/MetaFrame.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/protocol/NameSanitizer.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/protocol/StorageSink.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/protocol/ClipDropReceiver.kt`.
+- Create `android/app/src/test/java/io/clipdrop/receive/protocol/NameSanitizerTest.kt`.
+- Create `android/app/src/test/java/io/clipdrop/receive/protocol/ClipDropReceiverTest.kt`.
+- Edit `tools/test_android_protocol_cli.py`.
+
+**Contents:**
+
+- `ProtocolConstants.kt`: `MAX_CTRL = 64 * 1024`, `MAX_FILE = 4 GiB`, `MAX_FILES = 10000`, `MAX_NAME = 255`, `MAX_MIME = 255`.
+- `FrameIo.kt`: exact `[4-byte big-endian length][payload]` control frame reader/writer, with cap enforcement.
+- `MetaFrame.kt`: JSON model requiring `v=0`, `name` string, `mime` optional string <=255, `size` integer non-negative <=4 GiB, required integer `index` and `count`, stable count, monotonic index.
+- `NameSanitizer.kt`: strip control chars and backslash, basename, UTF-8 byte cap without splitting multibyte code points, fallback for empty/`.`/`..`, de-dupe suffix within 255 bytes.
+- `StorageSink.kt`: interface that writes a temp file and atomically commits after exact byte count.
+- `ClipDropReceiver.kt`: accepts an already-connected `Socket`, compares `HI:<code>` without early global lockout, sends `OK` or `ERR:<reason>`, streams file bytes to `StorageSink`, sends final `OK` only after all expected files are saved.
+- Unit tests: cover every case from `tools/test_protocol.py` that can run in-process.
+- `tools/test_android_protocol_cli.py`: can run against a JVM CLI or device-forwarded receiver.
+
+**Depends-on:** Step 20 and `docs/PROTOCOL.md`.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:testDebugUnitTest
+python3 tools/test_protocol.py
+```
+
+For parity against a running Android/JVM receiver:
+
+```bash
+python3 tools/test_android_protocol_cli.py --host 127.0.0.1 --port 9999 --code 428913 --receiver-cmd '<android receiver cli command>'
+```
+
+**Gating:** `[on-box]`
+
+### 22. Add Android storage sinks
+
+**Goal:** Save received files like a real Android receiver, while keeping on-box tests possible.
+
+**Files:**
+
+- Create `android/app/src/main/java/io/clipdrop/receive/storage/AppPrivateStorageSink.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/storage/MediaStoreStorageSink.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/storage/ReceivedFile.kt`.
+- Create `android/app/src/androidTest/java/io/clipdrop/receive/storage/MediaStoreStorageSinkTest.kt`.
+
+**Contents:**
+
+- `AppPrivateStorageSink.kt`: debug/test sink under app-private files directory, using temp-file then atomic rename. Used for redroid and JVM-style receiver tests.
+- `MediaStoreStorageSink.kt`: production sink using `MediaStore`:
+  - `RELATIVE_PATH = Pictures/ClipDrop`
+  - `DISPLAY_NAME = sanitized final name`
+  - `MIME_TYPE = META mime`
+  - `IS_PENDING = 1` while writing
+  - clear `IS_PENDING` only after exact byte count succeeds
+  - delete pending item on failure
+- `ReceivedFile.kt`: saved path/URI/name/mime/size metadata.
+- Android instrumented test: write a small file through `MediaStoreStorageSink` and assert a URI exists. This test needs emulator/device storage support.
+
+**Depends-on:** Step 21.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:testDebugUnitTest
+```
+
+Device/emulator storage check:
+
+```bash
+cd android && ./gradlew :app:connectedDebugAndroidTest
+```
+
+**Gating:** `[on-box]` for unit tests, `[device]` or redroid for instrumented storage.
+
+### 23. Add the receiver foreground service
+
+**Goal:** Run the receiver while the Android device hosts transfer state.
+
+**Files:**
+
+- Create `android/app/src/main/java/io/clipdrop/receive/receiver/ReceiverService.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/receiver/ReceiverSession.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/receiver/ReceiverState.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/receiver/ReceiverRepository.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/receiver/ReceiverNotifications.kt`.
+- Edit `android/app/src/main/AndroidManifest.xml`.
+
+**Contents:**
+
+- `ReceiverService.kt`: foreground service that opens a `ServerSocket`, accepts one sender at a time, passes each socket to `ClipDropReceiver`, and publishes state.
+- `ReceiverSession.kt`: generated `code`, `port`, receiver display `name`, current mode, saved files.
+- `ReceiverState.kt`: sealed state for idle, starting, waiting, connected, receiving progress, done, failed, canceled.
+- `ReceiverRepository.kt`: app-level state holder consumed by UI.
+- `ReceiverNotifications.kt`: notification channel and foreground notification text.
+- Manifest: service declaration with foreground-service type where required by target SDK.
+
+**Depends-on:** Steps 21 and 22.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
+
+Protocol-level app-private receiver test through emulator/redroid:
+
+```bash
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n io.clipdrop.receive/.MainActivity --es clipdrop_mode manual --ei clipdrop_port 9999 --es clipdrop_code 428913
+adb forward tcp:9999 tcp:9999
+python3 tools/mimic_sender.py --host 127.0.0.1 --port 9999 --code 428913 --files README.md
+```
+
+This verifies receiver protocol path only. It does not verify Wi-Fi hotspot mode.
+
+**Gating:** `[on-box]`, `[device]` for real service lifecycle confidence.
+
+## Phase 6 — Android system integration, QR/NFC, and O+ UI `[on-box code; device verify]`
+
+### 24. Add Android LocalOnlyHotspot controller and manual network fallback
+
+**Goal:** Support production hotspot mode on real Android and manual mode on this box/redroid.
+
+**Files:**
+
+- Create `android/app/src/main/java/io/clipdrop/receive/network/NetworkMode.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/network/LocalOnlyHotspotController.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/network/ManualNetworkController.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/network/IpAddressResolver.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/network/WifiPermissionGate.kt`.
+- Edit `android/app/src/main/AndroidManifest.xml`.
+
+**Contents:**
+
+- `NetworkMode.kt`: `Hotspot` and `Manual` modes.
+- `LocalOnlyHotspotController.kt`: wraps `WifiManager.startLocalOnlyHotspot`; captures SSID, passphrase, security type, and gateway/host IP. On Android 13+, request/use WPA2 or transition security where APIs permit. It must log actual security type.
+- `ManualNetworkController.kt`: no radio APIs. Uses user-entered or detected host IP and existing network, suitable for redroid/ADB-forward tests.
+- `IpAddressResolver.kt`: finds local address for the active listener mode; never guesses silently.
+- `WifiPermissionGate.kt`: checks permissions and reports missing/denied state to UI.
+- Manifest: add or refine `NEARBY_WIFI_DEVICES`, location permission if target SDK/OEM path still requires it, and foreground service permissions.
+
+**Depends-on:** Step 23.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
+
+Manual mode protocol test uses ADB forward command from Step 23. `LocalOnlyHotspotController` cannot be exercised on this headless box/redroid due missing real Wi-Fi radio.
+
+**Gating:** `[on-box]`, `[device]`
+
+### 25. Generate the App Clip invocation URL and QR
+
+**Goal:** Android receiver shows the exact URL that `ios/SharedCore/Invocation.swift` parses.
+
+**Files:**
+
+- Create `android/app/src/main/java/io/clipdrop/receive/invocation/InvocationPayload.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/invocation/InvocationUrlBuilder.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/invocation/QrCodeRenderer.kt`.
+- Create `android/app/src/test/java/io/clipdrop/receive/invocation/InvocationUrlBuilderTest.kt`.
+- Edit `ios/SharedCore/Invocation.swift` only if the parser needs comments, not new fields.
+
+**Contents:**
+
+- `InvocationPayload.kt`: `ssid`, `pass`, `host`, `port`, `code`, `name`.
+- `InvocationUrlBuilder.kt`: builds `https://<domain>/s?ssid=<SSID>&pass=<PASS>&host=<HOST>&port=<PORT>&code=<CODE>&name=<NAME>` using URL encoding.
+- `QrCodeRenderer.kt`: renders QR bitmap for the URL. Use a small QR library only if approved and size is acceptable; otherwise use a compact in-repo QR implementation with tests.
+- Unit test: generated URL round-trips through equivalent parser expectations, including spaces/special chars in SSID/pass/name.
+
+**Depends-on:** Steps 16 and 24.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:testDebugUnitTest
+```
+
+Device check:
+
+```bash
+adb shell am start -n io.clipdrop.receive/.MainActivity --es clipdrop_mode manual --ei clipdrop_port 9999 --es clipdrop_code 428913
+```
+
+Then visually confirm a QR is shown. Visual confirmation requires a screenshot or device/browser observation.
+
+**Gating:** `[on-box]`, `[device]`
+
+### 26. Add optional Android NFC tag writer
+
+**Goal:** Let the receiver app write the same invocation URL to an NFC tag when hardware is available.
+
+**Files:**
+
+- Create `android/app/src/main/java/io/clipdrop/receive/nfc/NfcTagWriter.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/nfc/NdefUrlRecord.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/nfc/NfcWriteActivity.kt`.
+- Edit `android/app/src/main/AndroidManifest.xml`.
+- Create `android/app/src/test/java/io/clipdrop/receive/nfc/NdefUrlRecordTest.kt`.
+
+**Contents:**
+
+- `NdefUrlRecord.kt`: creates a single NDEF URI record for the invocation URL.
+- `NfcTagWriter.kt`: writes the record to a user-presented NTAG215/216 tag.
+- `NfcWriteActivity.kt`: UI that prompts for tag tap and reports success/error.
+- Manifest: NFC permission, feature declaration, and activity intent setup.
+- Unit test: parse bytes to confirm one URI record and exact URL payload.
+
+**Depends-on:** Step 25.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:testDebugUnitTest
+```
+
+Real tag write verification requires Android hardware with NFC and a writable tag.
+
+**Gating:** `[on-box]`, `[device]`
+
+### 27. Build the Android O+ receiver UI
+
+**Goal:** Give the Android receiver the same O+ visual language, reusing Android resources directly where approved.
+
+**Files:**
+
+- Create `android/app/src/main/res/layout/activity_main.xml`.
+- Create `android/app/src/main/res/layout/clipdrop_share_panel.xml`.
+- Create `android/app/src/main/res/layout/clipdrop_device_tile.xml`.
+- Create `android/app/src/main/res/layout/clipdrop_qr_panel.xml`.
+- Create `android/app/src/main/res/layout/clipdrop_manual_mode_panel.xml`.
+- Create `android/app/src/main/res/drawable/icon_arrow_back.xml`.
+- Create `android/app/src/main/res/drawable/oshare_has_closed.xml`.
+- Create `android/app/src/main/res/drawable/icon_mobile.xml`.
+- Create `android/app/src/main/res/drawable/icon_pad.xml`.
+- Create `android/app/src/main/res/drawable/icon_macbook.xml`.
+- Create `android/app/src/main/res/drawable/icon_imac.xml`.
+- Create `android/app/src/main/res/drawable/oshare_icon_default.xml`.
+- Create `android/app/src/main/res/drawable/oshare_icon_default_bg.xml`.
+- Create `android/app/src/main/res/drawable/card_bg.xml`.
+- Create `android/app/src/main/res/drawable/tips_icon_ios.xml`.
+- Create `android/app/src/main/res/drawable/tips_icon_info.xml`.
+- Create `android/app/src/main/res/raw/device_not_found.json`.
+- Create `android/app/src/main/res/raw/anim_send_complete_for_ios.json`.
+- Create `android/app/src/main/java/io/clipdrop/receive/ui/MainActivityController.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/ui/OSharePanelBinder.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/ui/OShareDeviceTileBinder.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/ui/ReceiverUiStateMapper.kt`.
+
+**Contents:**
+
+- XML layouts: derived from `share.xml` and `device_adapter.xml` in structure and metrics, replacing unavailable COUI classes with standard Android views only where necessary.
+- Drawables/raw files: copied or converted from OnePlus sources allowed by `docs/ASSET_POLICY.md`.
+- `OSharePanelBinder.kt`: binds receiver state to the O+ panel states: waiting/searching, manual mode, QR visible, connected, receiving, done, disconnected.
+- `OShareDeviceTileBinder.kt`: binds avatar ring/progress/completion animation.
+- `ReceiverUiStateMapper.kt`: maps `ReceiverState` to O+ copy and visual state. No invented state labels.
+
+**Depends-on:** Steps 4, 20, 23, and 25.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:assembleDebug
+rg -n 'clipdrop_share_panel|clipdrop_device_tile|OSharePanelBinder|ReceiverUiStateMapper|Searching for nearby devices' android/app/src/main
+```
+
+Real visual verification requires emulator/device screenshot. Compile is not visual proof.
+
+**Gating:** `[on-box]`, `[device]`
+
+### 28. Add Android diagnostics that upload to a box-readable sink
+
+**Goal:** Make Android receiver failures readable without the user copying logs.
+
+**Files:**
+
+- Create `android/app/src/main/java/io/clipdrop/receive/diag/DiagLog.kt`.
+- Create `android/app/src/main/java/io/clipdrop/receive/diag/DiagUploader.kt`.
+- Edit `android/app/src/main/java/io/clipdrop/receive/receiver/ReceiverService.kt`.
+- Edit `android/app/src/main/java/io/clipdrop/receive/network/LocalOnlyHotspotController.kt`.
+- Edit `android/app/src/main/java/io/clipdrop/receive/protocol/ClipDropReceiver.kt`.
+
+**Contents:**
+
+- `DiagLog.kt`: bounded queue, max line length, timestamps, level filter.
+- `DiagUploader.kt`: POST logs to `https://204-168-163-118.sslip.io/imelog/clipdrop-android-receiver` on an internet-capable network after the hotspot/session ends. It must not depend on user copy/paste.
+- Instrument receiver start/stop, hotspot details, permission denial, generated invocation URL minus passphrase, socket accepts, HELLO result, per-file META, save commit, DONE reply, and error paths.
+
+**Depends-on:** Steps 23 and 24.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest
+rg -n 'clipdrop-android-receiver|DiagUploader|DiagLog.log' android/app/src/main/java/io/clipdrop/receive
+```
+
+Runtime upload verification requires emulator/device network access:
+
+```bash
+curl -s https://204-168-163-118.sslip.io/imelog/clipdrop-android-receiver
+```
+
+**Gating:** `[on-box]`, `[device]`
+
+## Phase 7 — On-box Android integration proof `[on-box]`
+
+### 29. Verify Android receiver against the Python sender on-box
+
+**Goal:** Prove Android's receiver protocol behavior matches the Python reference in manual mode.
+
+**Files:**
+
+- Edit `tools/test_android_protocol_cli.py`.
+- Create `docs/ANDROID_ON_BOX_TEST.md`.
+
+**Contents:**
+
+- `docs/ANDROID_ON_BOX_TEST.md`: exact redroid/emulator test sequence:
+  - build APK
+  - install APK
+  - start app in manual mode
+  - `adb forward tcp:9999 tcp:9999`
+  - run `tools/mimic_sender.py`
+  - inspect app-private or MediaStore output
+  - pull Android diagnostics from imelog
+- `tools/test_android_protocol_cli.py`: supports app/device receiver by using an already-forwarded host/port.
+
+**Depends-on:** Steps 21 to 28.
+
+**Verification:**
+
+```bash
+cd android && ./gradlew :app:assembleDebug
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n io.clipdrop.receive/.MainActivity --es clipdrop_mode manual --ei clipdrop_port 9999 --es clipdrop_code 428913
+adb forward tcp:9999 tcp:9999
+python3 tools/mimic_sender.py --host 127.0.0.1 --port 9999 --code 428913 --files README.md
+```
+
+This is not a real hotspot test. It verifies Android receiver protocol handling only.
+
+**Gating:** `[on-box]`
+
+## Phase 8 — iPhone App Clip to reference receiver device test `[user] [Mac] [device]`
+
+### 30. Run the iPhone App Clip to Android reference receiver device test
+
+**Goal:** Close the make-or-break App Clip sender path using the Python reference receiver on real Android/Termux.
+
+**Files:**
+
+- Edit `docs/DEVICE_TEST.md`.
+- Edit `docs/JOURNAL.md`.
+
+**Contents:**
+
+- `docs/DEVICE_TEST.md`: keep the exact a-e test:
+  - App Clip card appears, not Safari.
+  - Open launches clip and parses URL params.
+  - PhotosPicker returns bytes.
+  - `NEHotspotConfiguration` joins Android hotspot.
+  - `NWConnection` sends v0 frames and receiver prints DONE `OK`.
+- `docs/JOURNAL.md`: record date, devices, OS versions, code, pass/fail for each of a-e, and imelog URL pulled by the agent.
+
+**Depends-on:** Steps 12, 17, 18, and a real Android hotspot/Termux reference receiver.
+
+**Verification:**
+
+On Android in Termux:
+
+```bash
+python3 tools/reference_receiver.py --host 0.0.0.0 --port 9999 --code 428913 --out ~/clipdrop_in
+```
+
+On iPhone: run the Local Experience QR/NFC flow from `docs/DEVICE_TEST.md`.
+
+On box after user says the flow was run:
+
+```bash
+curl -s https://204-168-163-118.sslip.io/imelog/clipdrop-appclip
+```
+
+Do not mark this complete unless the real UI was opened and the real user actions were performed.
+
+**Gating:** `[user]`, `[Mac]`, `[device]`
+
+## Phase 9 — Full product device test `[user] [device]`
+
+### 31. Run the iPhone App Clip to Android app device test
+
+**Goal:** Replace the Termux reference receiver with the real Android app and prove the full v0 product path on hardware.
+
+**Files:**
+
+- Create `docs/FULL_DEVICE_TEST.md`.
+- Edit `docs/JOURNAL.md`.
+- Edit `README.md`.
+
+**Contents:**
+
+- `docs/FULL_DEVICE_TEST.md`: exact test matrix:
+  - Android hotspot mode.
+  - Android manual mode.
+  - App Clip sender.
+  - Full iOS app sender.
+  - bad-code rejection.
+  - cancel mid-transfer.
+  - zero-file session if UI can produce it.
+  - large photo batch.
+  - duplicate names and long names from protocol tests where applicable.
+- `docs/JOURNAL.md`: record proven/unproven separately.
+- `README.md`: update status only after real device evidence exists.
+
+**Depends-on:** Steps 24 to 30.
+
+**Verification:**
+
+Device flow:
+
+1. Install Android receiver app on real Android.
+2. Start receiver in hotspot mode.
+3. Scan Android QR with iPhone.
+4. Open App Clip card.
+5. Pick files and send.
+6. Confirm Android UI shows saved files and diagnostics upload.
+7. Repeat with full iOS app QR scanner.
+
+On box:
+
+```bash
+curl -s https://204-168-163-118.sslip.io/imelog/clipdrop-appclip
+curl -s https://204-168-163-118.sslip.io/imelog/clipdrop-android-receiver
+```
+
+Real device UI click-path proof is required before saying the product path works.
+
+**Gating:** `[user]`, `[device]`
+
+## Phase 10 — Production hardening (post-green) `[Mac] [user]`
+
+### 32. Host and verify AASA
+
+**Goal:** Move from Local Experience to production universal-link/App Clip invocation.
+
+**Files:**
+
+- Edit `aasa/apple-app-site-association`.
+- Create `docs/AASA_DEPLOYMENT.md`.
+- Edit `docs/DEVICE_TEST.md`.
+
+**Contents:**
+
+- `apple-app-site-association`: tighten `applinks.details.components` to the `/s*` path once production domain is known; keep `appclips.apps` with `<TEAMID>.<BUNDLE_ROOT>.Clip`.
+- `docs/AASA_DEPLOYMENT.md`:
+  - host path `https://<domain>/.well-known/apple-app-site-association`
+  - content type `application/json`
+  - HTTPS
+  - no redirect
+  - Apple CDN check with `https://app-site-association.cdn-apple.com/a/v1/<domain>`
+  - App Store Connect advanced App Clip experience setup for `/s`
+- `docs/DEVICE_TEST.md`: separate Local Experience tests from production AASA tests.
+
+**Depends-on:** Steps 16 to 19 and user domain.
+
+**Verification:**
+
+```bash
+curl -i https://<domain>/.well-known/apple-app-site-association
+curl -i https://app-site-association.cdn-apple.com/a/v1/<domain>
+```
+
+Then fresh iPhone without Local Experience scans production QR and gets the App Clip card. Safari fallback means this step is not complete.
+
+**Gating:** `[user]`, `[Mac]`, `[device]`
+
+### 33. Add CI gates for Android and protocol
+
+**Goal:** Prevent protocol and Android compile regressions.
+
+**Files:**
+
+- Create `.github/workflows/android-build.yml`.
+- Edit `.github/workflows/ios-build.yml`.
+- Create `.github/workflows/protocol.yml`.
+
+**Contents:**
+
+- `android-build.yml`: run `cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest`.
+- `protocol.yml`: run `python3 tools/verify_fixes.py` and `python3 tools/test_protocol.py`.
+- `ios-build.yml`: keep existing unsigned builds for `ClipDropClip` and `ClipDrop`; add path filters for `ios/**`, `docs/UX_SOURCE.md`, and `docs/UI_REUSE_ROADMAP.md` if UI tokens are generated from docs.
+
+**Depends-on:** Steps 20 and 21.
+
+**Verification:**
+
+```bash
+python3 tools/verify_fixes.py
+python3 tools/test_protocol.py
+cd android && ./gradlew :app:assembleDebug :app:testDebugUnitTest
+```
+
+GitHub Actions must run green after push. Do not infer device behavior from CI.
+
+**Gating:** `[on-box]`, `[CI]`
+
+### 34. Release documentation and handoff
+
+**Goal:** Make the project executable by another developer without transcript context.
+
+**Files:**
+
+- Edit `README.md`.
+- Create `docs/RELEASE_CHECKLIST.md`.
+- Create `docs/OPERATIONS.md`.
+- Edit `CHANGELOG.md`.
+
+**Contents:**
+
+- `README.md`: current product status, three deliverables, links to master roadmap, protocol doc, device tests, Android test, Mac build.
+- `docs/RELEASE_CHECKLIST.md`: compile gates, protocol gates, App Clip size, AASA CDN, signed iOS build, Android APK build, real device test pass evidence.
+- `docs/OPERATIONS.md`: how to read diagnostics:
+  - `https://204-168-163-118.sslip.io/imelog/clipdrop-appclip`
+  - `https://204-168-163-118.sslip.io/imelog/clipdrop-android-receiver`
+- `CHANGELOG.md`: timestamped entry for each completed phase and proof level.
+
+**Depends-on:** Steps 1 to 33 as applicable.
+
+**Verification:**
+
+```bash
+rg -n 'ROADMAP|PROTOCOL|DEVICE_TEST|ANDROID_ON_BOX_TEST|RELEASE_CHECKLIST|imelog' README.md docs CHANGELOG.md
+```
+
+**Gating:** `[on-box]`
+
+## Phase 11 — Protocol v1 (FUTURE — only by explicit user decision to unfreeze) `[user]`
+
+Not scheduled. Scope is already written at `docs/PROTOCOL.md` §v1 and `docs/IOS_IMPL_PLAN.md` item 18: TLS-PSK using HKDF-SHA256 of the code, `CDP1:` hello, per-file sha256 plus `FILE_OK`, and OFFER/ACCEPT on the wire. Touches: `docs/PROTOCOL.md`, `ios/SharedCore/FileSender.swift`, `tools/reference_receiver.py`, `android/app/src/main/java/io/clipdrop/receive/protocol/*`, and `tools/test_protocol.py`. Do not start any of it without the user unfreezing v0.
+
+**Goal:** Park the next protocol version so v0 implementation cannot drift while the product path is being proven.
+
+**Files:** Edit only after explicit user decision: `docs/PROTOCOL.md`, `ios/SharedCore/FileSender.swift`, `tools/reference_receiver.py`, `tools/test_protocol.py`, and Android protocol files under `android/app/src/main/java/io/clipdrop/receive/protocol/`.
+
+**Contents:** TLS-PSK, versioned hello, per-file integrity, file-level ACK, and wire-level offer/accept. Keep v0 `HI:<code>` compatibility only if the user approves a transition plan.
+
+**Depends-on:** Phase 10 complete and explicit user decision to unfreeze v0.
+
+**Verification:** Python v1 receiver/sender tests first, then iOS/Android compile, then the same real-device transfer matrix as Phase 9. Do not infer v1 behavior from v0 tests.
+
+**Gating:** `[user]`, `[on-box]`, `[CI]`, `[device]`
+
+## File Tree After Completion
+
+The tree below shows the expected repo layout after the roadmap is fully implemented. Existing files are included for orientation; new planned files are listed in place. Branch-specific asset files for the Lottie/static-frame decision are both shown so the executor can keep only the user-approved branch.
+
+```text
+.
+├── .github/
+│   └── workflows/
+│       ├── android-build.yml
+│       ├── ios-build.yml
+│       └── protocol.yml
+├── README.md
+├── CHANGELOG.md
 ├── aasa/
-│   └── apple-app-site-association ✎ (10.1; values via configure.sh in 8.1)
+│   └── apple-app-site-association
 ├── android/
-│   ├── README.md ✎
-│   ├── OPLUS_ASSET_MANIFEST.md ★
-│   ├── settings.gradle.kts ★  build.gradle.kts ★  gradle.properties ★
-│   ├── gradlew ★  gradlew.bat ★
-│   ├── gradle/
-│   │   ├── libs.versions.toml ★
-│   │   └── wrapper/gradle-wrapper.{properties,jar} ★
+│   ├── README.md
+│   ├── build.gradle.kts
+│   ├── gradle.properties
+│   ├── settings.gradle.kts
 │   └── app/
-│       ├── build.gradle.kts ★
+│       ├── build.gradle.kts
 │       └── src/
+│           ├── androidTest/
+│           │   └── java/io/clipdrop/receive/storage/
+│           │       └── MediaStoreStorageSinkTest.kt
 │           ├── main/
-│           │   ├── AndroidManifest.xml ★
+│           │   ├── AndroidManifest.xml
 │           │   ├── java/io/clipdrop/receive/
-│           │   │   ├── MainActivity.kt ★
-│           │   │   ├── DiagLog.kt ★
-│           │   │   ├── protocol/
-│           │   │   │   ├── WireFormat.kt ★  MetaValidator.kt ★  NameSanitizer.kt ★
-│           │   │   │   ├── ReceiverSession.kt ★  ReceiverServer.kt ★
-│           │   │   │   ├── FileSink.kt ★  DirectoryFileSink.kt ★
-│           │   │   │   └── CliReceiverMain.kt ★ (test/CLI entry, src/test source set)
-│           │   │   ├── net/
-│           │   │   │   ├── HotspotController.kt ★  EndpointMode.kt ★
-│           │   │   │   ├── MediaStoreFileSink.kt ★  InvitationUrl.kt ★
+│           │   │   ├── ClipDropApplication.kt
+│           │   │   ├── MainActivity.kt
+│           │   │   ├── diag/
+│           │   │   │   ├── DiagLog.kt
+│           │   │   │   └── DiagUploader.kt
+│           │   │   ├── invocation/
+│           │   │   │   ├── InvocationPayload.kt
+│           │   │   │   ├── InvocationUrlBuilder.kt
+│           │   │   │   └── QrCodeRenderer.kt
+│           │   │   ├── network/
+│           │   │   │   ├── IpAddressResolver.kt
+│           │   │   │   ├── LocalOnlyHotspotController.kt
+│           │   │   │   ├── ManualNetworkController.kt
+│           │   │   │   ├── NetworkMode.kt
+│           │   │   │   └── WifiPermissionGate.kt
 │           │   │   ├── nfc/
-│           │   │   │   └── NdefHostApduService.kt ★ (research-gated, 5.5)
-│           │   │   ├── ReceiveService.kt ★  TransferEvents.kt ★
+│           │   │   │   ├── NdefUrlRecord.kt
+│           │   │   │   ├── NfcTagWriter.kt
+│           │   │   │   └── NfcWriteActivity.kt
+│           │   │   ├── protocol/
+│           │   │   │   ├── ClipDropReceiver.kt
+│           │   │   │   ├── FrameIo.kt
+│           │   │   │   ├── MetaFrame.kt
+│           │   │   │   ├── NameSanitizer.kt
+│           │   │   │   ├── ProtocolConstants.kt
+│           │   │   │   └── StorageSink.kt
+│           │   │   ├── receiver/
+│           │   │   │   ├── ReceiverNotifications.kt
+│           │   │   │   ├── ReceiverRepository.kt
+│           │   │   │   ├── ReceiverService.kt
+│           │   │   │   ├── ReceiverSession.kt
+│           │   │   │   └── ReceiverState.kt
+│           │   │   ├── storage/
+│           │   │   │   ├── AppPrivateStorageSink.kt
+│           │   │   │   ├── MediaStoreStorageSink.kt
+│           │   │   │   └── ReceivedFile.kt
 │           │   │   └── ui/
-│           │   │       ├── ReceivePanelActivity.kt ★  ReceivePanelView.kt ★
-│           │   │       ├── DeviceTileView.kt ★  QrView.kt ★  AcceptDialog.kt ★
-│           │   ├── res/
-│           │   │   ├── layout/{receive_panel.xml ★, device_tile.xml ★}
-│           │   │   ├── drawable/  drawable-night/   (D1-gated O+ copies ★)
-│           │   │   ├── raw/{device_not_found.json ★, anim_send_complete.json ★}
-│           │   │   ├── values/{themes.xml ★, oshare_dimens.xml ★, oshare_colors.xml ★, oshare_strings.xml ★}
-│           │   │   ├── values-night/oshare_colors.xml ★
-│           │   │   └── xml/apduservice.xml ★ (5.5)
-│           └── test/java/io/clipdrop/receive/
-│               ├── protocol/ProtocolCoreTest.kt ★
-│               └── net/InvitationUrlTest.kt ★
+│           │   │       ├── MainActivityController.kt
+│           │   │       ├── OShareDeviceTileBinder.kt
+│           │   │       ├── OSharePanelBinder.kt
+│           │   │       └── ReceiverUiStateMapper.kt
+│           │   └── res/
+│           │       ├── drawable/
+│           │       │   ├── card_bg.xml
+│           │       │   ├── icon_arrow_back.xml
+│           │       │   ├── icon_imac.xml
+│           │       │   ├── icon_macbook.xml
+│           │       │   ├── icon_mobile.xml
+│           │       │   ├── icon_pad.xml
+│           │       │   ├── oshare_has_closed.xml
+│           │       │   ├── oshare_icon_default.xml
+│           │       │   ├── oshare_icon_default_bg.xml
+│           │       │   ├── tips_icon_info.xml
+│           │       │   └── tips_icon_ios.xml
+│           │       ├── layout/
+│           │       │   ├── activity_main.xml
+│           │       │   ├── clipdrop_device_tile.xml
+│           │       │   ├── clipdrop_manual_mode_panel.xml
+│           │       │   ├── clipdrop_qr_panel.xml
+│           │       │   └── clipdrop_share_panel.xml
+│           │       ├── mipmap-hdpi/ic_launcher.png
+│           │       ├── mipmap-mdpi/ic_launcher.png
+│           │       ├── mipmap-xhdpi/ic_launcher.png
+│           │       ├── mipmap-xxhdpi/ic_launcher.png
+│           │       ├── mipmap-xxxhdpi/ic_launcher.png
+│           │       ├── raw/
+│           │       │   ├── anim_send_complete_for_ios.json
+│           │       │   └── device_not_found.json
+│           │       └── values/
+│           │           ├── colors.xml
+│           │           ├── dimens.xml
+│           │           └── strings.xml
+│           └── test/
+│               └── java/io/clipdrop/receive/
+│                   ├── invocation/
+│                   │   └── InvocationUrlBuilderTest.kt
+│                   ├── nfc/
+│                   │   └── NdefUrlRecordTest.kt
+│                   └── protocol/
+│                       ├── ClipDropReceiverTest.kt
+│                       └── NameSanitizerTest.kt
 ├── docs/
-│   ├── ROADMAP.md ★ (this file)   DEVICE_TEST.md ✎   RESEARCH_FINDINGS.md ✎ (NFC section, 5.5)
-│   └── (all existing docs unchanged)
+│   ├── AASA_DEPLOYMENT.md
+│   ├── ANDROID_ON_BOX_TEST.md
+│   ├── APP_CLIP_SIZE.md
+│   ├── ASSET_POLICY.md
+│   ├── DEVICE_TEST.md
+│   ├── EXECUTION_PLAN.md
+│   ├── FIX_LIST.md
+│   ├── FULL_DEVICE_TEST.md
+│   ├── IOS_CHECKLIST.md
+│   ├── IOS_IMPLEMENTATION_PLAN.md
+│   ├── IOS_IMPL_PLAN.md
+│   ├── JOURNAL.md
+│   ├── MAC_BUILD.md
+│   ├── MAKE_OR_BREAK.md
+│   ├── ROADMAP.md
+│   ├── NEXT_STEPS.md
+│   ├── OPERATIONS.md
+│   ├── PLACEHOLDERS.md
+│   ├── PROTOCOL.md
+│   ├── RELEASE_CHECKLIST.md
+│   ├── RESEARCH_FINDINGS.md
+│   ├── UI_REUSE_ROADMAP.md
+│   └── UX_SOURCE.md
 ├── ios/
-│   ├── project.yml ✎ (SharedUI sources; D2 Lottie package; configure.sh values)
-│   ├── configure.sh   build-on-mac.sh ✎(8.1)
 │   ├── AppClip/
-│   │   ├── ClipSendView.swift ✎ (3.1 re-skin; behaviour preserved)
-│   │   └── (ClipApp, FileSender, HotspotJoiner, Invocation, DiagLog, plists, entitlements unchanged)
+│   │   ├── AppClip.entitlements
+│   │   ├── AppClipLaunchDiagnosticsView.swift
+│   │   ├── AppClipSendScreen.swift
+│   │   ├── AppClipSpike.entitlements
+│   │   ├── ClipApp.swift
+│   │   ├── ClipSendView.swift
+│   │   └── Info.plist
+│   ├── ExportOptions.plist
 │   ├── Parent/
-│   │   ├── ParentApp.swift ✎   ParentHomeView.swift ★   AppGroupInbox.swift ★
-│   │   └── (Info.plist, Parent.entitlements ✎ via configure.sh)
-│   └── SharedUI/ ★
-│       ├── OShareTokens.swift  OShareStrings.swift  TransferState.swift
-│       ├── OShareProgressRing.swift  OShareDeviceTile.swift  OSharePanel.swift
-│       ├── LottieView.swift (D2) | StaticAnimFrame.swift (¬D2)
-│       ├── Assets.xcassets/ (converted O+ assets)
-│       ├── Lottie/{device_not_found.json, anim_send_complete_for_ios.json} (D1/D2)
-│       └── OPLUS_ASSET_MANIFEST.md
-├── tools/
-│   ├── convert_oplus_assets.py ★  test_android_receiver.py ★  redroid_receiver_test.sh ★
-│   └── (reference_receiver.py, test_protocol.py, mimic_sender.py, verify_fixes.py — FROZEN, unchanged)
-└── .github/workflows/ios-build.yml ✎ (3.3)
+│   │   ├── Info.plist
+│   │   ├── InstalledAppSendView.swift
+│   │   ├── InvocationEntryView.swift
+│   │   ├── ManualInvocationView.swift
+│   │   ├── Parent.entitlements
+│   │   ├── ParentApp.swift
+│   │   ├── ParentHomeView.swift
+│   │   ├── ParentRootView.swift
+│   │   ├── QRScannerView.swift
+│   │   └── ReceivePlaceholderView.swift
+│   ├── SharedCore/
+│   │   ├── DiagLog.swift
+│   │   ├── FileSender.swift
+│   │   ├── HotspotJoiner.swift
+│   │   ├── Invocation.swift
+│   │   ├── PhotoStager.swift
+│   │   ├── README.md
+│   │   └── SendCoordinator.swift
+│   ├── SharedUI/
+│   │   ├── Animations/
+│   │   │   ├── anim_send_complete_for_ios.json
+│   │   │   └── device_not_found.json
+│   │   ├── Assets.xcassets/
+│   │   │   ├── Contents.json
+│   │   │   ├── card_bg.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── card_bg.pdf
+│   │   │   ├── icon_arrow_back.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── icon_arrow_back.pdf
+│   │   │   ├── icon_imac.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── icon_imac.pdf
+│   │   │   ├── icon_macbook.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── icon_macbook.pdf
+│   │   │   ├── icon_mobile.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── icon_mobile.pdf
+│   │   │   ├── icon_pad.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── icon_pad.pdf
+│   │   │   ├── oshare_has_closed.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── oshare_has_closed.pdf
+│   │   │   ├── oshare_icon_default.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── oshare_icon_default.pdf
+│   │   │   ├── oshare_icon_default_bg.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── oshare_icon_default_bg.pdf
+│   │   │   ├── send_complete_static.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── send_complete_static.pdf
+│   │   │   ├── device_not_found_static.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── device_not_found_static.pdf
+│   │   │   ├── tips_icon_info.imageset/
+│   │   │   │   ├── Contents.json
+│   │   │   │   └── tips_icon_info.pdf
+│   │   │   └── tips_icon_ios.imageset/
+│   │   │       ├── Contents.json
+│   │   │       └── tips_icon_ios.pdf
+│   │   ├── LottieView.swift
+│   │   ├── OnePlusAssetManifest.md
+│   │   ├── OShareClosedStateView.swift
+│   │   ├── OShareDeviceTile.swift
+│   │   ├── OSharePanelModel.swift
+│   │   ├── OSharePanelView.swift
+│   │   ├── OShareProgressRing.swift
+│   │   ├── OShareSearchingStateView.swift
+│   │   ├── OShareStrings.swift
+│   │   ├── OShareTipsView.swift
+│   │   ├── OShareTokens.swift
+│   │   ├── OShareTransferState.swift
+│   │   └── README.md
+│   ├── build-on-mac.sh
+│   ├── configure.sh
+│   └── project.yml
+└── tools/
+    ├── build_fix_list.py
+    ├── convert_oplus_vector_assets.py
+    ├── fixlist_data.py
+    ├── mimic_sender.py
+    ├── protocol_cases.py
+    ├── reference_receiver.py
+    ├── test_android_protocol_cli.py
+    ├── test_protocol.py
+    └── verify_fixes.py
 ```
 
 ## Decision points for the user (nothing below is decided silently)
 
-- **D1 — Shipping OnePlus proprietary artwork.** Steps 1.2 and 6.1 copy/convert OnePlus vectors
-  and Lottie JSON verbatim (full list: `docs/UI_REUSE_ROADMAP.md` §E). Per-asset choice:
-  copy verbatim / trace-convert / substitute. Building the pipeline and testing on-box is fine;
-  nothing ships or pushes publicly without this call.
-- **D2 — `lottie-ios` dependency** (iOS): adds real binary size against the 15 MB clip budget
-  (measured only at 10.2). Alternative: static first frames. **D2b — `lottie-android`**
-  (Android side, no clip budget; smaller stakes but still a new dependency).
-- **D3 — Android applicationId.** Roadmap assumes `io.clipdrop.receive`; say if you want another.
-- **D4 — Every GitHub push** (needed for each `[CI]` verification) requires your approval and
-  goes via the git-push-proxy, with Claude trailers stripped at push time.
-- **D5 — NFC emit route.** If the 5.5 documentation pass shows iPhone background reading of
-  HCE-emulated tags is not viable, the choice is QR-only vs physical pre-written tag (static
-  params ⇒ would require pinning hotspot credentials — a real trade-off, yours to make).
-- **D6 — Accept/decline hold semantics** (6.3): consent gate holds the connection open pre-META
-  within frozen v0. If you prefer no gate in v0 (auto-accept like the reference receiver),
-  Step 6.3 shrinks to a notification.
+- **D1 — Shipping OnePlus proprietary artwork.** Steps 4, 6, 7, and 27 copy/convert OnePlus vectors and Lottie JSON. Per-asset choice: copy verbatim / trace-convert / substitute. Building converters and private on-box prototypes is separate from shipping or pushing public artifacts.
+- **D2 — Animation renderer.** Approve `lottie-ios`, or reject it and use approved static frames generated from the O+ animations. **D2b — Android animation renderer:** approve `lottie-android` or use static resources/native tweens.
+- **D3 — Android applicationId.** Canonical roadmap assumes `io.clipdrop.receive`; say if you want another before Step 20 creates Gradle files.
+- **D4 — Apple and GitHub gates.** Apple Developer Team ID, bundle root, App Group, and domain are user-supplied values before signing/configuration. Every GitHub push needed for `[CI]` verification also requires explicit user approval and uses the git-push-proxy.
+- **D5 — NFC emit route.** Step 26/5.5 must research whether iOS background NFC reading accepts an Android HCE-emulated Type 4 NDEF tag before building it. If not viable, the decision is QR-only vs physical pre-written tag.
+- **D6 — Accept/decline hold semantics.** Frozen v0 has no OFFER/ACCEPT frame. If consent ships in v0, it must hold the connection after HELLO `OK` and before first META without changing wire frames; alternatively, v0 can auto-accept like the reference receiver.
+- **Protocol v1 is not a D-step inside v0.** TLS-PSK, per-file sha256, `FILE_OK`, and wire-level OFFER/ACCEPT are parked in Phase 11 and require an explicit user decision to unfreeze v0.
 
-## Open risks / cannot be verified on-box
+## Open Risks / Cannot Be Verified On-Box
 
-- **R-device (the big one):** App Clip card invocation, PhotosPicker-in-clip, NEHotspotConfiguration
-  vs Android LOHS (WPA2/WPA3-transition — R2), clip foreground transfer window, NFC tap — all
-  closed only by Phase 9 on hardware. Everything before it is compile/emulator/protocol evidence.
-- **R-emulator:** redroid has no Wi-Fi/BLE radio → `HotspotController`'s real path is untestable
-  on-box; Manual mode is the stand-in and could mask hotspot-specific bugs (gateway-IP
-  resolution, interface binding).
-- **R-fidelity:** Android-vector→SVG conversion can drift (fill rules, clip paths). On-box PNG
-  spot-checks reduce but do not close this; final check is `[Mac]`/`[device]` screenshots vs the
-  decompile renders.
-- **R-size:** the 15 MB clip ceiling is only authoritatively measured at 10.2 (thinning report).
-  CI's `du` proxy (3.3) is early warning only.
-- **R-CI-cadence:** every `[CI]` checkpoint needs a user-approved push; batching phases into
-  fewer pushes trades verification granularity for fewer approvals — flag per batch.
-- **R-legal:** OnePlus artwork provenance (D1) is a user decision; this roadmap only stages it.
-- **R-stale-doc:** `docs/IOS_IMPL_PLAN.md:300` (MAX_BAD_HELLOS lockout) contradicts frozen
-  PROTOCOL.md; PROTOCOL.md + the test suite win. (Noted here; fix the stale line when that doc
-  is next touched.)
+- **App Clip card invocation:** Local Experience and production AASA card behavior require a real iPhone. CI cannot verify it.
+- **PhotosPicker in App Clip:** source says the project uses PhotosPicker/PHPicker path, but only a real App Clip session proves selected bytes are returned.
+- **Android hotspot join:** `NEHotspotConfiguration` joining a real Android `LocalOnlyHotspot` and routing TCP over Wi-Fi requires real phones.
+- **Android `LocalOnlyHotspot`:** redroid has no real Wi-Fi/BLE radio, so hotspot APIs cannot be exercised on this box. Use manual mode for on-box protocol tests.
+- **Visual fidelity:** reading Swift/Kotlin/XML proves what code says, not what rendered. O+ visual parity needs screenshots on simulator/device and comparison against `docs/UX_SOURCE.md`.
+- **App Clip size:** only a Mac/Xcode archive/export thinning report can close the 15 MB budget.
+- **Proprietary asset legality:** the repo can identify and convert assets, but shipping them is a user/legal decision.
+- **Compile-only CI:** macOS and Android CI compile/test gates do not prove end-to-end product behavior.
+
+---
+
+## USER DECISIONS (given 2026-08-03 — these are SETTLED, do not re-ask)
+- **D1 — OnePlus artwork: APPROVED.** "I want it using the stuff from o+". Reuse the real decompiled
+  O+ Connect assets (vectors, Lottie JSON, dimens, colours, strings). Do NOT substitute or re-draw.
+- **D2 — Lottie: APPROVED** for both platforms, because the user requires EVERY pulled UI element
+  including the `device_not_found` searching animation and `anim_send_complete_for_ios`. Measure the
+  clip size impact and report it; do not silently drop an animation to save bytes.
+- **BUILD ORDER (user, 2026-08-03):** fable implements from this roadmap; codex refines the finer
+  details; the two cross-review each other's work every two steps. Do not stop until every UI element
+  in docs/UX_SOURCE.md exists in the app.
