@@ -35,7 +35,15 @@ struct ClipSendingView: View {
         VStack(spacing: 0) {
             header
             Spacer()
-            if state.phase == .done { completed } else { progress }
+            // ring transforms into the check on completion — crossfade (tween, not a physics spec).
+            ZStack {
+                if state.phase == .done {
+                    completed.transition(.opacity)
+                } else {
+                    progress.transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.35), value: state.phase == .done)
             Spacer()
             bottom.padding(.horizontal, 24).padding(.bottom, 32)
         }
