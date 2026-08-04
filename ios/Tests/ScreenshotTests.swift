@@ -32,15 +32,15 @@ final class ScreenshotTests: XCTestCase {
         let clipInv = Invocation(url: URL(string: "https://x/s?ssid=N&pass=p&host=h&port=1&code=c&name=Pixel")!)!
         shot("00-clip-home-light", ClipHomeView(invocation: clipInv))
         shot("00b-clip-home-dark", ClipHomeView(invocation: clipInv), dark: true)
-        let ring = OShareDeviceTileState(id: "a", name: "iPhone 15 Pro",
-                                         glyphAsset: "icon_mobile", transfer: .receiving(percent: 68))
-        let sendPanel = OSharePanelViewState(title: OShareStrings.fileTransfer,
-                                             localDeviceName: "iPhone", localDeviceModel: "iPhone 15 Pro",
-                                             panel: .deviceList(my: [ring], other: []))
+        let clipRing = OShareDeviceTileState(id: "a", name: "iPhone 15 Pro",
+                                             glyphAsset: "icon_mobile", transfer: .receiving(percent: 68))
+        let clipSendPanel = OSharePanelViewState(title: OShareStrings.fileTransfer,
+                                                 localDeviceName: "iPhone", localDeviceModel: "iPhone 15 Pro",
+                                                 panel: .deviceList(my: [clipRing], other: []))
         shot("00c-clip-sending-light",
-             ClipSendingView(state: OShareSendScreenState(panel: sendPanel, pickedCount: 1, phase: .transferring)))
+             ClipSendingView(state: OShareSendScreenState(panel: clipSendPanel, pickedCount: 1, phase: .transferring)))
         shot("00d-clip-sending-done-light",
-             ClipSendingView(state: OShareSendScreenState(panel: sendPanel, pickedCount: 1, phase: .done)))
+             ClipSendingView(state: OShareSendScreenState(panel: clipSendPanel, pickedCount: 1, phase: .done)))
 
         // 01/02 home — the O+ share/discovery panel (ParentHomeView), light + dark
         shot("01-home-light", ParentHomeView())
