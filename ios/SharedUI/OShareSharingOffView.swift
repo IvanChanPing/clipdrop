@@ -3,10 +3,9 @@
 // WHAT: the "sharing is off" content state of the O+ share panel — the closed icon over a 220pt-wide
 // "Turn on sharing" button. WHERE: OShareContentArea's `.sharingOff` case. WHY: exact O+ closed state.
 // NOTE: UX_SOURCE §1b lists a closed-state message with the content-title style but does not name a
-// distinct string, so this renders icon + CTA button only; the button copy IS the CTA. Two more
-// flagged stand-ins on the button: the label uses contentTitle 16sp and .borderedProminent (system
-// tint) — couiButtonColorfulDefaultStyle's text size/colour + fill were not extracted. Flagged, not
-// invented. STATUS: compile-only (macOS CI is the gate).
+// distinct string, so this renders icon + CTA button only; the button copy IS the CTA. The button is
+// the real O+ colorful capsule (OShareButton — couiButtonColorfulDefaultStyle values now extracted).
+// STATUS: compile-only (macOS CI is the gate).
 import SwiftUI
 
 public struct OShareSharingOffView: View {
@@ -19,15 +18,11 @@ public struct OShareSharingOffView: View {
             Image("oshare_has_closed")
                 .resizable().scaledToFit()
                 .frame(width: OShareDim.scanWidth, height: OShareDim.scanHeight)
-            // turnOnSharingButton — 220pt-wide (help_button_width) filled CTA "Turn on sharing",
-            // 16pt (share_more_margin_top) below the icon.
-            Button(action: onTurnOnSharing) {
-                Text(OShareStrings.turnOnSharing)
-                    .font(OShareFont.contentTitle)
-                    .frame(width: OShareDim.helpButtonWidth)
-            }
-            .buttonStyle(.borderedProminent)
-            .padding(.top, OShareDim.shareMoreMarginTop)
+            // turnOnSharingButton — the real O+ colorful capsule (OShareButton), 220pt wide
+            // (help_button_width), 16pt (share_more_margin_top) below the icon.
+            OShareButton(OShareStrings.turnOnSharing, width: OShareDim.helpButtonWidth,
+                         action: onTurnOnSharing)
+                .padding(.top, OShareDim.shareMoreMarginTop)
         }
     }
 }

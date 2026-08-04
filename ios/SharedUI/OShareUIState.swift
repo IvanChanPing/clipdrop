@@ -129,8 +129,9 @@ public struct OShareReceiveScreenState: Equatable {
     }
     public var panel: OSharePanelViewState
     public var offer: Offer?             // accept/decline sheet; nil once answered
-    /// AUTHORITATIVE transfer state for the receive run. The sender's tile inside `panel` is rendered
-    /// FROM this value at draw time — do NOT set both independently (avoids two-sources-of-truth desync).
+    /// AUTHORITATIVE transfer state for the receive run. The Phase-D coordinator that produces this
+    /// state MUST also set the sender tile's `.transfer` inside `panel.panel` to the same value (the view
+    /// renders tiles as-is) — keep them in sync from the one producer, never set two independently.
     public var transfer: OShareTransferState
     public var showCancelConfirm: Bool   // receiveCancelTitle dialog
     public init(panel: OSharePanelViewState, offer: Offer? = nil,

@@ -2,6 +2,19 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (UI shell COMPLETE + O+ button styling, Opus; keep-going mode):** User steer: NO ugly
+default-SwiftUI controls — must look like iOS/O+. Extracted the REAL COUI colorful button
+(couiButtonColorfulDefaultStyle->Widget.COUI.Button.Large): fill primary #006aff/#1875f5, white 16sp,
+44pt, 21.5 radius; tokens (primary/onPrimary/buttonHeight/Radius/HPadding/OShareFont.button) + built
+`OShareButton` capsule (.colorful/.plain), re-skinned every button OFF `.borderedProminent`. Built
+composites `OShareContentArea`+`OShareSharePanel`, Phase C `OShareSendScreen`/`OShareReceiveScreen`/
+`OShareInstallOfferCard` (QRIntro deferred: GAP-4). Coined+flagged clip_* picker/retry strings.
+**Fable review5 (foreground) NO compile blockers**; folded 1/2/4/5/6/8. Compile+visual UNVERIFIED (no Mac).
+**NEXT STEP:** ClipApp swap + Phase D — `ClipApp.launched`->`OShareSendScreen` via a new
+`ClipSendCoordinator` (absorbs ClipSendView.send, maps TapPhase->SendPhase), deleting ClipSendView's
+`.borderedProminent` body (review5 finding 3 = last default control in the shipping path); then
+ReceiveCoordinator + ClipDropTests (D-OQ5).
+
 **2026-08-04 (Phase B leaves complete — build→review→fold loop, Opus):** Folded Fable review3 (leaf
 batch 1, compile-clean): re-added `OShareDeviceTile.subscriptAsset` param + 135°/28pt badge slot;
 `OSharePanelTitleBar` background now BEFORE the 16pt trailing margin (§1a margin, not padding); flagged

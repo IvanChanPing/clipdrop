@@ -44,6 +44,8 @@
 
 - Fold Fable review4 into the O+ share leaf views: subscript badge angle now token-derived, explicit Foundation import, and stand-in/divergence notes for the device-row inset and Quick guide link font.
 
+- Add O+ colorful button tokens and restyle the sharing-off CTA, plus coined clip_* picker/retry strings
+
 ## 2026-08-03 — Master project roadmap
 - Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).
 

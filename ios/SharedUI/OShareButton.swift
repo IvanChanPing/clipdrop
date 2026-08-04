@@ -1,0 +1,73 @@
+// OShareButton.swift — ClipDrop SharedUI (docs/UX_SOURCE.md §1b · COUI couiButtonColorfulDefaultStyle)
+//
+// WHAT: the O+ Connect button — the real COUI "colorful" capsule (couiButtonColorfulDefaultStyle →
+// Widget.COUI.Button.Large), NOT a default SwiftUI system button. Two kinds: `.colorful` (primary-blue
+// filled capsule, white 16sp label) and `.plain` (borderless primary-tinted label, for secondary
+// actions like Decline/Cancel). WHY: so every ClipDrop button matches the extracted O+/iOS aesthetic
+// instead of the generic `.borderedProminent` system look. Every value is a decompiled token
+// (buttonHeight 44, buttonRadius 21.5 = pill, buttonHPadding 12, primary #006aff/#1875f5, onPrimary
+// white, OShareFont.button 16sp). FLAGGED STAND-INS: the `.plain` kind (couiButtonColorfulWhiteStyle /
+// Widget.COUI.Button.Large.Borderless not yet extracted) and the disabled `.opacity(0.3)` (real COUI
+// disabled label = 54% white, coui_btn_default_text_disabled_color — not implemented). Pass width OR
+// fillWidth, not both. STATUS: compile-only; visual parity is simulator/CI-screenshot-UNVERIFIED.
+import SwiftUI
+
+public struct OShareButton: View {
+    public enum Kind { case colorful, plain }
+
+    public let title: String
+    public let kind: Kind
+    /// Fixed width (e.g. help_button_width 220 for "Turn on sharing"); nil = intrinsic / fillWidth.
+    public let width: CGFloat?
+    public let fillWidth: Bool
+    public let isEnabled: Bool
+    public let action: () -> Void
+
+    public init(_ title: String,
+                kind: Kind = .colorful,
+                width: CGFloat? = nil,
+                fillWidth: Bool = false,
+                isEnabled: Bool = true,
+                action: @escaping () -> Void) {
+        self.title = title; self.kind = kind; self.width = width
+        self.fillWidth = fillWidth; self.isEnabled = isEnabled; self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            // buttonLabel — 16sp medium; white on the colorful fill, primary-tinted when plain.
+            Text(title)
+                .font(OShareFont.button)
+                .foregroundColor(kind == .colorful ? OShareColor.onPrimary : OShareColor.primary)
+                .padding(.horizontal, OShareDim.buttonHPadding)
+                .frame(width: width, height: OShareDim.buttonHeight)
+                .frame(maxWidth: fillWidth ? .infinity : nil)
+                .background(colorfulFill)                       // colorful = pill fill; plain = nothing
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.3)                          // COUI disabled buttons dim
+    }
+
+    // colorfulCapsule — 21.5pt-radius pill filled with the O+ primary blue (couiButtonColorfulDefaultStyle).
+    @ViewBuilder private var colorfulFill: some View {
+        if kind == .colorful {
+            RoundedRectangle(cornerRadius: OShareDim.buttonRadius, style: .continuous)
+                .fill(OShareColor.primary)
+        }
+    }
+}
+
+struct OShareButton_Previews: PreviewProvider {
+    static var previews: some View {
+        VStack(spacing: 12) {
+            OShareButton(OShareStrings.startSending, fillWidth: true, action: {})
+            OShareButton(OShareStrings.turnOnSharing, width: OShareDim.helpButtonWidth, action: {})
+            OShareButton(OShareStrings.startSending, isEnabled: false, action: {})
+            OShareButton(OShareStrings.receiveCancel, kind: .plain, action: {})
+        }
+        .padding()
+        .previewLayout(.sizeThatFits)
+    }
+}

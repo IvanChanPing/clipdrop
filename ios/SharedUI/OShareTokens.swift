@@ -58,6 +58,12 @@ public enum OShareColor {
     /// `#000000` textColor of `@id/oshare_user_name` / `@id/oshare_user_status` —
     /// res/layout/device_adapter.xml (docs/UX_SOURCE.md §2). Literal in the layout, not a resource.
     public static let deviceLabelText = fixed(0xff00_0000)
+    /// O+ accent = couiBlueTintControlNormal (the colorful button reads drawableColor
+    /// ?couiColorContainerTheme, which the default Blue overlay maps to this) — colors.xml:208 #ff006aff /
+    /// values-night/colors.xml:37 #ff1875f5. The O+ accent + colorful-button fill.
+    public static let primary = dyn(light: 0xff00_6aff, dark: 0xff18_75f5)
+    /// coui_btn_default_text_normal_color #ffffffff — text on the colorful button.
+    public static let onPrimary = fixed(0xffff_ffff)
 }
 
 /// O+ Connect dimensions (pt). Source: res/values/dimens.xml of the decompile
@@ -137,6 +143,14 @@ public enum OShareDim {
     public static let deviceNameMaxWidth: CGFloat = 70
     /// `status_margin_bottom` 10dp — dimens.xml:2107.
     public static let statusMarginBottom: CGFloat = 10
+
+    // — COUI colorful button (couiButtonColorfulDefaultStyle -> Widget.COUI.Button.Large) —
+    /// coui_btn_large_height_min 44dp — dimens.xml:317.
+    public static let buttonHeight: CGFloat = 44
+    /// coui_btn_drawable_radius_large 21.5dp — dimens.xml:311 (pill on a 44dp button).
+    public static let buttonRadius: CGFloat = 21.5
+    /// coui_btn_padding_horizontal 12dp — dimens.xml:319.
+    public static let buttonHPadding: CGFloat = 12
 }
 
 /// O+ Connect text styles. Sizes from res/values/dimens.xml; weight `sans-serif-medium`
@@ -157,4 +171,6 @@ public enum OShareFont {
     public static let tipTitle = Font.system(size: 14)
     /// Device tile name/status — `status_size` 10sp (dimens.xml:2108), regular.
     public static let status = Font.system(size: 10)
+    /// couiButtonColorfulDefaultStyle label — coui_btn_text_size 16sp (dimens.xml:324), medium.
+    public static let button = Font.system(size: 16, weight: .medium)
 }

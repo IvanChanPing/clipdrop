@@ -79,8 +79,15 @@ public enum OShareStrings {
     /// `color_runtime_storage_permission_description` (strings.xml) — save-received-files subtitle (D-OQ4/D-OQ6).
     public static let saveReceivedFiles = "Save the files you receive."
     /// clip_tap_again_hint — COINED (D-OQ1): O+ has NO string for the NFC tap-2 "go" gesture, so this
-    /// is O+-styled on the "hold near" copy. The ONLY non-verbatim string in ClipDrop; flagged here.
+    /// is O+-styled on the "hold near" copy. A non-verbatim string (see the clip_* coined strings
+    /// below — O+ has no picker/retry copy for the clip flow); flagged.
     public static let clipTapAgainHint = "Hold near the other device to send"
+    /// clip_choose_photos — COINED: O+ picks files in the host app, so it has no in-clip picker copy. Flagged.
+    public static let clipChoosePhotos = "Choose photos"
+    /// clip_photos_selected — COINED (%1$s = count). Flagged.
+    public static let clipPhotosSelected = "%1$s selected"
+    /// clip_try_again — COINED: retry a failed/cancelled send; O+ has no equivalent. Flagged.
+    public static let clipTryAgain = "Try again"
     /// `ios_click_to_qr`
     public static let scanToDownload = "Scan to download"
     /// `ios_intro_detail_new_title1`
