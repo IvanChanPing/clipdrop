@@ -1,5 +1,7 @@
 # Changelog
 
+- 2026-08-04: Add docs/PLAN_NFC_RECEIVE_STEPS.md — ordered file-level implementation plan for the NFC tap flow (N1–N12: mode grammar, TapSession/InvocationRouter, Route-0 withhold-HELLO sender tolerance, Android HCE Type-4 emitter + GO-gate, NTAG fallback, Route-2 probe, device rigs/size gate) and iPhone receive via App-Group handoff (R1–R7: AppGroupStore, ReceiveCoordinator with pluggable byte source, D-NFC1-gated wire transport, clip preview screen, full-app inbox import, diagnostics, device tests), reconciled against the built ios/SharedUI + AppClip send spike; journal updated.
+
 - Add ClipDrop scaffold: README, task journal, iOS App Clip send-flow spike, make-or-break spec, AASA template, and deferred Android receiver notes
 
 - Add docs/IOS_IMPL_PLAN.md with per-item implementation plans for all 21 iOS checklist items and update the journal's next-step tracks.
@@ -23,6 +25,8 @@
 - Adds ios/SharedUI (asset catalog, Lottie animations, tokens, strings, LottieView) plus tools/convert_oplus_vector_assets.py and docs/ASSET_POLICY.md, and wires SharedCore+SharedUI and lottie-spm into the three targets in ios/project.yml
 
 - Add NFC tap flow and iPhone App-Group receive path as ROADMAP constraints 6 and 7, retarget step 26 to the HCE emitter with the tag writer as fallback, and record the merge in the task journal.
+
+- Add docs/PLAN_NFC_RECEIVE_STEPS.md — ordered file-level plan for the NFC tap flow (N1–N12) and iPhone receive via App-Group handoff (R1–R7), with journal next-step update.
 
 ## 2026-08-03 — Master project roadmap
 - Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).

@@ -13,8 +13,17 @@ hardware fallback; clip <15 MB) and **constraint 7** (iPhone RECEIVE = clip rece
 canonical, tag writer fallback) and step 14's `ReceivePlaceholderView` note. **fable is running now**
 (bg pid recorded in shell; log `/tmp/fable_plan.log`) to write `docs/PLAN_NFC_RECEIVE_STEPS.md` — an
 ordered, file-level build plan for both, reconciled with the built `ios/SharedUI` + send spike.
-**NEXT STEP:** read fable's `docs/PLAN_NFC_RECEIVE_STEPS.md` when it lands; then resume the build loop
-(ROADMAP steps 9–10 OShareDeviceTile/OSharePanelView, or the NFC-flow steps per fable's plan).
+**2026-08-04 (later): `docs/PLAN_NFC_RECEIVE_STEPS.md` LANDED** (fable). Ordered file-level plan for
+(A) the NFC tap flow (N1–N12, refining NFC_FLOW_ROADMAP §C against the real tree: Invocation.swift
+has no `mode`; FileSender's 30 s reply timeout at :156 → `helloReplyTimeout` ~120 s +
+`waitingForSecondTap`; ClipApp's `handle()` at :53-63 must become router-mediated; SharedCore is
+still README-only so ROADMAP step 11 = prerequisite P1) and (B) iPhone receive via App-Group handoff
+(R1–R7; App Group entitlement VERIFIED already on both targets; wire transport R3 hard-gated on
+D-NFC1). Ends with 7 open questions (OQ1 tap-again copy missing from UX_SOURCE, OQ2 D-NFC1
+direction, OQ3 portal probe, OQ4 combo-4 product call, OQ5 iOS test target, OQ6 install-caption
+copy, OQ7 NTAG stickers + 2nd NFC Android).
+**NEXT STEP:** user answers OQ1–OQ7 (esp. OQ2/OQ5); meanwhile the on-box chain P1 → N1 → N2 → N3 →
+R1 → R2 (+ N8's pure-JVM Type4NdefEmulator tests) is unblocked and buildable now.
 
 **2026-08-03 (later):** ROADMAP **Phase 1 steps 4–8 implemented on-box** (fable). D1 (O+ artwork) +
 D2 (Lottie) were APPROVED by the user → recorded in `docs/ASSET_POLICY.md`
