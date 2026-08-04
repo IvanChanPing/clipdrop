@@ -1,5 +1,13 @@
 # Changelog
 
+- Adds a ClipDropTests unit-test target with tests for Invocation parsing, InvocationRouter routing, TapSession.commitGo idempotency, OShareTransferState status/progress mapping, and TapPhase-SendPhase parity.
+
+## 2026-08-04 — ClipDropTests target + pure-map tests (step 2)
+- Added ClipDropTests (bundle.unit-test) target + ClipDrop scheme test action to ios/project.yml.
+- ios/Tests/CoreInvocationTests.swift: Invocation parsing, InvocationRouter routing, TapSession.commitGo idempotency (N2).
+- ios/Tests/UIStateTests.swift: OShareTransferState.statusText→OShareStrings + ringProgress; TapPhase↔SendPhase parity. COMPILE-UNVERIFIED (no Mac).
+
+
 - Rebuild the O+ share leaf views from decompiled COUI values — borderless `.plain` button, receive alert-dialog accept surface, status text sourced only from OShareTransferState, and corrected section-label/install-card type sizes.
 
 ## 2026-08-04 — UI design-debt batch (step 1 of fable next-steps)

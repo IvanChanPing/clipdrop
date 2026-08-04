@@ -2,6 +2,20 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (STEP 2 DONE — ClipDropTests target + pure-map tests, Opus; keep-going):** Added the
+`ClipDropTests` unit-test target (type bundle.unit-test, dep on ClipDrop) to ios/project.yml + a `ClipDrop`
+scheme whose test action runs it (`xcodebuild test -scheme ClipDrop`). Two test files under ios/Tests/:
+CoreInvocationTests (Invocation parse: mode default=recv, mode=send n/bytes, name default, reject
+missing-field / port 0 / non-numeric port / unknown-mode→recv; InvocationRouter routing per phase;
+TapSession.commitGo idempotency = the N2 "two GOs in .ready commit once") and UIStateTests
+(OShareTransferState.statusText → OShareStrings for every case + ringProgress; TapPhase→SendPhase via a
+compile-time-exhaustive switch = the real 1:1 guard). Verified every referenced symbol exists
+(OShareStrings.pending/connecting/…/hasReceivedPercent, formatted(_:_:) variadic). Tests are
+COMPILE-UNVERIFIED (no Mac) — they exist so the step-5 CI run verifies logic, not just syntax.
+**NEXT STEP = fable step 3: R1 AppGroupStore (Inbox/<session>/manifest.json, temp→atomic) + R2
+ReceiveCoordinator (ReceiveByteSource protocol, v0 caps, fake source) emitting OShareReceiveScreenState +
+wire OShareReceiveScreen; add R6 DiagLog lines.**
+
 **2026-08-04 (STEP 1 DONE — design-debt extraction batch, Opus; keep-going):** All 5 remaining design
 items folded, every value pulled from the O+ decompile:
 (1a) SECONDARY BUTTON — `.plain` OShareButton is now Widget.COUI.Button.Large.Borderless: transparent bg,

@@ -76,3 +76,25 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:
       - package: Lottie
+  ClipDropTests:                    # unit tests for SharedCore/SharedUI pure logic (D-OQ5)
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+        excludes: ["**/*.md"]
+    dependencies:
+      - target: ClipDrop
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  ClipDrop:                         # `xcodebuild test -scheme ClipDrop` builds the app + runs ClipDropTests
+    build:
+      targets:
+        ClipDrop: all
+    test:
+      targets:
+        - ClipDropTests
+    run:
+      config: Debug
