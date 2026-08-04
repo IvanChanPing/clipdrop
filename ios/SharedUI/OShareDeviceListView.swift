@@ -40,7 +40,9 @@ public struct OShareDeviceListView: View {
     }
 
     // deviceRow — horizontal row of device tiles, 16pt side margins (share_device_list_margin),
-    // 8pt (share_list_margin_title) below the section label.
+    // 8pt (share_list_margin_title) below the section label. NOTE: 16pt applied as content inset
+    // inside the ScrollView (tiles scroll to the screen edge), a deliberate divergence from Android's
+    // viewport margin.
     private func deviceRow(_ devices: [OShareDeviceTileState]) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack {

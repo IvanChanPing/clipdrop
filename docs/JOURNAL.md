@@ -10,7 +10,7 @@ the sharing-off button stand-ins; fixed 2 stale comments. **Built remaining Phas
 `OShareTipCard` (§3 card_bg-token card), `OShareTipsContainer` (§1c hint + quickGuide + card) — all
 tokens/strings/real-assets, light+dark previews. Flagged stand-ins: section-label font
 (couiTextAppearanceSmallButton size unextracted), inter-tile spacing (default), tipcard 8pt title
-literal. Compile-UNVERIFIED (no Mac). **Fable review4 IN FLIGHT** (pid 3654781 → /tmp/fable_review4.log).
+literal. Compile-UNVERIFIED (no Mac). **Fable review4 folded** (no blockers): badge angle now derives from deviceSubscriptAngleDegrees token, import Foundation added, quickGuide link font flagged, deviceRow inset noted.
 **NEXT STEP:** read review4, fold blockers; then the composites `OShareContentArea` (222pt frame, 3-state
 tween switch) + `OShareSharePanel` (TitleBar→ContentArea→TipsContainer); then Phase C screens
 (OShareSendScreen/OShareReceiveScreen/OShareInstallOfferCard), then swap ClipApp `.launched` to the O+

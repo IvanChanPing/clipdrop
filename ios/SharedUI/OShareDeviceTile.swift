@@ -23,6 +23,7 @@
 // `?couiColorContainerTheme`, a theme attribute with no static resource in the decompile).
 
 import SwiftUI
+import Foundation   // cos/sin for the subscript-badge offset (explicit, not a SwiftUI re-export)
 
 /// One device in the O+ share panel. `progress` is 0…1 (bytes sent / total); `showSuccess` overlays
 /// the send-complete animation; `status` is an OShareStrings state string.
@@ -110,8 +111,8 @@ public struct OShareDeviceTile: View {
                 Image(subscriptAsset)
                     .resizable().scaledToFit()
                     .frame(width: OShareDim.deviceIconAnimWidth, height: OShareDim.deviceIconAnimWidth)
-                    .offset(x: OShareDim.deviceSubscriptRadius * CGFloat(cos(3.0 * .pi / 4.0)),
-                            y: OShareDim.deviceSubscriptRadius * CGFloat(sin(3.0 * .pi / 4.0)))
+                    .offset(x: OShareDim.deviceSubscriptRadius * CGFloat(cos(OShareDim.deviceSubscriptAngleDegrees * .pi / 180)),
+                            y: OShareDim.deviceSubscriptRadius * CGFloat(sin(OShareDim.deviceSubscriptAngleDegrees * .pi / 180)))
             }
             // deviceSuccessBadge — 20pt send-complete Lottie, offset toward lower-right (Android
             // margin 20dp; FrameLayout gravity unextracted, so this from-centre offset is approximate).

@@ -2,8 +2,9 @@
 //
 // WHAT: the pinned-bottom tips row of the O+ share panel — a "Device not found?" hint with an optional
 // trailing "Quick guide" link, and an optional tip card below it. WHERE: bottom of OShareSharePanel.
-// WHY: exact O+ tips container. Renders from OShareTipsState (link + card hidden by default). STATUS:
-// compile-only (macOS CI is the gate).
+// WHY: exact O+ tips container. Renders from OShareTipsState (link + card hidden by default).
+// FLAGGED STAND-IN: the "Quick guide" link uses tips 12sp — UX_SOURCE §1c extracted only tips_click's
+// COLOUR, not its text size/style. STATUS: compile-only (macOS CI is the gate).
 import SwiftUI
 
 public struct OShareTipsContainer: View {
