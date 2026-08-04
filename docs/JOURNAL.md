@@ -2,6 +2,22 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (UI-FIRST PLAN LANDED → `docs/UI_BUILD_PLAN.md`, fable):** Complete UI-shell build plan
+from UX_SOURCE: component inventory (9 new SharedUI views: panel title bar / 222pt content area with
+its 3 states / tips container / tip card / share-panel shell / send+receive screens / install-offer
+card / QR-intro), a single `OShareUIState` model (OShareTransferState covering
+Pending→Connecting…→%received→Canceling/Canceled/Disconnected/done + panel searching/deviceList/
+sharingOff + send SendPhase + receive Offer), clip-vs-parent composition, build order A(extract
+gaps)→B(leaves+previews)→C(screens, delete ClipSendView presentation)→D(wiring seams:
+SendScreenActions closures, ClipSendCoordinator emitting OShareSendScreenState,
+InvocationRouter-only URL entry, ReceiveTransport protocol). VERIFIED gaps found while planning:
+GAP-1 TipsTitleStyle 14sp (UX_SOURCE:94) vs 12sp (OShareTokens:152) CONFLICT; GAP-2 D-OQ1/D-OQ6
+strings (clip_tap_again_hint, ios_intro_title2, ios_intro_content3, how_to_install) cited in
+DECISIONS.md as "added to UX_SOURCE" but ABSENT from UX_SOURCE §4 and OShareStrings.swift; GAP-3
+no receive-sheet layout extracted; GAP-4 intro/QR tokens missing; GAP-5 subscript-badge asset
+missing. **NEXT STEP:** Phase A — resolve GAP-1..GAP-5 in the decompile, update UX_SOURCE +
+tokens/strings, then build Phase B leaves per the plan.
+
 **2026-08-04 (BUILD — Opus builds, Fable reviews; user-set split [[feedback_clipdrop_build_model_split_2026_08_04]]):**
 Opus implemented the first on-box batch directly (Fable was NOT needed for the code): **N1** — added
 `ShareMode` (`mode` recv/send) + optional `n`/`bytes` to `Invocation`; **P1** — `git mv` Invocation
