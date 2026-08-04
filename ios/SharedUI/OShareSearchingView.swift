@@ -17,7 +17,6 @@ public struct OShareSearchingView: View {
             Text(OShareStrings.searchingDevice)
                 .font(OShareFont.contentTitle)
                 .foregroundColor(OShareColor.shareAppText)
-                .multilineTextAlignment(.center)
                 .padding(.top, OShareDim.scanTextMarginTop)
         }
     }

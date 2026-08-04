@@ -2,6 +2,20 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (Phase B leaves complete — build→review→fold loop, Opus):** Folded Fable review3 (leaf
+batch 1, compile-clean): re-added `OShareDeviceTile.subscriptAsset` param + 135°/28pt badge slot;
+`OSharePanelTitleBar` background now BEFORE the 16pt trailing margin (§1a margin, not padding); flagged
+the sharing-off button stand-ins; fixed 2 stale comments. **Built remaining Phase B leaves:**
+`OShareDeviceListView` (§1b My/Other device rows of tiles, driven by OShareDeviceTileState),
+`OShareTipCard` (§3 card_bg-token card), `OShareTipsContainer` (§1c hint + quickGuide + card) — all
+tokens/strings/real-assets, light+dark previews. Flagged stand-ins: section-label font
+(couiTextAppearanceSmallButton size unextracted), inter-tile spacing (default), tipcard 8pt title
+literal. Compile-UNVERIFIED (no Mac). **Fable review4 IN FLIGHT** (pid 3654781 → /tmp/fable_review4.log).
+**NEXT STEP:** read review4, fold blockers; then the composites `OShareContentArea` (222pt frame, 3-state
+tween switch) + `OShareSharePanel` (TitleBar→ContentArea→TipsContainer); then Phase C screens
+(OShareSendScreen/OShareReceiveScreen/OShareInstallOfferCard), then swap ClipApp `.launched` to the O+
+screen (delete ClipSendView invented body), then Phase D wiring.
+
 **2026-08-04 (UI review-fold + Phase B leaves 2-4, Opus builds → Fable reviews):** Folded Fable's
 UI-review (review2): **tile REWIRED to real O+ assets** — `OShareDeviceTile` now renders
 `Image("oshare_icon_default_bg")` + `Image(glyphAsset)` (glyphSystemName→glyphAsset), ring drawn OVER

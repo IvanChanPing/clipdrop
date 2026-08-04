@@ -35,17 +35,23 @@ public struct OShareDeviceTile: View {
     /// oshare_icon_default) — all real O+ drawables in Assets.xcassets, rendered over the
     /// oshare_icon_default_bg plate. Matches OShareDeviceTileState.glyphAsset 1:1 (no mapping seam).
     public let glyphAsset: String
+    /// Optional 20pt subscript badge asset orbiting the avatar at 135°/28pt (feeds from
+    /// OShareDeviceTileState.subscriptAsset). nil in practice until the O+ badge drawable is
+    /// extracted (GAP-5); the param exists so the list view can pass the state field through.
+    public let subscriptAsset: String?
 
     public init(name: String,
                 status: String,
                 progress: Double = 0,
                 showSuccess: Bool = false,
-                glyphAsset: String = "oshare_icon_default") {
+                glyphAsset: String = "oshare_icon_default",
+                subscriptAsset: String? = nil) {
         self.name = name
         self.status = status
         self.progress = min(max(progress, 0), 1)
         self.showSuccess = showSuccess
         self.glyphAsset = glyphAsset
+        self.subscriptAsset = subscriptAsset
     }
 
     private let ringStrokeWidth: CGFloat = 3   // COUI internal; not in decompiled dimens (see header)
@@ -97,6 +103,16 @@ public struct OShareDeviceTile: View {
                 .rotationEffect(.degrees(-90))
                 .frame(width: OShareDim.progressCircleWidth, height: OShareDim.progressCircleWidth)
 
+            // deviceSubscriptBadge — optional 20pt badge orbiting the avatar at 135°/28pt
+            // (device_subscript_radius). No O+ badge drawable extracted yet (GAP-5) so nil in
+            // practice; the 135° offset is approximate (Android gravity unextracted).
+            if let subscriptAsset {
+                Image(subscriptAsset)
+                    .resizable().scaledToFit()
+                    .frame(width: OShareDim.deviceIconAnimWidth, height: OShareDim.deviceIconAnimWidth)
+                    .offset(x: OShareDim.deviceSubscriptRadius * CGFloat(cos(3.0 * .pi / 4.0)),
+                            y: OShareDim.deviceSubscriptRadius * CGFloat(sin(3.0 * .pi / 4.0)))
+            }
             // deviceSuccessBadge — 20pt send-complete Lottie, offset toward lower-right (Android
             // margin 20dp; FrameLayout gravity unextracted, so this from-centre offset is approximate).
             if showSuccess {

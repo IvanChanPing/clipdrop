@@ -45,8 +45,10 @@ public struct OSharePanelTitleBar: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, OShareDim.headPadding)
-        .padding(.trailing, OShareDim.titleRightMargin)
         .background(OShareColor.titleBarBackground)
+        // titleRightMargin 16dp is a MARGIN (outside the bar background) — §1a; the transparent
+        // panel root shows through the 16pt at the trailing edge.
+        .padding(.trailing, OShareDim.titleRightMargin)
     }
 }
 

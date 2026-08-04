@@ -40,6 +40,8 @@
 
 - Render the real O+ plate and device glyph assets in OShareDeviceTile, replacing the SF Symbol placeholder and its invented sizing values
 
+- Adds OShareDeviceListView, OShareTipCard, and OShareTipsContainer plus an optional device-tile subscript badge, and corrects the panel title bar's trailing margin.
+
 ## 2026-08-03 — Master project roadmap
 - Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).
 

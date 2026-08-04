@@ -58,8 +58,8 @@ public enum OShareTransferState: Equatable {
 public struct OShareDeviceTileState: Equatable, Identifiable {
     public let id: String
     public let name: String
-    /// Asset name for the device glyph (Assets.xcassets). Until the O+ plate drawables are wired,
-    /// OShareDeviceTile maps this to an SF Symbol placeholder (UX_SOURCE §6 / GAP-5).
+    /// Asset name for the device glyph (Assets.xcassets: icon_mobile/pad/macbook/imac /
+    /// oshare_icon_default). OShareDeviceTile renders it directly over the oshare_icon_default_bg plate.
     public let glyphAsset: String
     public var transfer: OShareTransferState
     /// 135°/28pt badge asset — nil until a subscript-badge drawable is extracted (GAP-5).
