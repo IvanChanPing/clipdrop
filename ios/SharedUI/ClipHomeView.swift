@@ -9,14 +9,14 @@
 // on CI; the receive byte source is a placeholder until R3 (real transport).
 import SwiftUI
 
-public struct ClipHomeView: View {
+struct ClipHomeView: View {
     let invocation: Invocation
-    public init(invocation: Invocation) { self.invocation = invocation }
+    init(invocation: Invocation) { self.invocation = invocation }
 
     private enum Dest: Int, Identifiable { case send, receive; var id: Int { rawValue } }
     @State private var dest: Dest?
 
-    public var body: some View {
+    var body: some View {
         VStack(spacing: 0) {
             Spacer()
             // appTitle — "ClipDrop", 28pt semibold.
