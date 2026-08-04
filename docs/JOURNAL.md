@@ -2,6 +2,25 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (DESIGN review by codex+fable, folded quick wins; keep-going):** User asked for a design-
+perspective review from fable+codex. Both aligned: token/string discipline is genuinely good, but the
+COMPOSITION + a few fidelity breaks give it away. **Folded (extracted values only):** P0 dark mode —
+AppTheme forceDarkAllowed=true (styles.xml:204) so O+ auto-inverts black text in dark → gave
+shareAppText/shareTitle/deviceLabelText/backgroundProgress inverted white-alpha dark values; ring arc
+Color.accentColor→OShareColor.primary; tile PLATE now 52pt (=glyph) so the 62pt ring actually encircles
+it; subscript badge fixed to ConstraintLayout angle (135° clockwise-from-top, x=r·sin y=-r·cos,
+device_adapter.xml); success anim CENTRED; capsule .continuous→.circular; disabled dims LABEL 54% (keeps
+fill); added OShareButtonPressStyle (press dim); ≥44pt tap targets on the two text links. Also DONE:
+ClipSendCoordinator + ClipApp swap (ClipApp.launched→OShareSendScreen; ClipSendView superseded).
+**STILL OPEN (structural design debt, extract-first):** (1) BOTTOM-SHEET CONTAINER — biggest coherence
+gap: share.xml is transparent because it lives in a COUI bottom sheet (16dp top corners, coui popup
+surface); build OSharePanelSheet + host both screens in it + drop OShareSharePanel's greedy Spacer
+(fixes the send-screen void). (2) receive.xml EXISTS in the decompile — extract the real accept/decline
+surface instead of the tip-card. (3) couiButtonColorfulWhiteStyle for the .plain secondary button
+(Decline/Cancel are bare text). (4) enumerate statusLine (drop free-form dev copy). (5) extract
+couiTextAppearanceSmallButton size + RecyclerView inter-tile spacing. (6) install-card title 18sp vs
+14sp (GAP-4). Compile+visual UNVERIFIED (no Mac). **NEXT STEP:** build OSharePanelSheet (item 1).
+
 **2026-08-04 (UI shell COMPLETE + O+ button styling, Opus; keep-going mode):** User steer: NO ugly
 default-SwiftUI controls — must look like iOS/O+. Extracted the REAL COUI colorful button
 (couiButtonColorfulDefaultStyle->Widget.COUI.Button.Large): fill primary #006aff/#1875f5, white 16sp,
