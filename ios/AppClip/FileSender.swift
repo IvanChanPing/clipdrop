@@ -32,6 +32,16 @@ final class FileSender {
     // serialized, so the one-shot flags below need no lock.
     private let queue = DispatchQueue(label: "clipdrop.sender")
 
+    /// PROTOCOL v0 HELLO-reply timeout. Long because — per docs/DECISIONS.md D-OQ2 (Route 0) — the
+    /// Android receiver withholds the HELLO reply until the SECOND NFC tap ("go"). Other replies
+    /// (DONE) keep the 30 s default. (N3, docs/PLAN_NFC_RECEIVE_STEPS.md.)
+    static let helloReplyTimeout: TimeInterval = 120
+    /// Fired once HELLO has been sent and we're blocking on the (deferred) reply — the UI shows the
+    /// O+ "Hold near the other device to send" waiting state while the user makes the second tap.
+    /// MAY be invoked off the main actor (continuation resumes on the serial queue) — the UI closure
+    /// must hop to the main actor itself.
+    var onWaitingForSecondTap: (@Sendable () -> Void)?
+
     init(host: String, port: UInt16, code: String) {
         self.code = code
         // Pin the route to Wi-Fi: NEHotspotConfiguration success != traffic on that Wi-Fi.
@@ -81,7 +91,11 @@ final class FileSender {
             }
         }
         try await rawSend(Data(("HI:" + code).utf8))
-        try await awaitReply()                       // HELLO reply: OK or ERR:badcode
+        // Route 0 (docs/DECISIONS.md D-OQ2): the receiver may hold the HELLO reply until the second
+        // tap. Surface the waiting state and wait up to helloReplyTimeout instead of the 30 s default.
+        onWaitingForSecondTap?()
+        DiagLog.log("hello sent, awaiting second-tap go (timeout \(Int(Self.helloReplyTimeout))s)")
+        try await awaitReply(timeout: Self.helloReplyTimeout)   // HELLO reply: OK or ERR:badcode
         DiagLog.log("hello ok")
     }
 

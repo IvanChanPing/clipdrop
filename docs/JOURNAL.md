@@ -2,6 +2,21 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (BUILD — Opus builds, Fable reviews; user-set split [[feedback_clipdrop_build_model_split_2026_08_04]]):**
+Opus implemented the first on-box batch directly (Fable was NOT needed for the code): **N1** — added
+`ShareMode` (`mode` recv/send) + optional `n`/`bytes` to `Invocation`; **P1** — `git mv` Invocation
+into `ios/SharedCore/` so parent+clip+spike share it; **N2** — new `ios/SharedCore/TapSession.swift`
+(@MainActor phase machine launched→picking→ready→transferring→done|failed) + `InvocationRouter.swift`
+(pure static: repeat invocation → start/commitGo/ignore, idempotent via `commitGo()` guard); **N3** —
+`FileSender` gained `helloReplyTimeout=120` + `onWaitingForSecondTap` and the HELLO await now uses the
+long timeout (Route 0: receiver holds HELLO reply until tap-2). All Swift is **compile-UNVERIFIED**
+(no Mac; CI gate needs a push). **Fable review IN FLIGHT** (pid 3184094 → /tmp/fable_review1.log) over
+the 4 files. Finalize fired for the batch.
+**NEXT STEP:** read Fable's review; fix any blockers; then wire N2 into `ClipApp.handle()` +
+`ClipSendView` (router-mediated, render the `.ready` "Hold near the other device to send" state) and
+proceed to R1/R2 (App-Group receive store). Codex still deferred for N8 (needs the Android gradle
+scaffold first). Build order per `docs/PLAN_NFC_RECEIVE_STEPS.md`; directions per `docs/DECISIONS.md`.
+
 **2026-08-04 (NFC + receive merge → fable planning):** Merged the doc-verified NFC tap flow and the
 iPhone-receive "way" into the canonical `docs/ROADMAP.md`: added **constraint 6** (NFC tap flow =
 `NFC_FLOW_ROADMAP.md`; tap-1 = one RTD-`U` URI record; tap-2 = ANDROID-side Route-0 HCE SELECT-AID +
