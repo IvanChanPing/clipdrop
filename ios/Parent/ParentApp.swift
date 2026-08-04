@@ -51,12 +51,7 @@ struct ParentApp: App {
     /// PLACEHOLDER receive coordinator: the offer summary comes from the URL, but the byte SOURCE is a stub
     /// until R3 (real transport, gated on D-NFC1) — so Accept currently completes with no bytes.
     private static func makeReceiveCoordinator(_ inv: Invocation) -> ReceiveCoordinator {
-        let offer = OShareReceiveScreenState.Offer(sender: inv.name, firstFile: "file",
-                                                   count: inv.incomingCount ?? 0,
-                                                   totalBytes: inv.incomingBytes ?? 0)
-        return ReceiveCoordinator(senderName: inv.name,
-                                  source: FakeByteSource(sender: inv.name, files: []),
-                                  offer: offer)
+        ReceiveCoordinator.forInvocation(inv)
     }
 }
 

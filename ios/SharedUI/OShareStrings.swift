@@ -67,6 +67,10 @@ public enum OShareStrings {
     public static let sharingPage = "Share with nearby devices without using mobile data."
     /// `ios_intro_btn_start_app`
     public static let startSending = "Start sending"
+    /// Clip chooser button — opens the photo picker. COINED (chooser label; no O+ source).
+    public static let clipSend = "Send files"
+    /// Clip chooser button — starts receiving. COINED (O+ tab says "Accept"; user asked for "Receive").
+    public static let clipReceive = "Receive"
     /// `ios_intro_known`
     public static let gotIt = "Got it"
     /// `ios_intro_setting_link`

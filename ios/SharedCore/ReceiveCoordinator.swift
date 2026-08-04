@@ -65,6 +65,15 @@ final class ReceiveCoordinator: ObservableObject {
         return ReceiveCoordinator(senderName: "Pixel 8", source: src, offer: offer)
     }
 
+    /// Build a receive coordinator from an invocation: offer summary from the URL, byte SOURCE a
+    /// placeholder until R3 (real transport). Shared by the clip chooser + the full app.
+    static func forInvocation(_ inv: Invocation) -> ReceiveCoordinator {
+        let offer = OShareReceiveScreenState.Offer(sender: inv.name, firstFile: "file",
+                                                   count: inv.incomingCount ?? 0, totalBytes: inv.incomingBytes ?? 0)
+        return ReceiveCoordinator(senderName: inv.name,
+                                  source: FakeByteSource(sender: inv.name, files: []), offer: offer)
+    }
+
     // — user actions (wired from OShareReceiveScreen) —
     func decline() { DiagLog.log("receive declined session=\(sessionID)"); state.offer = nil; setTransfer(.canceled) }
     func requestCancel() { state.showCancelConfirm = true }

@@ -2,6 +2,44 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (CLIP FLOW settled — chooser → connection → progress; NOT pushed, awaiting confirm):** User
+refined: the clip is a SMALL Send/Receive app (built ClipHomeView chooser in ios/SharedUI, uncommitted).
+FULL FLOW both directions END on the progress circle: **Send:** chooser → tap Send → system photo picker →
+**choose recipient** (device-select screen — my OShareSendScreen device-list, titled "Send") → **transfer
+w/ the progress ring** → done. **Receive:** chooser → tap Receive → **connection screen** (incoming device
+connecting / accept — my OShareReceiveScreen) → **transfer w/ the progress ring** → done. KEY: the
+connection + progress screens ARE the ones already built (device-list panel + OShareDeviceTile ring;
+receive/accept + ring) — the chooser just routes into them (ClipHomeView→ClipSendRootView / ReceiveRootView
+already does this). Nothing wasted. User REJECTED the push of ClipHomeView — wants the whole flow confirmed
+first. **NEXT STEP: confirm the flow with the user, then push to compile + screenshot the whole path
+(chooser → send-select+progress / receive-connect+progress). Files staged-not-committed: ClipHomeView.swift
+(SharedUI, new), ReceiveRootView moved Parent→SharedUI, ReceiveCoordinator.forInvocation, ClipApp→chooser,
+ClipSendRootView autoPickOnAppear, OShareStrings clipSend/clipReceive, ScreenshotTests clip-home shots.**
+
+**2026-08-04 (MAJOR DESIGN PIVOT — iPhone app = the iOS O+ Connect app, from user screenshots):** After
+seeing the CI screenshots the user gave 3 corrections + reference images of the REAL iOS O+ Connect app
+(uploads: `/root/.claude/uploads/15c25bc7-34ce-4e05-b7f1-c021be492e07/` — 39b8c7b1 App-Clip system cards;
+38fef635 O+ Connect SEND tab; f2aa9f1e ACCEPT tab "Waiting for sender"; 389849cf + e9b437af RECEIVE
+"Receive files" connecting + Wi-Fi-join dialog; 5964b2a4 BT-permission over Accept). **KEY CORRECTIONS:**
+(1) the App Clip's FIRST screen is Apple's SYSTEM card (hero image + Open + "Powered by") — I do NOT design
+it; my UI starts after Open. (2) After Open the clip IS the O+ Connect app — NOT a "Send to iPhone?" device
+picker. The real iOS O+ Connect is a TWO-TAB app: **Send tab** ("O+ Connect" header + gear; phone+blue-radar
+illustration; "Ask the recipient to turn on OPPO Share, OnePlus Share, or realme Share in Quick Settings.";
+"Select files to send"; two cards **Photos or videos** [Apple Photos icon] + **Files** [blue folder]) and
+**Accept tab** (concentric radar rings with THIS device icon+name in center; "Waiting for sender to send
+files…"; "Ask the sender to send files using 'Share with iPhone'.") with a bottom **tab bar: Accept · Send**;
+plus a **Receive-files connecting** sub-screen (back + "Receive files"; iPhone…link…OPPO device row; system
+Wi-Fi-join dialog; "Connecting… You are connecting to the other party's hotspot."). (3) "Send to iPhone?" →
+just **"Send"**. NOTE: the iOS IPA is FairPlay-encrypted (no layouts) so THESE SCREENSHOTS are the spec, not
+the Android share.xml I built from. User LIKES the visual polish of my screens (searching-for-devices, send)
+— keep the type/buttons/colors, restructure to the tab app. App Clip = full-screen scene after the card
+(can't float as a bottom sheet over another app). **NEXT STEP: map the tab-app spec from the screenshots
+(done above), CONFIRM with user, then rebuild: (a) Accept·Send bottom tab bar, (b) Send tab (illustration +
+hint + Photos/Files picker cards), (c) Accept tab (radar + waiting), (d) Receive-connecting screen — reuse
+the working PhotosPicker + HotspotJoiner + FileSender/ReceiveCoordinator. Supersedes the share-panel-as-entry
+approach (OShareSendScreen device-list). The O+ share-panel views may still serve the full app, TBD.**
+
+
 **2026-08-04 (STEP 5 FIRED — PUSH to macOS CI, Opus):** User approved "push to CI now". Committed step 4
 (a468b46→4bc59bb after trailer strip), added a `build-for-testing` step to ios-build.yml so CI also
 COMPILES ClipDropTests (was build-only), stripped all 18 Claude co-author trailers (sole-author-on-GitHub

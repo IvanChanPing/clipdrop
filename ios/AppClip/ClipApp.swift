@@ -19,9 +19,9 @@ struct ClipApp: App {
             Group {
                 switch launch {
                 case .launched(let inv):
-                    // The O+ send screen, driven by ClipSendCoordinator (Phase D). Replaces the invented
-                    // ClipSendView presentation (now superseded; its send() behaviour lives in the coordinator).
-                    ClipSendRootView(invocation: inv)
+                    // The clip's Send/Receive chooser (ClipHomeView): Send opens the photo picker, Receive
+                    // starts the receive flow. Small on purpose (user steer 2026-08-04, not the full O+ app).
+                    ClipHomeView(invocation: inv)
                 case .waiting:
                     WaitingView()
                 case .noActivity:

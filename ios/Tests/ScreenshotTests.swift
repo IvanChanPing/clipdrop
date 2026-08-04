@@ -28,6 +28,11 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func testCaptureScreens() {
+        // 00 clip chooser — Send / Receive buttons (the App Clip entry after Open)
+        let clipInv = Invocation(url: URL(string: "https://x/s?ssid=N&pass=p&host=h&port=1&code=c&name=Pixel")!)!
+        shot("00-clip-home-light", ClipHomeView(invocation: clipInv))
+        shot("00b-clip-home-dark", ClipHomeView(invocation: clipInv), dark: true)
+
         // 01/02 home — the O+ share/discovery panel (ParentHomeView), light + dark
         shot("01-home-light", ParentHomeView())
         shot("02-home-dark", ParentHomeView(), dark: true)

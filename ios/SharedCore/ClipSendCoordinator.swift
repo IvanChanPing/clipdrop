@@ -181,12 +181,14 @@ private struct StagedFile {
 /// selection is fed back into the coordinator.
 struct ClipSendRootView: View {
     let invocation: Invocation
+    let autoPickOnAppear: Bool
     @StateObject private var coord: ClipSendCoordinator
     @State private var picks: [PhotosPickerItem] = []
     @State private var showPicker = false
 
-    init(invocation: Invocation, offersInstall: Bool = true) {
+    init(invocation: Invocation, offersInstall: Bool = true, autoPickOnAppear: Bool = false) {
         self.invocation = invocation
+        self.autoPickOnAppear = autoPickOnAppear
         _coord = StateObject(wrappedValue: ClipSendCoordinator(invocation: invocation, offersInstall: offersInstall))
     }
 
@@ -198,5 +200,6 @@ struct ClipSendRootView: View {
                          onRetry: { Task { await coord.startSending() } })
             .photosPicker(isPresented: $showPicker, selection: $picks, matching: .images)
             .onChange(of: picks) { newPicks in coord.picked(newPicks) }
+            .onAppear { if autoPickOnAppear { showPicker = true } }
     }
 }
