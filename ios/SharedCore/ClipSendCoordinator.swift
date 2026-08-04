@@ -1,4 +1,7 @@
-// ClipSendCoordinator.swift — ClipDrop App Clip (docs/UI_BUILD_PLAN.md Phase D · docs/DECISIONS.md)
+// ClipSendCoordinator.swift — ClipDrop SharedCore (docs/UI_BUILD_PLAN.md Phase D · docs/DECISIONS.md)
+//
+// NOTE: now in SharedCore — the SAME send flow drives the App Clip AND the full app (ParentApp). The clip
+// offers the full app after a send (offersInstall=true); the full app suppresses that (offersInstall=false).
 //
 // WHAT: the send-flow coordinator + its host view. `ClipSendCoordinator` (@MainActor ObservableObject)
 // owns the real transfer — it absorbs the behaviour that used to live in ClipSendView.send() (stage
@@ -26,8 +29,12 @@ final class ClipSendCoordinator: ObservableObject {
     private var sender: FileSender?
     private var cancelRequested = false
 
-    init(invocation: Invocation) {
+    /// When true (the clip), a completed send offers the full app; the full app passes false.
+    let offersInstall: Bool
+
+    init(invocation: Invocation, offersInstall: Bool = true) {
         self.invocation = invocation
+        self.offersInstall = offersInstall
         // receiverTile — the ONE Android receiver in the panel's device list; its transfer state is the ring.
         let tile = OShareDeviceTileState(id: "android", name: invocation.name, glyphAsset: "icon_mobile")
         // title placeholder: O+ has no "send to Android" title string; iosAppName stands in (branding TODO).
@@ -81,7 +88,7 @@ final class ClipSendCoordinator: ObservableObject {
             DiagLog.flush()
             sender = nil
             state.phase = succeeded ? .done : .failed
-            state.showInstallOffer = succeeded             // clip offers the full app after a send
+            state.showInstallOffer = succeeded && offersInstall   // clip offers install; full app suppresses
             if succeeded { setTile(.done) }
         }
         DiagLog.log("send started picks=\(picks.count) host=\(invocation.host) port=\(invocation.port)")
@@ -178,9 +185,9 @@ struct ClipSendRootView: View {
     @State private var picks: [PhotosPickerItem] = []
     @State private var showPicker = false
 
-    init(invocation: Invocation) {
+    init(invocation: Invocation, offersInstall: Bool = true) {
         self.invocation = invocation
-        _coord = StateObject(wrappedValue: ClipSendCoordinator(invocation: invocation))
+        _coord = StateObject(wrappedValue: ClipSendCoordinator(invocation: invocation, offersInstall: offersInstall))
     }
 
     var body: some View {

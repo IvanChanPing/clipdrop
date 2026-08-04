@@ -25,3 +25,8 @@ jobs:
           cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop
           -destination 'generic/platform=iOS'
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+      - name: Compile tests (build-for-testing, simulator)
+        run: >
+          cd ios && xcodebuild build-for-testing -project ClipDrop.xcodeproj -scheme ClipDrop
+          -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""

@@ -2,6 +2,28 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (STEP 4 DONE — ParentApp real + send stack shared, Opus; keep-going):** Made the full app a
+real routing host. MOVED the send stack AppClip→SharedCore (git mv: FileSender.swift, HotspotJoiner.swift,
+ClipSendCoordinator.swift) so ONE send flow drives both the clip and the full app (mirrors TapSession/
+InvocationRouter/DiagLog already shared). Added `offersInstall: Bool` to ClipSendCoordinator/ClipSendRootView
+(clip=true default → post-send install offer; full app passes false → suppressed). Rewrote
+`ios/Parent/ParentApp.swift` (was a 15-line stub): handles BOTH invocation routes (onOpenURL +
+onContinueUserActivity/NSUserActivityTypeBrowsingWeb) → parses+routes via InvocationRouter (S2 hard rule:
+an installed app MUST handle the same link) → mode=recv shows OShareSendScreen (offersInstall:false),
+mode=send shows ReceiveRootView; normal launch shows ParentHomeView; bad link → warning view. PER USER
+STEER ("the main app should be mostly what the original o+ was — rebuild from the decompile"): VERIFIED O+
+Connect has NO launcher activity (no MAIN/LAUNCHER intent-filter in the decompile manifest) — its only UI is
+the share panel (share.xml) + dialogs. So ParentHomeView is NOT a coined landing; it renders the O+
+share/discovery panel (OSharePanelSheet + OShareSharePanel, "searching for nearby devices" state). Saved to
+memory [[project-oshare-no-launcher-main-is-panel]]. FLAGGED: the parent's receive byte SOURCE is a placeholder
+(FakeByteSource) until R3 (real transport, D-NFC1-gated), so Accept completes with no bytes; and the parent
+would need the HotspotConfiguration entitlement to actually send on-device (compiles without). Fixed a
+double-`.replace()` bug that had injected a stray offersInstall field into ClipSendRootView. project.yml
+needs no edit (dir-glob sources auto-pick the moved files). ClipApp untouched (default offersInstall=true).
+Compile UNVERIFIED (no Mac). **ALL ON-BOX iOS WORK (steps 1–4) IS DONE. NEXT STEP = fable step 5: the
+USER-GATED PUSH to macOS CI (git-push-proxy, strip Claude trailer) — one approval retires the entire
+compile-unverified pile (SharedUI shell, both coordinators, receive spine, tests). Awaiting user's OK.**
+
 **2026-08-04 (STEP 3 DONE — receive spine R1/R2/R6, Opus; keep-going):** Built the iPhone RECEIVE spine
 against a fake source (real transport R3 stays gated on D-NFC1). NEW: `ios/SharedCore/AppGroupStore.swift`
 (R1 — group.com.example.clipdrop container, Inbox/<session>/files/* + manifest.json, ReceiveFileWriter
