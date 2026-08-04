@@ -31,6 +31,8 @@ public struct OShareTipsContainer: View {
                         Text(OShareStrings.quickGuide)
                             .font(OShareFont.tips)
                             .foregroundColor(OShareColor.tipsClick)
+                            .frame(minHeight: 44)          // >=44pt tap target (iOS HIG)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

@@ -6,10 +6,10 @@
 // actions like Decline/Cancel). WHY: so every ClipDrop button matches the extracted O+/iOS aesthetic
 // instead of the generic `.borderedProminent` system look. Every value is a decompiled token
 // (buttonHeight 44, buttonRadius 21.5 = pill, buttonHPadding 12, primary #006aff/#1875f5, onPrimary
-// white, OShareFont.button 16sp). FLAGGED STAND-INS: the `.plain` kind (couiButtonColorfulWhiteStyle /
-// Widget.COUI.Button.Large.Borderless not yet extracted) and the disabled `.opacity(0.3)` (real COUI
-// disabled label = 54% white, coui_btn_default_text_disabled_color — not implemented). Pass width OR
-// fillWidth, not both. STATUS: compile-only; visual parity is simulator/CI-screenshot-UNVERIFIED.
+// white, OShareFont.button 16sp). Disabled dims the LABEL to 54% (coui_btn_default_text_disabled_color)
+// while keeping the fill, per COUI. FLAGGED STAND-INS: the `.plain` kind (couiButtonColorfulWhiteStyle /
+// Widget.COUI.Button.Large.Borderless not yet extracted) and the pressed dim 0.6 (exact COUI pressed
+// alpha not extracted). Pass width OR fillWidth, not both. STATUS: compile-only; visual parity UNVERIFIED.
 import SwiftUI
 
 public struct OShareButton: View {
@@ -38,24 +38,32 @@ public struct OShareButton: View {
             // buttonLabel — 16sp medium; white on the colorful fill, primary-tinted when plain.
             Text(title)
                 .font(OShareFont.button)
-                .foregroundColor(kind == .colorful ? OShareColor.onPrimary : OShareColor.primary)
+                .foregroundColor((kind == .colorful ? OShareColor.onPrimary : OShareColor.primary)
+                                    .opacity(isEnabled ? 1 : 0.54))   // COUI: keep fill, dim label 54%
                 .padding(.horizontal, OShareDim.buttonHPadding)
                 .frame(width: width, height: OShareDim.buttonHeight)
                 .frame(maxWidth: fillWidth ? .infinity : nil)
                 .background(colorfulFill)                       // colorful = pill fill; plain = nothing
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OShareButtonPressStyle())                 // COUI-style press dim (see PressStyle)
         .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.3)                          // COUI disabled buttons dim
     }
 
     // colorfulCapsule — 21.5pt-radius pill filled with the O+ primary blue (couiButtonColorfulDefaultStyle).
     @ViewBuilder private var colorfulFill: some View {
         if kind == .colorful {
-            RoundedRectangle(cornerRadius: OShareDim.buttonRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: OShareDim.buttonRadius, style: .circular)
                 .fill(OShareColor.primary)
         }
+    }
+}
+
+/// COUI-style press feedback: the button dims while pressed (COUI buttons dim on touch). The exact
+/// COUI pressed alpha is unextracted — 0.6 is a flagged stand-in (still far better than a dead button).
+struct OShareButtonPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 

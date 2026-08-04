@@ -31,21 +31,22 @@ private func fixed(_ v: UInt32) -> Color { Color(uiColor: argb(v)) }
 /// O+ Connect colours. Sources: res/values/colors.xml and res/values-night/colors.xml
 /// of the oneplus_share_fixed decompile (line numbers from the 2026-08-03 read).
 public enum OShareColor {
-    /// `share_app_text_color` #d9000000 — colors.xml:1679. Panel title (`@id/app_name`,
-    /// OSharePannelTitleStyle). No values-night override exists in the decompile.
-    public static let shareAppText = fixed(0xd900_0000)
+    /// `share_app_text_color` #d9000000 — colors.xml:1679. Panel title. No values-night override, but
+    /// AppTheme sets android:forceDarkAllowed=true (styles.xml:204) so Android auto-inverts it in dark;
+    /// the iOS equivalent is the inverted white-alpha dark value.
+    public static let shareAppText = dyn(light: 0xd900_0000, dark: 0xd9ff_ffff)
     /// `help_usage_color` — colors.xml:1412 #8c000000 / values-night/colors.xml:439 #73ffffff.
     /// Subtitle (`@id/local_device_name`) + tips hint text.
     public static let helpUsage = dyn(light: 0x8c00_0000, dark: 0x73ff_ffff)
-    /// `share_title_color` #8c000000 — colors.xml:1680. "My device" / "Other devices" section labels.
-    /// No values-night override exists in the decompile.
-    public static let shareTitle = fixed(0x8c00_0000)
+    /// `share_title_color` #8c000000 — colors.xml:1680. Section labels. force-dark-inverted in dark
+    /// (AppTheme forceDarkAllowed=true, styles.xml:204).
+    public static let shareTitle = dyn(light: 0x8c00_0000, dark: 0x8cff_ffff)
     /// `tips_click_color` — colors.xml:1720 #ff0066ff / values-night/colors.xml:448 #ff5c9dff.
     /// The tappable "Quick guide" link.
     public static let tipsClick = dyn(light: 0xff00_66ff, dark: 0xff5c_9dff)
-    /// `background_progress_color` #2c000000 — colors.xml:139. Track of COUICircleProgressBar
-    /// (`@id/oshare_progress` in res/layout/device_adapter.xml).
-    public static let backgroundProgress = fixed(0x2c00_0000)
+    /// `background_progress_color` #2c000000 — colors.xml:139. Progress-ring track; force-dark-inverted
+    /// in dark (AppTheme forceDarkAllowed=true).
+    public static let backgroundProgress = dyn(light: 0x2c00_0000, dark: 0x2cff_ffff)
     /// `coui_popup_list_background_color_no_blur` — colors.xml:1200 #ffffffff /
     /// values-night/colors.xml:395 #ff1e1e1e. Title-bar background (`@id/title_bar`, res/layout/share.xml).
     public static let titleBarBackground = dyn(light: 0xffff_ffff, dark: 0xff1e_1e1e)
@@ -55,9 +56,9 @@ public enum OShareColor {
     /// `card_stroke_color` — colors.xml:154 #1f000000 / values-night/colors.xml:6 #33ffffff.
     /// Border of the tip card (res/drawable/card_bg.xml `<stroke>`).
     public static let cardStroke = dyn(light: 0x1f00_0000, dark: 0x33ff_ffff)
-    /// `#000000` textColor of `@id/oshare_user_name` / `@id/oshare_user_status` —
-    /// res/layout/device_adapter.xml (docs/UX_SOURCE.md §2). Literal in the layout, not a resource.
-    public static let deviceLabelText = fixed(0xff00_0000)
+    /// `#000000` textColor of `@id/oshare_user_name` / `@id/oshare_user_status` (device_adapter.xml).
+    /// force-dark-inverted in dark (AppTheme forceDarkAllowed=true).
+    public static let deviceLabelText = dyn(light: 0xff00_0000, dark: 0xffff_ffff)
     /// O+ accent = couiBlueTintControlNormal (the colorful button reads drawableColor
     /// ?couiColorContainerTheme, which the default Blue overlay maps to this) — colors.xml:208 #ff006aff /
     /// values-night/colors.xml:37 #ff1875f5. The O+ accent + colorful-button fill.

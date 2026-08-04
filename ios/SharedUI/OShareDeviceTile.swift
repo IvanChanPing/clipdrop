@@ -84,7 +84,8 @@ public struct OShareDeviceTile: View {
             // deviceAvatarPlate — real O+ plate drawable (oshare_icon_default_bg), 64pt = deviceIconWidth.
             Image("oshare_icon_default_bg")
                 .resizable().scaledToFit()
-                .frame(width: OShareDim.deviceIconWidth, height: OShareDim.deviceIconWidth)
+                .frame(width: OShareDim.deviceIconWidth - 2 * OShareDim.deviceIconPadding,
+                       height: OShareDim.deviceIconWidth - 2 * OShareDim.deviceIconPadding)
             // deviceAvatarGlyph — the O+ device icon, sized deviceIconWidth − 2×deviceIconPadding = 52pt.
             Image(glyphAsset)
                 .resizable().scaledToFit()
@@ -99,27 +100,27 @@ public struct OShareDeviceTile: View {
             // deviceProgressRing (progress arc) — accent arc from 12 o'clock, clockwise.
             Circle()
                 .trim(from: 0, to: progress)
-                .stroke(Color.accentColor,
+                .stroke(OShareColor.primary,
                         style: StrokeStyle(lineWidth: ringStrokeWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .frame(width: OShareDim.progressCircleWidth, height: OShareDim.progressCircleWidth)
 
-            // deviceSubscriptBadge — optional 20pt badge orbiting the avatar at 135°/28pt
-            // (device_subscript_radius). No O+ badge drawable extracted yet (GAP-5) so nil in
-            // practice; the 135° offset is approximate (Android gravity unextracted).
+            // deviceSubscriptBadge — optional 20pt badge orbiting the avatar at 135° clockwise from
+            // 12 o'clock, radius 28pt (device_adapter.xml layout_constraintCircleAngle=135 +
+            // device_subscript_radius). ConstraintLayout angle is clockwise-from-top: x=r·sin, y=-r·cos.
+            // The badge drawable itself is still GAP-5, so nil in practice.
             if let subscriptAsset {
                 Image(subscriptAsset)
                     .resizable().scaledToFit()
                     .frame(width: OShareDim.deviceIconAnimWidth, height: OShareDim.deviceIconAnimWidth)
-                    .offset(x: OShareDim.deviceSubscriptRadius * CGFloat(cos(OShareDim.deviceSubscriptAngleDegrees * .pi / 180)),
-                            y: OShareDim.deviceSubscriptRadius * CGFloat(sin(OShareDim.deviceSubscriptAngleDegrees * .pi / 180)))
+                    .offset(x: OShareDim.deviceSubscriptRadius * CGFloat(sin(OShareDim.deviceSubscriptAngleDegrees * .pi / 180)),
+                            y: -OShareDim.deviceSubscriptRadius * CGFloat(cos(OShareDim.deviceSubscriptAngleDegrees * .pi / 180)))
             }
-            // deviceSuccessBadge — 20pt send-complete Lottie, offset toward lower-right (Android
-            // margin 20dp; FrameLayout gravity unextracted, so this from-centre offset is approximate).
+            // deviceSuccessBadge — 20pt send-complete Lottie, CENTRED over the avatar (device_adapter.xml:
+            // anim_send_complete is a child of the avatar FrameLayout with margin 20 ≈ centred for a 20pt view).
             if showSuccess {
                 OShareLottieView(name: OShareLottieView.sendCompleteForIOS, loopMode: .playOnce)
                     .frame(width: OShareDim.deviceIconAnimWidth, height: OShareDim.deviceIconAnimWidth)
-                    .offset(x: OShareDim.deviceIconAnimMargin, y: OShareDim.deviceIconAnimMargin)
             }
         }
         // Reserve the 64pt avatar footprint so tile layout is stable regardless of ring/plate size.
