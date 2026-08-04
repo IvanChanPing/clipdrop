@@ -1,5 +1,16 @@
 # Changelog
 
+- Adds the iPhone receive spine — app-group inbox store with atomic file writes and manifest, v0-shaped byte-source protocol with a fake source, a receive coordinator enforcing protocol limits, a Parent receive view, and unit tests covering sanitizing, atomic commit, and truncated-transfer handling.
+
+## 2026-08-04 — Receive spine R1/R2/R6 (step 3)
+- ios/SharedCore/AppGroupStore.swift: group container layout (Inbox/<session>/files + manifest.json), atomic ReceiveFileWriter, PROTOCOL.md name sanitizer, manifest r/w. + docs/APP_GROUP_HANDOFF.md.
+- ios/SharedCore/ReceiveByteSource.swift: v0-shaped event protocol + FakeByteSource (truncated-tail mode).
+- ios/SharedCore/ReceiveCoordinator.swift: @MainActor receive driver, enforces PROTOCOL.md Limits, atomic per-file commit, emits OShareReceiveScreenState, DiagLog (R6).
+- ios/Parent/ReceiveRootView.swift: wires OShareReceiveScreen to the coordinator.
+- ios/Tests/ReceiveTests.swift: sanitizer/atomic/manifest + 2-of-3-on-truncation + all-complete-done.
+- Moved DiagLog.swift AppClip→SharedCore (Parent target needs it). Compile-UNVERIFIED (no Mac).
+
+
 - Adds a ClipDropTests unit-test target with tests for Invocation parsing, InvocationRouter routing, TapSession.commitGo idempotency, OShareTransferState status/progress mapping, and TapPhase-SendPhase parity.
 
 ## 2026-08-04 — ClipDropTests target + pure-map tests (step 2)

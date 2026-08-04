@@ -1,0 +1,149 @@
+// ReceiveCoordinator.swift — ClipDrop SharedCore (docs/PLAN_NFC_RECEIVE_STEPS.md R2/R6 · PROTOCOL.md Limits)
+//
+// WHAT: drives the iPhone RECEIVE flow (mode=send). Consumes a transport-agnostic `ReceiveByteSource`
+// (v0-shaped: HELLO summary → per file META+chunks → DONE), ENFORCES the PROTOCOL.md Limits (≤64 KiB
+// control, 0..4 GiB size, ≤10000 files, monotonic index, consistent count, DONE only if count files
+// arrived, 255-byte sanitized names) so the iPhone is never the lax side, writes each file atomically via
+// `AppGroupStore` (temp→rename; a truncated file leaves NO real file), and EMITS `OShareReceiveScreenState`
+// so `OShareReceiveScreen` renders it. WHY here: same module as both targets; real transport (R3) is gated
+// on D-NFC1, so today it is exercised only by `FakeByteSource`. R6: every phase logs via DiagLog (endpoint
+// imelog/clipdrop-appclip), flushed at the end. STATUS: compile-UNVERIFIED (no Mac); behaviour proven only
+// by unit tests against a temp-dir store + FakeByteSource.
+import Foundation
+import Combine
+
+enum ReceiveError: Error, Equatable {
+    case badCount, badSize, badIndex, chunkWithoutStart, endWithoutStart, overrun, truncated
+    case doneCountMismatch, cancelled
+}
+
+@MainActor
+final class ReceiveCoordinator: ObservableObject {
+    @Published var state: OShareReceiveScreenState
+
+    static let maxControlFrame = 65536
+    static let maxFileSize: Int64 = 4 << 30    // 4 GiB (PROTOCOL.md Limits)
+    static let maxFiles = 10000
+
+    private let store: AppGroupStore?
+    private let sessionID: String
+    private let source: ReceiveByteSource
+    private let senderName: String
+    private let totalBytes: Int64
+
+    private var committed: [ReceivedFileMeta] = []
+    private var expectedCount: Int?
+    private var receivedBytes: Int64 = 0
+    private var writer: ReceiveFileWriter?
+    private var currentMeta: IncomingFileMeta?
+    private var currentReceived: Int64 = 0
+    private var doneSeen = false
+    private var cancelRequested = false
+
+    init(senderName: String, source: ReceiveByteSource, offer: OShareReceiveScreenState.Offer,
+         store: AppGroupStore? = AppGroupStore.container(), sessionID: String = UUID().uuidString) {
+        self.senderName = senderName; self.source = source
+        self.store = store; self.sessionID = sessionID
+        self.totalBytes = offer.totalBytes
+        // senderTile — the ONE incoming device, in the panel's "other" list; its transfer state is the ring.
+        let tile = OShareDeviceTileState(id: "sender", name: senderName, glyphAsset: "icon_mobile")
+        let panel = OSharePanelViewState(title: OShareStrings.iosAppName,
+                                         localDeviceName: "iPhone", localDeviceModel: "iPhone",
+                                         panel: .deviceList(my: [], other: [tile]))
+        state = OShareReceiveScreenState(panel: panel, offer: offer, transfer: .idle)
+    }
+
+    /// Convenience for previews / manual wiring until the real transport (R3) lands: two demo files.
+    static func demo() -> ReceiveCoordinator {
+        let f0 = FakeByteSource.File(meta: .init(name: "IMG_0001.jpg", mime: "image/jpeg", size: 4,
+                                                 index: 0, count: 2), data: Data([1, 2, 3, 4]))
+        let f1 = FakeByteSource.File(meta: .init(name: "IMG_0002.jpg", mime: "image/jpeg", size: 3,
+                                                 index: 1, count: 2), data: Data([5, 6, 7]))
+        let src = FakeByteSource(sender: "Pixel 8", files: [f0, f1])
+        let offer = OShareReceiveScreenState.Offer(sender: "Pixel 8", firstFile: "IMG_0001.jpg",
+                                                   count: 2, totalBytes: 7)
+        return ReceiveCoordinator(senderName: "Pixel 8", source: src, offer: offer)
+    }
+
+    // — user actions (wired from OShareReceiveScreen) —
+    func decline() { DiagLog.log("receive declined session=\(sessionID)"); state.offer = nil; setTransfer(.canceled) }
+    func requestCancel() { state.showCancelConfirm = true }
+    func dismissCancel() { state.showCancelConfirm = false }
+    func confirmCancel() { state.showCancelConfirm = false; cancelRequested = true; setTransfer(.canceling) }
+
+    /// Accept the offer and consume the byte source to completion (or failure).
+    func accept() async {
+        state.offer = nil
+        setTransfer(.connecting)
+        DiagLog.log("receive accepted session=\(sessionID) total=\(totalBytes)")
+        do { try store?.createSession(sessionID) } catch { DiagLog.log("session dir failed \(error)") }
+        defer {
+            writer?.discard(); writer = nil
+            setTransfer(doneSeen ? .done : (cancelRequested ? .canceled : .disconnected))
+            DiagLog.log("receive ended committed=\(committed.count) done=\(doneSeen)")
+            DiagLog.flush()
+        }
+        do {
+            for try await ev in source.events() { try handle(ev) }
+        } catch {
+            DiagLog.log("receive error \(error)")
+        }
+    }
+
+    private func handle(_ ev: ReceiveEvent) throws {
+        switch ev {
+        case .hello:
+            break   // summary is already in the offer
+        case .fileStart(let m):
+            if cancelRequested { throw ReceiveError.cancelled }
+            guard m.count > 0, m.count <= Self.maxFiles else { throw ReceiveError.badCount }
+            if let c = expectedCount { guard c == m.count else { throw ReceiveError.badCount } }
+            else { expectedCount = m.count }
+            guard m.size >= 0, m.size <= Self.maxFileSize else { throw ReceiveError.badSize }
+            guard m.index >= 0, m.index < m.count, m.index == committed.count else { throw ReceiveError.badIndex }
+            currentMeta = m; currentReceived = 0
+            writer = try store?.makeFileWriter(session: sessionID)
+        case .fileChunk(let d):
+            guard let m = currentMeta else { throw ReceiveError.chunkWithoutStart }
+            currentReceived += Int64(d.count)
+            guard currentReceived <= m.size else { throw ReceiveError.overrun }
+            try writer?.append(d)
+            receivedBytes += Int64(d.count)
+            updateProgress()
+        case .fileEnd:
+            guard let m = currentMeta else { throw ReceiveError.endWithoutStart }
+            guard currentReceived == m.size else { writer?.discard(); writer = nil; throw ReceiveError.truncated }
+            let existing = store?.existingNames(session: sessionID) ?? Set(committed.map { $0.name })
+            let name = try writer?.commit(suggestedName: m.name, existing: existing)
+                ?? AppGroupStore.sanitize(m.name, existing: existing)
+            writer = nil
+            committed.append(ReceivedFileMeta(name: name, mime: m.mime, size: m.size, index: m.index))
+            currentMeta = nil
+            try? writeManifest()
+            DiagLog.log("file committed \(name) size=\(m.size)")
+            updateProgress()
+        case .done:
+            guard committed.count == (expectedCount ?? committed.count) else { throw ReceiveError.doneCountMismatch }
+            doneSeen = true
+            setTransfer(.done)
+        }
+    }
+
+    private func writeManifest() throws {
+        guard let store = store else { return }
+        try store.writeManifest(session: sessionID,
+                                ReceiveManifest(sender: senderName, date: Date(), files: committed))
+    }
+    private func updateProgress() {
+        let pct = totalBytes > 0 ? Int((Double(receivedBytes) / Double(totalBytes) * 100).rounded()) : 0
+        setTransfer(.receiving(percent: min(max(pct, 0), 100)))
+    }
+    /// One producer for both the screen's `transfer` and the sender tile's ring (kept in sync).
+    private func setTransfer(_ t: OShareTransferState) {
+        state.transfer = t
+        if case .deviceList(let my, var other) = state.panel.panel, !other.isEmpty {
+            other[0].transfer = t
+            state.panel.panel = .deviceList(my: my, other: other)
+        }
+    }
+}

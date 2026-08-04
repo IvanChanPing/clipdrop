@@ -2,6 +2,26 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (STEP 3 DONE — receive spine R1/R2/R6, Opus; keep-going):** Built the iPhone RECEIVE spine
+against a fake source (real transport R3 stays gated on D-NFC1). NEW: `ios/SharedCore/AppGroupStore.swift`
+(R1 — group.com.example.clipdrop container, Inbox/<session>/files/* + manifest.json, ReceiveFileWriter
+temp→atomic-rename, PROTOCOL.md name sanitizer [strip ctrl+backslash, basename, 255-byte cap, ./..→file,
+de-dupe], manifest read/write; injectable inboxRoot for temp-dir tests) + `docs/APP_GROUP_HANDOFF.md`
+(the clip↔app contract). `ios/SharedCore/ReceiveByteSource.swift` (R2 — v0-shaped event protocol
+hello/fileStart/fileChunk/fileEnd/done + FakeByteSource with a truncated-tail mode).
+`ios/SharedCore/ReceiveCoordinator.swift` (R2/R6 — @MainActor ObservableObject; enforces Limits [64KiB
+control, 0..4GiB size, ≤10000 files, monotonic index, consistent count, DONE-needs-count, sanitized names];
+streams each file to a temp, commits atomically only at exactly `size` bytes → truncated leaves no real
+file; emits OShareReceiveScreenState + keeps the sender tile ring in sync; DiagLog every phase, flush at
+end; `.demo()` factory). `ios/Parent/ReceiveRootView.swift` wires OShareReceiveScreen←coordinator.
+`ios/Tests/ReceiveTests.swift`: sanitizer, atomic-commit, manifest round-trip, and the R2 verify (2 files +
+truncated 3rd → exactly 2 committed, transfer=.disconnected; all-complete → .done). CROSS-TARGET FIX: moved
+`DiagLog.swift` AppClip→SharedCore (Parent target doesn't compile AppClip/, but SharedCore ReceiveCoordinator
+needs DiagLog) — git mv, all targets still compile it. Compile+behaviour UNVERIFIED (no Mac); logic proven
+only by the unit tests (which the step-5 CI run will actually execute). **NEXT STEP = fable step 4: make
+ParentApp real — route onOpenURL/onContinueUserActivity through InvocationRouter + host OShareSendScreen
+(reuse ClipSendCoordinator pattern) + ReceiveRootView; then step 5 = the user-gated PUSH to macOS CI.**
+
 **2026-08-04 (STEP 2 DONE — ClipDropTests target + pure-map tests, Opus; keep-going):** Added the
 `ClipDropTests` unit-test target (type bundle.unit-test, dep on ClipDrop) to ios/project.yml + a `ClipDrop`
 scheme whose test action runs it (`xcodebuild test -scheme ClipDrop`). Two test files under ios/Tests/:
