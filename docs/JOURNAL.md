@@ -2,6 +2,28 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (STEP 5 FIRED — PUSH to macOS CI, Opus):** User approved "push to CI now". Committed step 4
+(a468b46→4bc59bb after trailer strip), added a `build-for-testing` step to ios-build.yml so CI also
+COMPILES ClipDropTests (was build-only), stripped all 18 Claude co-author trailers (sole-author-on-GitHub
+rule), pushed branch `hk/add-per-item-ios-implementation-plan-and` via git-push-proxy (residential IP
+37.212.32.98) → new remote branch, tip 4bc59bb. CI run **30943039443** (workflow ios-build, macos-15)
+IN_PROGRESS on 4bc59bb: brew xcodegen → xcodegen generate → xcodebuild ClipDropClip + ClipDrop + tests,
+all unsigned. **CI RUN 1 (30943039443, sha 4bc59bb): App Clip BUILT CLEAN ✓** — the whole SharedCore (Invocation,
+TapSession, InvocationRouter, AppGroupStore, ReceiveByteSource, ReceiveCoordinator, FileSender,
+HotspotJoiner, ClipSendCoordinator, DiagLog) + SharedUI O+ shell + AppClip all COMPILE (first real
+verification). **Parent target FAILED — one error only, NOT Swift:** `Assets.xcassets: None of the input
+catalogs contained a matching app icon set named "AppIcon"` (actool). The app target requires an AppIcon
+set; the clip doesn't. No Swift errors → step-4 ParentApp/ReceiveRootView compile fine. FIX: added
+`ios/SharedUI/Assets.xcassets/AppIcon.appiconset` (Contents.json single 1024 slot + opaque 8-bit-RGB
+#006aff placeholder, real art TODO); committed 4fa72ea, pushed. **CI RUN 2 (30943395329, sha 4fa72ea) = GREEN ✓✓** — ALL steps success: xcodegen generate, Build App
+Clip, Build parent app + clip embed, Compile tests (build-for-testing). FIRST REAL VERIFICATION: the entire
+blind-written iOS codebase COMPILES on real macOS/Xcode — both targets (ClipDrop + ClipDropClip) + the
+ClipDropTests target. PRECISE STATUS: compile-verified only. NOT yet: tests are COMPILED but not EXECUTED
+(build-for-testing, not `test` — no simulator run step); UI NOT rendered/seen (no screenshots). **NEXT STEP
+= either (6a) change CI to `xcodebuild test` on a named simulator to actually RUN ClipDropTests, and/or
+(6b) add a simulator-screenshot job to SEE the O+ UI; then continue building the remaining O+ screens from
+the decompile (intro/how-to `ios_intro_dialog`, QR `ios_qr_dialog`, settings) per the user's steer.**
+
 **2026-08-04 (STEP 4 DONE — ParentApp real + send stack shared, Opus; keep-going):** Made the full app a
 real routing host. MOVED the send stack AppClip→SharedCore (git mv: FileSender.swift, HotspotJoiner.swift,
 ClipSendCoordinator.swift) so ONE send flow drives both the clip and the full app (mirrors TapSession/

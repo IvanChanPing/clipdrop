@@ -1,5 +1,14 @@
 # Changelog
 
+- Logs the first green macOS CI run: App Clip, parent app + clip embed, and ClipDropTests all compile.
+
+## 2026-08-04 — First CI compile verification GREEN (steps 4–5)
+- ParentApp is now the real O+ routing host; send stack (FileSender/HotspotJoiner/ClipSendCoordinator) moved to SharedCore; offersInstall flag.
+- Parent home = the O+ share/discovery panel (O+ has no launcher; per user steer, rebuilt from decompile).
+- Added placeholder AppIcon (full-app target requires it; clip does not).
+- CI (ios-build.yml): added build-for-testing step. Run 30943395329 GREEN: App Clip + parent app + clip embed + ClipDropTests all COMPILE on macOS. Compile-verified only; tests not yet executed, UI not yet rendered.
+
+
 - Adds the iPhone receive spine — app-group inbox store with atomic file writes and manifest, v0-shaped byte-source protocol with a fake source, a receive coordinator enforcing protocol limits, a Parent receive view, and unit tests covering sanitizing, atomic commit, and truncated-transfer handling.
 
 ## 2026-08-04 — Receive spine R1/R2/R6 (step 3)
