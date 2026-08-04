@@ -1,6 +1,20 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-03, Phase-1 foundation pass)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
+
+**2026-08-04 (NFC + receive merge → fable planning):** Merged the doc-verified NFC tap flow and the
+iPhone-receive "way" into the canonical `docs/ROADMAP.md`: added **constraint 6** (NFC tap flow =
+`NFC_FLOW_ROADMAP.md`; tap-1 = one RTD-`U` URI record; tap-2 = ANDROID-side Route-0 HCE SELECT-AID +
+withhold `HELLO` until GO; `mode` param; Core-NFC Route-2 = portal-gated fallback; NTAG215/216 =
+hardware fallback; clip <15 MB) and **constraint 7** (iPhone RECEIVE = clip receive-preview → shared
+**App Group container** → "Install ClipDrop to keep these" StoreKit overlay → full app reads container
++ saves to Photos/Files; the one documented durable clip-receive path, per memory
+`reference_app_clip_card_editability_receive_2026_06_30`). Also retargeted **step 26** (HCE emitter
+canonical, tag writer fallback) and step 14's `ReceivePlaceholderView` note. **fable is running now**
+(bg pid recorded in shell; log `/tmp/fable_plan.log`) to write `docs/PLAN_NFC_RECEIVE_STEPS.md` — an
+ordered, file-level build plan for both, reconciled with the built `ios/SharedUI` + send spike.
+**NEXT STEP:** read fable's `docs/PLAN_NFC_RECEIVE_STEPS.md` when it lands; then resume the build loop
+(ROADMAP steps 9–10 OShareDeviceTile/OSharePanelView, or the NFC-flow steps per fable's plan).
 
 **2026-08-03 (later):** ROADMAP **Phase 1 steps 4–8 implemented on-box** (fable). D1 (O+ artwork) +
 D2 (Lottie) were APPROVED by the user → recorded in `docs/ASSET_POLICY.md`
@@ -17,6 +31,20 @@ sources); `ios/project.yml` wires SharedCore+SharedUI into ClipDrop/ClipDropClip
 here) — needs the macOS CI run after a user-approved push.
 **NEXT STEP:** ROADMAP steps 9–10 (OShareDeviceTile / OSharePanelView + state views), then push →
 CI compile gate for Phase 1 (codex cross-review per the build-order rule).
+
+**2026-08-03 (NFC track, fable — parallel to the UI track):** `docs/NFC_FLOW_ROADMAP.md` exists (written
+by a peer session) and I extended it surgically with four things from my own Apple/Android doc reads:
+(1) **Route 0** — detect tap 2 on the ANDROID side via `HostApduService`'s AID-select callback and
+deliver "go" by withholding the frozen-v0 `HELLO` reply (no iOS NFC entitlement, no banner, no wire
+change; iOS side is just a reply-timeout constant + a waiting state) → new **Step 8b** + risk
+**R-NFC8** (tap debounce); (2) the single-NDEF-record rule (forums 733048: multi-record → Safari);
+(3) forums 724086 — a developer reports Core NFC reader sessions DO work inside an App Clip, and that
+a clip invocation delivers only one record with `typeNameFormat == .empty` (URL only); (4) verbatim
+`CardSession`/`com.apple.developer.nfc.hce` citations proving the iPhone can never be the tag (EEA +
+restricted use cases) → Android is always the card. Nothing in the NFC track is device-verified.
+**NFC NEXT STEP:** `[user]` decisions D-NFC1 (Android→iPhone direction needs a protocol addendum) and
+the portal probe (Step 3: does an App Clip App ID offer NFC Tag Reading?), then Android Step 8/8b
+on-box.
 
 ---
 

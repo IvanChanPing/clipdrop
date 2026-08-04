@@ -25,6 +25,21 @@ One document, executed top-to-bottom. Written 2026-08-03, grounded in files read
    until `docs/DEVICE_TEST.md` runs on hardware. No step below may claim more than its Verification
    line proves.
 5. **Animations:** tween + easing only; physics bounce specs forbidden (project rule).
+6. **NFC tap flow = `docs/NFC_FLOW_ROADMAP.md` (canonical, doc-verified 2026-08-03).** Tap 1 launches
+   the clip/full app from a single NDEF URI record (RTD `U`) carrying the `https://…/s?…` URL. The
+   **second tap ("tap again to go") is detected on the ANDROID side** (Route 0): the Android HCE
+   Type-4 NDEF emitter's `SELECT AID` callback flips the session to GO, and the frozen-v0 receiver
+   simply **withholds the `HELLO` reply until GO** — no wire change. iOS-side Core NFC re-read
+   (Route 2) is a fallback gated on an unverified `[user]` portal check; a **rewritable NTAG215/216
+   tag** is the hardware fallback if HCE→iOS read fails. **Android decides role** (Send/Receive) and
+   encodes it in a `mode` URL param; the iPhone never chooses a role. Clip must stay **under 15 MB**
+   (physical-invocation cap; the 100 MB demo-link tier forbids URL params, which we require).
+7. **iPhone RECEIVE = the App-Group handoff way (doc-verified).** A clip **cannot** save to Photos or
+   Files (PhotoKit + File Provider dead in a clip). The one documented durable path: the clip
+   receives + previews the bytes, writes them to the **shared App Group container**, and offers
+   **"Install ClipDrop to keep these"** (StoreKit overlay); the **full app** reads the container and
+   saves to Photos/Files. Nothing is lost — the clip does the transfer and stashes the data. Source:
+   memory `reference_app_clip_card_editability_receive_2026_06_30` + `docs/NFC_FLOW_ROADMAP.md` §B.
 
 **Gating legend:** `[on-box]` doable now on this Linux box · `[CI]` verifiable only by the macOS
 GitHub Actions run (needs a push, which needs user approval + git-push-proxy) · `[Mac]` needs
@@ -544,7 +559,7 @@ CI compile. Malformed URL behavior needs a Mac/iPhone Local Experience test.
 - `ParentRootView.swift`: tab or segmented root with Send and Receive views. Use restrained O+ panel styling, not a marketing landing page.
 - `ParentHomeView.swift`: O+ share panel shell showing local device and quick guide.
 - `InstalledAppSendView.swift`: full-app sender using `OSharePanelView` and `SendCoordinator`.
-- `ReceivePlaceholderView.swift`: receive path status screen explaining that iPhone receive is full-app only and parked until receive phase. Use O+ copy where available; no invented promotional copy.
+- `ReceivePlaceholderView.swift`: receive path status screen. Full-app receive saves to Photos/Files directly; the clip's receive path is receive-and-preview + App-Group handoff ("Install ClipDrop to keep these") per constraint 7. Parked until the receive phase. Use O+ copy where available; no invented promotional copy.
 - `Info.plist`: add `NSCameraUsageDescription` only when QR scanning is implemented in Step 15. Keep version fields aligned with App Clip.
 
 **Depends-on:** Steps 10 to 12.
@@ -983,9 +998,15 @@ Then visually confirm a QR is shown. Visual confirmation requires a screenshot o
 
 **Gating:** `[on-box]`, `[device]`
 
-### 26. Add optional Android NFC tag writer
+### 26. Android NFC tap: HCE emitter (canonical) + physical tag writer (fallback)
 
-**Goal:** Let the receiver app write the same invocation URL to an NFC tag when hardware is available.
+**Goal:** Deliver the tap-1 launch + tap-2 GO flow per constraint 6 / `docs/NFC_FLOW_ROADMAP.md` §C.
+The **HCE Type-4 NDEF emitter** (`NdefHostApduService`) is the canonical path (its `SELECT AID`
+callback also drives Route-0 second-tap detection); the **physical-tag writer** below is the
+first-class hardware fallback for when HCE→iOS read fails. Both emit the identical single-URI-record
+URL, so no iOS change is needed to switch between them. Detailed ordered build steps (HCE emitter,
+Route-0 wiring, `mode` grammar, second-tap state machine) live in `docs/NFC_FLOW_ROADMAP.md` §C
+Steps 1–9 and are canonical for this step.
 
 **Files:**
 

@@ -22,6 +22,8 @@
 
 - Adds ios/SharedUI (asset catalog, Lottie animations, tokens, strings, LottieView) plus tools/convert_oplus_vector_assets.py and docs/ASSET_POLICY.md, and wires SharedCore+SharedUI and lottie-spm into the three targets in ios/project.yml
 
+- Add NFC tap flow and iPhone App-Group receive path as ROADMAP constraints 6 and 7, retarget step 26 to the HCE emitter with the tag writer as fallback, and record the merge in the task journal.
+
 ## 2026-08-03 — Master project roadmap
 - Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).
 
