@@ -1,0 +1,60 @@
+// ScreenshotTests.swift — ClipDrop UI snapshots (docs/PLAN_NFC_RECEIVE_STEPS step 6 · fable next-steps)
+//
+// WHAT: renders each O+ screen off-screen with ImageRenderer (iOS 16+) and attaches the PNG as an
+// XCTAttachment(.keepAlways) so CI's `xcodebuild test -resultBundlePath` records them; the CI job then
+// extracts them with `xcparse screenshots` and uploads them as an artifact. WHY: there is no Mac here, so
+// this is the ONLY way to actually SEE the blind-written O+ UI render and check fidelity vs the decompile.
+// These are NOT assertions — render failures are non-fatal (print + skip) so the run still yields the
+// screens that did render; the real pass/fail signal is the logic tests. STATUS: runs on the CI simulator.
+import XCTest
+import SwiftUI
+import UIKit
+@testable import ClipDrop
+
+@MainActor
+final class ScreenshotTests: XCTestCase {
+    /// Render one screen at iPhone size to a PNG attachment.
+    private func shot<V: View>(_ name: String, _ view: V, dark: Bool = false) {
+        let host = view
+            .frame(width: 393, height: 852)
+            .environment(\.colorScheme, dark ? .dark : .light)
+        let renderer = ImageRenderer(content: host)
+        renderer.scale = 3
+        guard let image = renderer.uiImage else { print("screenshot render failed: \(name)"); return }
+        let att = XCTAttachment(image: image)
+        att.name = name
+        att.lifetime = .keepAlways
+        add(att)
+    }
+
+    func testCaptureScreens() {
+        // 01/02 home — the O+ share/discovery panel (ParentHomeView), light + dark
+        shot("01-home-light", ParentHomeView())
+        shot("02-home-dark", ParentHomeView(), dark: true)
+
+        // 03/04 send — panel with the receiver tile
+        let receiver = OShareDeviceTileState(id: "a", name: "Pixel 8", glyphAsset: "icon_mobile",
+                                             transfer: .receiving(percent: 42))
+        let sendPanel = OSharePanelViewState(title: OShareStrings.sendToIPhone,
+                                             localDeviceName: "Mike's iPhone", localDeviceModel: "iPhone 15 Pro",
+                                             panel: .deviceList(my: [receiver], other: []))
+        shot("03-send-ready-light",
+             OShareSendScreen(state: .init(panel: sendPanel, pickedCount: 3, phase: .ready)))
+        shot("04-send-transferring-dark",
+             OShareSendScreen(state: .init(panel: sendPanel, pickedCount: 3, phase: .transferring,
+                                           waitingForSecondTap: true)), dark: true)
+
+        // 05/06 receive — the COUI accept dialog (thumbnail + message + Decline/Accept)
+        let sender = OShareDeviceTileState(id: "s", name: "Pixel 8", glyphAsset: "icon_mobile")
+        let recvPanel = OSharePanelViewState(title: OShareStrings.iosAppName,
+                                             localDeviceName: "Mike's iPhone", localDeviceModel: "iPhone 15 Pro",
+                                             panel: .deviceList(my: [], other: [sender]))
+        let offer = OShareReceiveScreenState.Offer(sender: "Ivan", firstFile: "IMG_0001.jpg",
+                                                   count: 3, totalBytes: 12_345_678)
+        shot("05-receive-offer-light", OShareReceiveScreen(state: .init(panel: recvPanel, offer: offer)))
+        shot("06-receive-offer-dark", OShareReceiveScreen(state: .init(panel: recvPanel, offer: offer)), dark: true)
+
+        // 07 install-offer card
+        shot("07-install-card-light", OShareInstallOfferCard().padding())
+    }
+}

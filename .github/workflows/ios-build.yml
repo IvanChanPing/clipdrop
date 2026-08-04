@@ -25,8 +25,25 @@ jobs:
           cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop
           -destination 'generic/platform=iOS'
           CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
-      - name: Compile tests (build-for-testing, simulator)
-        run: >
-          cd ios && xcodebuild build-for-testing -project ClipDrop.xcodeproj -scheme ClipDrop
-          -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+      - name: Run tests + capture screenshots (simulator)
+        run: |
+          cd ios
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone" | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}" | head -1)
+          echo "Using simulator id=$UDID"
+          xcodebuild test -project ClipDrop.xcodeproj -scheme ClipDrop \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -resultBundlePath TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM=""
+      - name: Extract screenshots from xcresult
+        if: always()
+        run: |
+          brew install chargepoint/xcparse/xcparse
+          xcparse screenshots ios/TestResults.xcresult screenshots || true
+          ls -R screenshots || true
+      - name: Upload screenshots artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: screenshots
+          if-no-files-found: warn
