@@ -47,18 +47,29 @@ struct ClipHomeView: View {
             .padding(.bottom, 40)
         }
         .photosPicker(isPresented: $showPhotos, selection: $photoPicks, matching: .any(of: [.images, .videos]))
-        .onChange(of: photoPicks) { newPicks in
-            guard !newPicks.isEmpty else { return }
-            coord.picked(newPicks)
+        // Present + start the send only AFTER the picker fully dismisses (showPhotos→false), to avoid the
+        // present-while-dismissing SwiftUI flake; firing on showPhotos also re-triggers when the SAME items
+        // are re-picked (onChange(photoPicks) would not) — fable review 2026-08-04.
+        .onChange(of: showPhotos) { presenting in
+            guard !presenting, !photoPicks.isEmpty else { return }
+            coord.picked(photoPicks)
             dest = .sending
             Task { await coord.startSending() }
         }
         .fullScreenCover(item: $dest) { d in
             switch d {
-            case .sending: ClipSendingHost(coord: coord, onClose: { dest = nil })
+            case .sending: ClipSendingHost(coord: coord, onClose: dismissSending)
             case .receive: ReceiveRootView(coordinator: .forInvocation(invocation))
             }
         }
+    }
+
+    /// Dismiss the sending cover and reset for a fresh pick — aborts any in-flight transfer. Fixes the
+    /// "Choose files goes dead on re-use" + "back leaves an invisible transfer running" issues (fable 2026-08-04).
+    private func dismissSending() {
+        dest = nil
+        photoPicks = []
+        coord.reset()
     }
 }
 

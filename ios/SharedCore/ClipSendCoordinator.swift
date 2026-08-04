@@ -82,6 +82,20 @@ final class ClipSendCoordinator: ObservableObject {
         sender?.cancel()
     }
 
+    /// Reset for a fresh pick from the chooser: aborts any in-flight send and clears staged picks + state,
+    /// so re-opening "Choose files" starts clean (fable review 2026-08-04).
+    func reset() {
+        cancelRequested = true
+        sender?.cancel()
+        picks = []
+        fileURLs = []
+        state.pickedCount = 0
+        state.phase = .launched
+        state.showInstallOffer = false
+        state.waitingForSecondTap = false
+        setTile(.idle)
+    }
+
     /// The whole send. Faithful port of ClipSendView.send(): stage-before-hotspot, idle-timer hold,
     /// chunked stream, DiagLog, per-file atomic (receiver keeps whole files). Emits state throughout.
     func startSending() async {
