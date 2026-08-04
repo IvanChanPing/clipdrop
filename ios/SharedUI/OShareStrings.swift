@@ -77,6 +77,13 @@ public enum OShareStrings {
     public static let clipPhotosOrVideos = "Photos or videos"
     /// File-picker card — opens the system document picker. COINED (O+ iOS string).
     public static let clipFiles = "Files"
+    /// Send/receive progress screen header — from the real O+ Connect iOS web UI (connect.oppo.com),
+    /// user-supplied screenshots 2026-08-04 ("File transfer").
+    public static let fileTransfer = "File transfer"
+    /// Send-progress status — the send-direction form of O+ Connect's "Receiving…" (same screen).
+    public static let sending = "Sending…"
+    /// Completed-transfer heading — from the O+ Connect iOS web UI screenshots ("Transfer completed").
+    public static let transferCompleted = "Transfer completed"
     /// `ios_intro_known`
     public static let gotIt = "Got it"
     /// `ios_intro_setting_link`

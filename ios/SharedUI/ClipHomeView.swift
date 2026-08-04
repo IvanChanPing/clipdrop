@@ -8,39 +8,52 @@
 // The full O+ share panel (OShareSendScreen/searching) stays available for the full app. STATUS: compiles
 // on CI; the receive byte source is a placeholder until R3 (real transport).
 import SwiftUI
+import PhotosUI
 
 struct ClipHomeView: View {
     let invocation: Invocation
-    init(invocation: Invocation) { self.invocation = invocation }
+    @StateObject private var coord: ClipSendCoordinator
+    @State private var photoPicks: [PhotosPickerItem] = []
+    @State private var showPhotos = false
 
-    private enum Dest: Int, Identifiable { case send, receive; var id: Int { rawValue } }
+    private enum Dest: Int, Identifiable { case sending, receive; var id: Int { rawValue } }
     @State private var dest: Dest?
+
+    init(invocation: Invocation) {
+        self.invocation = invocation
+        _coord = StateObject(wrappedValue: ClipSendCoordinator(invocation: invocation, offersInstall: true))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            // appTitle — "ClipDrop", 28pt semibold.
-            Text("ClipDrop")
-                .font(.system(size: 28, weight: .semibold))
-                .foregroundColor(OShareColor.shareAppText)
+            // airDropGlyph — AirDrop-style broadcast mark (replaces the "ClipDrop" title per user steer).
+            AirDropGlyph().frame(width: 84, height: 84)
             // subtitle — one-line hint (COINED, flagged: no O+ source for the chooser).
             Text("Send or receive files")
                 .font(OShareFont.panelSubtitle)
                 .foregroundColor(OShareColor.helpUsage)
-                .padding(.top, 4)
+                .padding(.top, 16)
             Spacer()
             HStack(spacing: 12) {
-                // chooseFilesButton — blue capsule; goes to the file-picker page.
-                OShareButton(OShareStrings.clipSend, fillWidth: true) { dest = .send }
+                // chooseFilesButton — blue capsule; opens the system photo picker IMMEDIATELY (no interstitial).
+                OShareButton(OShareStrings.clipSend, fillWidth: true) { showPhotos = true }
                 // receiveButton — gray capsule; starts receiving.
                 OShareButton(OShareStrings.clipReceive, kind: .gray, fillWidth: true) { dest = .receive }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 40)
         }
+        .photosPicker(isPresented: $showPhotos, selection: $photoPicks, matching: .any(of: [.images, .videos]))
+        .onChange(of: photoPicks) { newPicks in
+            guard !newPicks.isEmpty else { return }
+            coord.picked(newPicks)
+            dest = .sending
+            Task { await coord.startSending() }
+        }
         .fullScreenCover(item: $dest) { d in
             switch d {
-            case .send:    ClipFilePickerView(invocation: invocation)
+            case .sending: ClipSendingHost(coord: coord, onClose: { dest = nil })
             case .receive: ReceiveRootView(coordinator: .forInvocation(invocation))
             }
         }
