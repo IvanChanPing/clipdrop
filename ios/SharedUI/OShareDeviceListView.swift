@@ -3,9 +3,9 @@
 // WHAT: the O+ share-panel device-list state — a "My device" section and an "Other devices" section,
 // each a labelled horizontal row of OShareDeviceTile. Renders from OSharePanelState.deviceList(my:other:).
 // WHERE: OShareContentArea's `.deviceList` case. WHY: exact O+ populated state.
-// FLAGGED STAND-INS (not silently invented): the section-label uses tips 12sp because
-// couiTextAppearanceSmallButton's size (UX_SOURCE §1b) was not extracted; inter-tile spacing uses the
-// SwiftUI default (O+ has no extracted gap token). STATUS: compile-only (macOS CI is the gate).
+// Section-label = couiTextAppearanceSmallButton (12sp sans-serif-medium, styles.xml:10540), share_title
+// colour, 30pt leading (share_margin_left). FLAGGED: inter-tile spacing uses the SwiftUI default — O+
+// spaces tiles via a code ItemDecoration, no static gap token. STATUS: compile-only (macOS CI is the gate).
 import SwiftUI
 
 public struct OShareDeviceListView: View {
@@ -30,11 +30,10 @@ public struct OShareDeviceListView: View {
         }
     }
 
-    // sectionLabel — small section header, shareTitle colour, 30pt leading margin (share_margin_left).
-    // Font is a flagged stand-in (see header).
+    // sectionLabel — couiTextAppearanceSmallButton 12sp medium, shareTitle colour, 30pt leading (share_margin_left).
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
-            .font(OShareFont.tips)
+            .font(OShareFont.sectionLabel)
             .foregroundColor(OShareColor.shareTitle)
             .padding(.leading, OShareDim.shareMarginLeft)
     }

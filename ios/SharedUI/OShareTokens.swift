@@ -65,6 +65,18 @@ public enum OShareColor {
     public static let primary = dyn(light: 0xff00_6aff, dark: 0xff18_75f5)
     /// coui_btn_default_text_normal_color #ffffffff — text on the colorful button.
     public static let onPrimary = fixed(0xffff_ffff)
+    /// `coui_color_label_primary` #e6000000 — colors.xml:920 / _dark #e6ffffff (colors.xml:921).
+    /// The borderless (secondary) button's label — Widget.COUI.Button.Large.Borderless text is
+    /// ?couiColorLabelPrimary (color/coui_btn_secondary_text_color.xml), i.e. black/white, NOT the blue.
+    public static let labelPrimary = dyn(light: 0xe600_0000, dark: 0xe6ff_ffff)
+    /// Borderless-button disabled label: couiBtnSecondaryTextColorDisable — GrayOpacity26 #42000000
+    /// (colors.xml:35) light / #28ffffff dark (coui_btn_secondary_text_color_disable_dark, colors.xml:619).
+    public static let labelPrimaryDisabled = dyn(light: 0x4200_0000, dark: 0x28ff_ffff)
+    /// `coui_color_surface` #ffffffff — colors.xml:1067 / _dark #ff1e1e1e (colors.xml:1068).
+    /// The COUI alert-dialog surface (receive-ack dialog background).
+    public static let dialogSurface = dyn(light: 0xffff_ffff, dark: 0xff1e_1e1e)
+    /// `coui_alert_dialog_content_text_color` #ff000000 — colors.xml:553 / _dark #ffffffff (colors.xml:554).
+    public static let dialogContentText = dyn(light: 0xff00_0000, dark: 0xffff_ffff)
 }
 
 /// O+ Connect dimensions (pt). Source: res/values/dimens.xml of the decompile
@@ -109,6 +121,14 @@ public enum OShareDim {
     public static let tipsHintMargin: CGFloat = 16
     /// `tips_hint_padding` 8dp — dimens.xml:2244. "Device not found?" paddingTop/Bottom.
     public static let tipsHintPadding: CGFloat = 8
+
+    // — Receive-ack COUI alert dialog (res/layout/receive.xml + AlertDialog.COUI) —
+    /// `receive_dialog_image_width`/`_height` 164dp — dimens.xml:2053-2054. Centered thumbnail.
+    public static let receiveThumbSize: CGFloat = 164
+    /// `receive_dialog_margin_bottom` 24dp — dimens.xml:2055. Gap below the thumbnail.
+    public static let receiveThumbMarginBottom: CGFloat = 24
+    /// `coui_alert_dialog_bg_radius` 22dp — dimens.xml:179. Alert-dialog corner radius.
+    public static let dialogCornerRadius: CGFloat = 22
 
     // — Tip card (res/layout/view_single_tap_with_apple.xml + res/drawable/card_bg.xml) —
     /// `tip_card_padding` 12dp — dimens.xml:2221.
@@ -174,4 +194,10 @@ public enum OShareFont {
     public static let status = Font.system(size: 10)
     /// couiButtonColorfulDefaultStyle label — coui_btn_text_size 16sp (dimens.xml:324), medium.
     public static let button = Font.system(size: 16, weight: .medium)
+    /// `couiTextAppearanceSmallButton` 12sp sans-serif-medium — styles.xml:10540. Device-list section
+    /// labels ("My device" / "Other devices"), textAppearance=?couiTextAppearanceSmallButton in share.xml.
+    public static let sectionLabel = Font.system(size: 12, weight: .medium)
+    /// `ios_intro_title_text_size` 18sp + IntroTitleStyle sans-serif-medium (styles.xml:4582,
+    /// dimens.xml:1370). The install/intro card title (ios_intro_title2).
+    public static let introTitle = Font.system(size: 18, weight: .medium)
 }

@@ -108,12 +108,14 @@ public struct OShareSendScreenState: Equatable {
     public var panel: OSharePanelViewState
     public var pickedCount: Int
     public var phase: SendPhase
-    public var statusLine: String       // free-form diagnostics line (kept from ClipSendView behaviour)
+    /// True while blocked on the (held-until-tap-2) HELLO reply — drives the transferring "hold near" hint.
+    /// No free-form status line exists: the receiver tile's OShareTransferState (§4) carries all status copy.
+    public var waitingForSecondTap: Bool
     public var showInstallOffer: Bool    // clip-only, post-success
     public init(panel: OSharePanelViewState, pickedCount: Int = 0, phase: SendPhase = .launched,
-                statusLine: String = "", showInstallOffer: Bool = false) {
+                waitingForSecondTap: Bool = false, showInstallOffer: Bool = false) {
         self.panel = panel; self.pickedCount = pickedCount; self.phase = phase
-        self.statusLine = statusLine; self.showInstallOffer = showInstallOffer
+        self.waitingForSecondTap = waitingForSecondTap; self.showInstallOffer = showInstallOffer
     }
 }
 

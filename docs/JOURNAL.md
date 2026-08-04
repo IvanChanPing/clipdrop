@@ -2,6 +2,40 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (STEP 1 DONE — design-debt extraction batch, Opus; keep-going):** All 5 remaining design
+items folded, every value pulled from the O+ decompile:
+(1a) SECONDARY BUTTON — `.plain` OShareButton is now Widget.COUI.Button.Large.Borderless: transparent bg,
+label = ?couiColorLabelPrimary #e6000000/#e6ffffff (NOT blue), disabled = couiBtnSecondaryTextColorDisable
+#42000000/#28ffffff (new labelPrimary/labelPrimaryDisabled tokens + labelColor switch). Decline/Cancel no
+longer bare text. (1b) RECEIVE SURFACE — replaced the tip-card with the O+ receive.xml COUI ALERT DIALOG:
+centered 164² thumbnail (receive_dialog_* dimens, 24pt below) + receive_ack_message + Decline/Accept on a
+22pt coui_color_surface (dialogCornerRadius 22, dialogSurface, dialogContentText tokens), over a scrim;
+now a centered modal (ZStack) not an inline card. (1c) STATUSLINE — removed the free-form dev string
+(`OShareSendScreenState.statusLine` deleted); UI status now comes ONLY from the tile's OShareTransferState
+(§4 enum, O+ strings); added `waitingForSecondTap: Bool` to drive the transferring "hold near" hint;
+ClipSendCoordinator's diagnostics rerouted to DiagLog (auto-upload, off-UI). (1d) SECTION LABELS —
+couiTextAppearanceSmallButton 12sp sans-serif-medium (new sectionLabel font) replacing the flagged tips
+stand-in. (1e) INSTALL-CARD TITLE — 18sp medium (IntroTitleStyle / ios_intro_title_text_size, new
+introTitle font) replacing 14sp. Touched: OShareTokens, OShareButton, OShareDeviceListView,
+OShareInstallOfferCard, OShareUIState, OShareSendScreen, OShareReceiveScreen, ClipSendCoordinator.
+Compile+visual UNVERIFIED (no Mac). **NEXT STEP = fable step 2: add the ClipDropTests target (D-OQ5) +
+the pure-map tests (Invocation mode parse, TapPhase→SendPhase, transfer→statusText, router idempotency).**
+
+**2026-08-04 (PRIORITIZED NEXT-STEPS plan, fable):** Ordered execution list decided (full rationale in
+the 2026-08-04 chat reply). Order: (1) on-box design-debt extraction batch — couiButtonColorfulWhiteStyle
+secondary button, receive.xml accept/decline surface, enumerate statusLine, couiTextAppearanceSmallButton
+size + inter-tile spacing, install-card 18sp; (2) ClipDropTests target (D-OQ5) + pure-map tests;
+(3) R1 AppGroupStore + R2 ReceiveCoordinator (fake source) + ReceiveScreen wiring; (4) ParentApp real
+shell (N5: router + 3 screens); (5) **PUSH → macOS CI compile gate** (needs user approval, git-push-proxy)
+— one push carries the whole unverified pile; fix red until green; (6) CI simulator-screenshot job →
+first VISUAL verification, fold fidelity diffs; (7) Android Phase 5 scaffold + Kotlin v0 receiver +
+JVM tests (NOTE: ROADMAP step-20 gate says Android-after-device-test — recommend user overrules since
+device test is hardware-blocked); (8) Android system layer: LOHS, URL builder w/ mode, HCE Type-4
+emitter + APDU tests (N8), Route-0 GO-gate (N9), tag writer (N10), DiagLog (28); (9) Android O+ UI (27)
++ redroid mimic_sender proof (29); (10) user/hardware: Apple account+TeamID placeholders, Mac signed
+build, Local Experience, DEVICE_TEST §6 clip-send; (11) full device matrix + NFC R-NFC1 proof + 15MB
+size gate. **NEXT STEP = item 1: extract couiButtonColorfulWhiteStyle + receive.xml from the decompile.**
+
 **2026-08-04 (DESIGN review by codex+fable, folded quick wins; keep-going):** User asked for a design-
 perspective review from fable+codex. Both aligned: token/string discipline is genuinely good, but the
 COMPOSITION + a few fidelity breaks give it away. **Folded (extracted values only):** P0 dark mode —

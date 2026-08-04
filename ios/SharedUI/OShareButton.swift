@@ -2,14 +2,14 @@
 //
 // WHAT: the O+ Connect button — the real COUI "colorful" capsule (couiButtonColorfulDefaultStyle →
 // Widget.COUI.Button.Large), NOT a default SwiftUI system button. Two kinds: `.colorful` (primary-blue
-// filled capsule, white 16sp label) and `.plain` (borderless primary-tinted label, for secondary
-// actions like Decline/Cancel). WHY: so every ClipDrop button matches the extracted O+/iOS aesthetic
+// filled capsule, white 16sp label) and `.plain` (borderless label-primary black/white text, for
+// secondary actions like Decline/Cancel — Widget.COUI.Button.Large.Borderless). WHY: so every ClipDrop button matches the extracted O+/iOS aesthetic
 // instead of the generic `.borderedProminent` system look. Every value is a decompiled token
 // (buttonHeight 44, buttonRadius 21.5 = pill, buttonHPadding 12, primary #006aff/#1875f5, onPrimary
 // white, OShareFont.button 16sp). Disabled dims the LABEL to 54% (coui_btn_default_text_disabled_color)
-// while keeping the fill, per COUI. FLAGGED STAND-INS: the `.plain` kind (couiButtonColorfulWhiteStyle /
-// Widget.COUI.Button.Large.Borderless not yet extracted) and the pressed dim 0.6 (exact COUI pressed
-// alpha not extracted). Pass width OR fillWidth, not both. STATUS: compile-only; visual parity UNVERIFIED.
+// while keeping the fill, per COUI; the .plain (borderless) label uses couiColorLabelPrimary enabled and
+// couiBtnSecondaryTextColorDisable when disabled. FLAGGED STAND-IN: the pressed dim 0.6 (exact COUI
+// pressed alpha not extracted). Pass width OR fillWidth, not both. STATUS: compile-only; parity UNVERIFIED.
 import SwiftUI
 
 public struct OShareButton: View {
@@ -33,13 +33,21 @@ public struct OShareButton: View {
         self.fillWidth = fillWidth; self.isEnabled = isEnabled; self.action = action
     }
 
+    // labelColor — colorful: white, dimmed to 54% disabled (coui_btn_default_text_disabled). plain
+    // (borderless): couiColorLabelPrimary enabled / couiBtnSecondaryTextColorDisable disabled.
+    private var labelColor: Color {
+        switch kind {
+        case .colorful: return OShareColor.onPrimary.opacity(isEnabled ? 1 : 0.54)
+        case .plain:    return isEnabled ? OShareColor.labelPrimary : OShareColor.labelPrimaryDisabled
+        }
+    }
+
     public var body: some View {
         Button(action: action) {
-            // buttonLabel — 16sp medium; white on the colorful fill, primary-tinted when plain.
+            // buttonLabel — 16sp medium; white on the colorful fill, label-primary (black/white) when plain.
             Text(title)
                 .font(OShareFont.button)
-                .foregroundColor((kind == .colorful ? OShareColor.onPrimary : OShareColor.primary)
-                                    .opacity(isEnabled ? 1 : 0.54))   // COUI: keep fill, dim label 54%
+                .foregroundColor(labelColor)
                 .padding(.horizontal, OShareDim.buttonHPadding)
                 .frame(width: width, height: OShareDim.buttonHeight)
                 .frame(maxWidth: fillWidth ? .infinity : nil)

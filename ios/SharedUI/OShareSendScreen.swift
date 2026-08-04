@@ -44,14 +44,6 @@ public struct OShareSendScreen: View {
                              kind: .plain, action: onChoosePhotos)
 
                 primaryAction
-
-                if !state.statusLine.isEmpty {
-                    // sendStatusLine — small helper/diagnostics line under the action.
-                    Text(state.statusLine)
-                        .font(OShareFont.tips)
-                        .foregroundColor(OShareColor.helpUsage)
-                        .multilineTextAlignment(.center)
-                }
             }
             .padding(.horizontal, OShareDim.tipsContainerMargin)
             .padding(.bottom, OShareDim.tipsContainerMarginBottom)   // sheet bottom inset
@@ -73,8 +65,16 @@ public struct OShareSendScreen: View {
                     .foregroundColor(OShareColor.helpUsage)
             }
         case .transferring:
-            // cancelButton — plain O+ button; aborts the in-flight send.
-            OShareButton(OShareStrings.cancel, kind: .plain, action: onCancel)
+            VStack(spacing: 6) {
+                if state.waitingForSecondTap {
+                    // tapAgainHint — shown while blocked on the held HELLO reply (Route-0 second tap).
+                    Text(OShareStrings.clipTapAgainHint)
+                        .font(OShareFont.tips)
+                        .foregroundColor(OShareColor.helpUsage)
+                }
+                // cancelButton — plain O+ button; aborts the in-flight send.
+                OShareButton(OShareStrings.cancel, kind: .plain, action: onCancel)
+            }
         case .done:
             if state.showInstallOffer {
                 OShareInstallOfferCard(onHowToInstall: onHowToInstall)
@@ -97,7 +97,7 @@ struct OShareSendScreen_Previews: PreviewProvider {
             OShareSendScreen(state: .init(panel: panel, pickedCount: 3, phase: .ready))
                 .preferredColorScheme(.light)
             OShareSendScreen(state: .init(panel: panel, pickedCount: 3, phase: .transferring,
-                                          statusLine: "Sending 2/3 — 42%")).preferredColorScheme(.dark)
+                                          waitingForSecondTap: true)).preferredColorScheme(.dark)
         }
     }
 }

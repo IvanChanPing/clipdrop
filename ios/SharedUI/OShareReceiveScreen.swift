@@ -4,8 +4,10 @@
 // plus an incoming-offer sheet ("<sender> would like to send you N files…" with Accept/Decline), the
 // sender's tile driving the §4 transfer state, and the "Receiving is not complete. Cancel receiving?"
 // confirm dialog. Renders from OShareReceiveScreenState; all actions injected. Buttons are the real O+
-// colorful capsule / plain OShareButton. GAP-3: O+ did not expose a layout for this accept sheet, so
-// the strings are verbatim but the sheet GEOMETRY is O+-styled (flagged, not pixel-extracted).
+// colorful capsule / plain OShareButton. The accept surface is the O+ receive.xml COUI ALERT DIALOG: a
+// centered 164² thumbnail (receive_dialog_* dimens) + receive_ack_message + Decline/Accept on a 22pt
+// coui_color_surface, over a scrim. FLAGGED: COUI dialog padding/side-margin/dim-amount are not in the
+// decompile; the first-file thumbnail is Phase-D bytes (neutral iOS placeholder here).
 // STATUS: compile-only (macOS CI is the gate).
 import SwiftUI
 
@@ -31,14 +33,20 @@ public struct OShareReceiveScreen: View {
     }
 
     public var body: some View {
-        OSharePanelSheet {
-            OShareSharePanel(state: state.panel, onBack: onBack)
+        ZStack {
+            OSharePanelSheet {
+                OShareSharePanel(state: state.panel, onBack: onBack)
+                if state.offer == nil, state.transfer != .idle {
+                    // cancelReceiveButton — plain O+ button shown during an accepted transfer.
+                    OShareButton(OShareStrings.cancel, kind: .plain, action: onRequestCancel)
+                        .padding(.horizontal, OShareDim.tipsContainerMargin)
+                        .padding(.bottom, OShareDim.tipsContainerMarginBottom)
+                }
+            }
             if let offer = state.offer {
-                offerSheet(offer)
-                    .padding(.horizontal, OShareDim.tipsContainerMargin)   // O+ 16pt side margin
-            } else if state.transfer != .idle {
-                // cancelReceiveButton — plain O+ button shown during an accepted transfer.
-                OShareButton(OShareStrings.cancel, kind: .plain, action: onRequestCancel)
+                // scrim behind the alert dialog. FLAGGED: COUI dialog dim amount not extracted (40% std).
+                Color.black.opacity(0.4).ignoresSafeArea()
+                offerDialog(offer)
             }
         }
         // cancelConfirmDialog — "Receiving is not complete. Cancel receiving?" + Continue / Cancel.
@@ -51,31 +59,41 @@ public struct OShareReceiveScreen: View {
         }
     }
 
-    // offerSheet — the incoming-offer card: the receive_ack_message_one line + Decline / Accept buttons.
-    private func offerSheet(_ offer: OShareReceiveScreenState.Offer) -> some View {
-        VStack(spacing: 16) {
-            // offerMessage — "<sender>" would like to send you N files including "<first>". N files in total
+    // offerDialog — the O+ receive-ack COUI alert dialog: receive.xml 164² thumbnail + receive_ack_message
+    // + Decline/Accept, centered on a 22pt coui_color_surface.
+    private func offerDialog(_ offer: OShareReceiveScreenState.Offer) -> some View {
+        VStack(spacing: 0) {
+            // thumbnail — receive.xml 164² centered image, 24pt below (receive_dialog_* dimens). The real
+            // first-file preview is Phase-D bytes; a neutral iOS "photo" placeholder stands in (flagged).
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(OShareColor.backgroundProgress)
+                .frame(width: OShareDim.receiveThumbSize, height: OShareDim.receiveThumbSize)
+                .overlay(Image(systemName: "photo")
+                            .font(.system(size: 44))
+                            .foregroundColor(OShareColor.helpUsage))
+                .padding(.bottom, OShareDim.receiveThumbMarginBottom)
+            // offerMessage — receive_ack_message_one, coui_alert_dialog_content_text_color.
             Text(OShareStrings.formatted(OShareStrings.receiveAckMessageOne,
                                          offer.sender, offer.firstFile,
                                          "\(offer.count)", "\(offer.count)"))
                 .font(OShareFont.panelSubtitle)
-                .foregroundColor(OShareColor.shareAppText)
+                .foregroundColor(OShareColor.dialogContentText)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 20)
             HStack(spacing: 12) {
-                // declineButton — plain O+ button.
+                // declineButton — borderless O+ button (receive_ack_negative).
                 OShareButton(OShareStrings.decline, kind: .plain, fillWidth: true, action: onDecline)
-                // acceptButton — colorful O+ capsule.
+                // acceptButton — colorful O+ capsule (receive_ack_positive).
                 OShareButton(OShareStrings.accept, fillWidth: true, action: onAccept)
             }
         }
-        .padding(OShareDim.tipCardPadding)
+        .padding(24)                                     // FLAGGED: COUI dialog content padding not extracted
         .background(
-            RoundedRectangle(cornerRadius: OShareDim.tipCardCornerRadius)
-                .fill(OShareColor.cardSolid)
-                .overlay(RoundedRectangle(cornerRadius: OShareDim.tipCardCornerRadius)
-                    .stroke(OShareColor.cardStroke, lineWidth: OShareDim.tipCardStrokeWidth))
+            RoundedRectangle(cornerRadius: OShareDim.dialogCornerRadius, style: .continuous)
+                .fill(OShareColor.dialogSurface)
         )
+        .padding(.horizontal, 40)                        // FLAGGED: COUI dialog side margin not extracted
     }
 }
 

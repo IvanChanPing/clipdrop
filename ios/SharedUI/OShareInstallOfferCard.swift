@@ -17,9 +17,9 @@ public struct OShareInstallOfferCard: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // installTitle — "Install \"ClipDrop\" on iPhone" (ios_intro_title2), 14sp shareAppText.
+            // installTitle — "Install \"ClipDrop\" on iPhone" (ios_intro_title2), 18sp medium (IntroTitleStyle).
             Text(OShareStrings.formatted(OShareStrings.introTitle2, appName))
-                .font(OShareFont.tipTitle)
+                .font(OShareFont.introTitle)
                 .foregroundColor(OShareColor.shareAppText)
             // installWhy — ios_intro_content3, 14sp helpUsage.
             Text(OShareStrings.introContent3)

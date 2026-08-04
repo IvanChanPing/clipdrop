@@ -70,6 +70,7 @@ final class ClipSendCoordinator: ObservableObject {
         state.phase = .transferring
         state.showInstallOffer = false
         setTile(.pending)                                  // waiting to connect / for the second tap
+        state.waitingForSecondTap = false
         UIApplication.shared.isIdleTimerDisabled = true    // a clip transfers foreground-only
 
         var joinedHotspot = false
@@ -90,7 +91,7 @@ final class ClipSendCoordinator: ObservableObject {
         defer { for f in staged { try? FileManager.default.removeItem(at: f.url) } }
         var skipped = 0
         for (i, item) in picks.enumerated() {
-            state.statusLine = "Preparing \(i + 1)/\(picks.count)…"
+            DiagLog.log("staging \(i + 1)/\(picks.count)")
             let type = item.supportedContentTypes.first
             let ext = type?.preferredFilenameExtension ?? "jpg"
             let mime = type?.preferredMIMEType ?? "application/octet-stream"
@@ -101,14 +102,14 @@ final class ClipSendCoordinator: ObservableObject {
                 .appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
             do { try data.write(to: url) } catch {
                 DiagLog.log("stage failed index=\(i) \(error.localizedDescription)")
-                state.statusLine = "Couldn't stage photos: \(error.localizedDescription)"; return
+                setTile(.disconnected); return
             }
             staged.append(StagedFile(url: url, size: Int64(data.count), ext: ext, mime: mime))
         }
-        guard !staged.isEmpty else { state.statusLine = "No photos loaded"; return }
+        guard !staged.isEmpty else { DiagLog.log("no photos loaded"); setTile(.disconnected); return }
 
         // Join the Android hotspot.
-        state.statusLine = "Joining \(invocation.ssid)…"
+        DiagLog.log("joining ssid=\(invocation.ssid)")
         setTile(.connecting)
         do {
             try await HotspotJoiner.join(ssid: invocation.ssid, pass: invocation.pass)
@@ -116,11 +117,11 @@ final class ClipSendCoordinator: ObservableObject {
             DiagLog.log("hotspot join ok")
         } catch {
             DiagLog.log("hotspot join failed \(error.localizedDescription)")
-            state.statusLine = "Wi-Fi join failed: \(error.localizedDescription)"; setTile(.disconnected); return
+            setTile(.disconnected); return
         }
 
         // Connect + stream PROTOCOL v0.
-        state.statusLine = OShareStrings.connecting
+        DiagLog.log("connecting")
         do {
             let s = FileSender(host: invocation.host, port: invocation.port, code: invocation.code)
             // While FileSender blocks on the (possibly held-until-tap-2) HELLO reply, show the O+ waiting
@@ -128,11 +129,12 @@ final class ClipSendCoordinator: ObservableObject {
             s.onWaitingForSecondTap = { [weak self] in
                 Task { @MainActor in
                     self?.setTile(.pending)
-                    self?.state.statusLine = OShareStrings.clipTapAgainHint
+                    self?.state.waitingForSecondTap = true
                 }
             }
             self.sender = s
             try await s.connect()
+            state.waitingForSecondTap = false
             setTile(.connecting)
             let totalBytes = staged.reduce(Int64(0)) { $0 + $1.size }
             var sentBytes: Int64 = 0
@@ -146,22 +148,15 @@ final class ClipSendCoordinator: ObservableObject {
                     sentBytes += Int64(chunk.count)
                     let pct = totalBytes > 0 ? Int((Double(sentBytes) / Double(totalBytes) * 100).rounded()) : 100
                     setTile(.receiving(percent: min(pct, 100)))
-                    state.statusLine = "Sending \(i + 1)/\(staged.count) — \(pct)%"
                 }
                 DiagLog.log("file sent index=\(i) size=\(file.size)")
             }
             try await s.finish()
             DiagLog.log("done ok sent=\(staged.count) skipped=\(skipped)")
-            state.statusLine = skipped > 0
-                ? "Done — sent \(staged.count); \(skipped) couldn't be loaded"
-                : "Done — sent \(staged.count) photo(s)"
             succeeded = true
         } catch {
             DiagLog.log("done err cancelled=\(cancelRequested) \(error.localizedDescription)")
             setTile(cancelRequested ? .canceled : .disconnected)
-            state.statusLine = cancelRequested
-                ? OShareStrings.canceled
-                : "Joined Wi-Fi but couldn't reach \(invocation.host):\(invocation.port)"
         }
     }
 }

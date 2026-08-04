@@ -1,5 +1,16 @@
 # Changelog
 
+- Rebuild the O+ share leaf views from decompiled COUI values — borderless `.plain` button, receive alert-dialog accept surface, status text sourced only from OShareTransferState, and corrected section-label/install-card type sizes.
+
+## 2026-08-04 — UI design-debt batch (step 1 of fable next-steps)
+- OShareButton `.plain` = real Widget.COUI.Button.Large.Borderless (label ?couiColorLabelPrimary, disabled couiBtnSecondaryTextColorDisable) — Decline/Cancel no longer bare text.
+- Receive accept surface rebuilt as the O+ receive.xml COUI alert dialog (164² thumbnail + receive_ack_message + Accept/Decline on 22pt coui_color_surface, scrimmed), replacing the tip-card.
+- Removed free-form `statusLine`; UI status now sourced only from OShareTransferState (§4 enum); added `waitingForSecondTap` hint flag; coordinator diagnostics → DiagLog.
+- Section labels → couiTextAppearanceSmallButton (12sp medium); install-card title → 18sp medium (IntroTitleStyle).
+- New tokens: labelPrimary, labelPrimaryDisabled, dialogSurface, dialogContentText, sectionLabel/introTitle fonts, receiveThumbSize/receiveThumbMarginBottom/dialogCornerRadius.
+- Files: OShareTokens, OShareButton, OShareDeviceListView, OShareInstallOfferCard, OShareUIState, OShareSendScreen, OShareReceiveScreen, ClipSendCoordinator. Compile+visual UNVERIFIED (no Mac).
+
+
 - 2026-08-04: Add docs/PLAN_NFC_RECEIVE_STEPS.md — ordered file-level implementation plan for the NFC tap flow (N1–N12: mode grammar, TapSession/InvocationRouter, Route-0 withhold-HELLO sender tolerance, Android HCE Type-4 emitter + GO-gate, NTAG fallback, Route-2 probe, device rigs/size gate) and iPhone receive via App-Group handoff (R1–R7: AppGroupStore, ReceiveCoordinator with pluggable byte source, D-NFC1-gated wire transport, clip preview screen, full-app inbox import, diagnostics, device tests), reconciled against the built ios/SharedUI + AppClip send spike; journal updated.
 
 - Add ClipDrop scaffold: README, task journal, iOS App Clip send-flow spike, make-or-break spec, AASA template, and deferred Android receiver notes
