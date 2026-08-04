@@ -65,6 +65,9 @@ public enum OShareColor {
     public static let primary = dyn(light: 0xff00_6aff, dark: 0xff18_75f5)
     /// coui_btn_default_text_normal_color #ffffffff — text on the colorful button.
     public static let onPrimary = fixed(0xffff_ffff)
+    /// buttonGray — neutral gray fill for the .gray button (Receive). COINED (no O+ gray-button token;
+    /// user asked for a gray Receive button). ~systemGray5 light / systemGray5-dark.
+    public static let buttonGray = dyn(light: 0xffe5_e5ea, dark: 0xff3a_3a3c)
     /// `coui_color_label_primary` #e6000000 — colors.xml:920 / _dark #e6ffffff (colors.xml:921).
     /// The borderless (secondary) button's label — Widget.COUI.Button.Large.Borderless text is
     /// ?couiColorLabelPrimary (color/coui_btn_secondary_text_color.xml), i.e. black/white, NOT the blue.

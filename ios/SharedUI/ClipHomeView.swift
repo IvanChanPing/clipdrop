@@ -29,18 +29,18 @@ struct ClipHomeView: View {
                 .foregroundColor(OShareColor.helpUsage)
                 .padding(.top, 4)
             Spacer()
-            VStack(spacing: 12) {
-                // sendButton — colorful capsule; opens the system photo picker.
+            HStack(spacing: 12) {
+                // chooseFilesButton — blue capsule; goes to the file-picker page.
                 OShareButton(OShareStrings.clipSend, fillWidth: true) { dest = .send }
-                // receiveButton — plain (borderless) capsule; starts receiving.
-                OShareButton(OShareStrings.clipReceive, kind: .plain, fillWidth: true) { dest = .receive }
+                // receiveButton — gray capsule; starts receiving.
+                OShareButton(OShareStrings.clipReceive, kind: .gray, fillWidth: true) { dest = .receive }
             }
-            .padding(.horizontal, 32)
+            .padding(.horizontal, 24)
             .padding(.bottom, 40)
         }
         .fullScreenCover(item: $dest) { d in
             switch d {
-            case .send:    ClipSendRootView(invocation: invocation, autoPickOnAppear: true)
+            case .send:    ClipFilePickerView(invocation: invocation)
             case .receive: ReceiveRootView(coordinator: .forInvocation(invocation))
             }
         }

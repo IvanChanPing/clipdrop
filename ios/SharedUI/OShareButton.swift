@@ -13,7 +13,7 @@
 import SwiftUI
 
 public struct OShareButton: View {
-    public enum Kind { case colorful, plain }
+    public enum Kind { case colorful, plain, gray }
 
     public let title: String
     public let kind: Kind
@@ -39,6 +39,7 @@ public struct OShareButton: View {
         switch kind {
         case .colorful: return OShareColor.onPrimary.opacity(isEnabled ? 1 : 0.54)
         case .plain:    return isEnabled ? OShareColor.labelPrimary : OShareColor.labelPrimaryDisabled
+        case .gray:     return isEnabled ? OShareColor.labelPrimary : OShareColor.labelPrimaryDisabled
         }
     }
 
@@ -58,11 +59,16 @@ public struct OShareButton: View {
         .disabled(!isEnabled)
     }
 
-    // colorfulCapsule — 21.5pt-radius pill filled with the O+ primary blue (couiButtonColorfulDefaultStyle).
+    // buttonFill — colorful: 21.5pt pill in O+ primary blue; gray: same pill in buttonGray (COINED,
+    // for the Receive button); plain: no fill (borderless).
     @ViewBuilder private var colorfulFill: some View {
-        if kind == .colorful {
-            RoundedRectangle(cornerRadius: OShareDim.buttonRadius, style: .circular)
-                .fill(OShareColor.primary)
+        switch kind {
+        case .colorful:
+            RoundedRectangle(cornerRadius: OShareDim.buttonRadius, style: .circular).fill(OShareColor.primary)
+        case .gray:
+            RoundedRectangle(cornerRadius: OShareDim.buttonRadius, style: .circular).fill(OShareColor.buttonGray)
+        case .plain:
+            EmptyView()
         }
     }
 }

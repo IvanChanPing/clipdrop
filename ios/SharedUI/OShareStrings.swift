@@ -68,9 +68,15 @@ public enum OShareStrings {
     /// `ios_intro_btn_start_app`
     public static let startSending = "Start sending"
     /// Clip chooser button — opens the photo picker. COINED (chooser label; no O+ source).
-    public static let clipSend = "Send files"
+    public static let clipSend = "Choose files"
     /// Clip chooser button — starts receiving. COINED (O+ tab says "Accept"; user asked for "Receive").
     public static let clipReceive = "Receive"
+    /// File-picker page title. COINED (O+ iOS string, from the user's screenshot).
+    public static let clipSelectFiles = "Select files to send"
+    /// File-picker card — opens the system PhotosPicker. COINED (O+ iOS string).
+    public static let clipPhotosOrVideos = "Photos or videos"
+    /// File-picker card — opens the system document picker. COINED (O+ iOS string).
+    public static let clipFiles = "Files"
     /// `ios_intro_known`
     public static let gotIt = "Got it"
     /// `ios_intro_setting_link`

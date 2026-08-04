@@ -26,6 +26,7 @@ final class ClipSendCoordinator: ObservableObject {
     let invocation: Invocation
 
     private var picks: [PhotosPickerItem] = []
+    private var fileURLs: [URL] = []
     private var sender: FileSender?
     private var cancelRequested = false
 
@@ -58,6 +59,17 @@ final class ClipSendCoordinator: ObservableObject {
         picks = items
         state.pickedCount = items.count
         if items.isEmpty {
+            state.phase = .launched
+        } else if state.phase == .launched || state.phase == .picking {
+            state.phase = .ready
+        }
+    }
+
+    /// Document-picker selection (from ClipFilePickerView's "Files" card).
+    func pickedFiles(_ urls: [URL]) {
+        fileURLs = urls
+        state.pickedCount = urls.count
+        if urls.isEmpty {
             state.phase = .launched
         } else if state.phase == .launched || state.phase == .picking {
             state.phase = .ready
@@ -113,7 +125,23 @@ final class ClipSendCoordinator: ObservableObject {
             }
             staged.append(StagedFile(url: url, size: Int64(data.count), ext: ext, mime: mime))
         }
-        guard !staged.isEmpty else { DiagLog.log("no photos loaded"); setTile(.disconnected); return }
+        // Stage picked Files (document picker) too — read security-scoped, copy to temp.
+        for (i, u) in fileURLs.enumerated() {
+            DiagLog.log("staging file \(i + 1)/\(fileURLs.count)")
+            let scoped = u.startAccessingSecurityScopedResource()
+            defer { if scoped { u.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: u) else {
+                skipped += 1; DiagLog.log("file stage skipped index=\(i)"); continue
+            }
+            let ext = u.pathExtension.isEmpty ? "bin" : u.pathExtension
+            let temp = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+            do { try data.write(to: temp) } catch {
+                DiagLog.log("file stage failed index=\(i)"); setTile(.disconnected); return
+            }
+            staged.append(StagedFile(url: temp, size: Int64(data.count), ext: ext, mime: "application/octet-stream"))
+        }
+        guard !staged.isEmpty else { DiagLog.log("no files loaded"); setTile(.disconnected); return }
 
         // Join the Android hotspot.
         DiagLog.log("joining ssid=\(invocation.ssid)")
