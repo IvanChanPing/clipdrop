@@ -2,6 +2,19 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (UI review-fold + Phase B leaves 2-4, Opus builds → Fable reviews):** Folded Fable's
+UI-review (review2): **tile REWIRED to real O+ assets** — `OShareDeviceTile` now renders
+`Image("oshare_icon_default_bg")` + `Image(glyphAsset)` (glyphSystemName→glyphAsset), ring drawn OVER
+the plate; removed 3 invented values (accent plate/opacity/glyph-size); only ring-stroke 3pt + accent
+arc remain flagged stand-ins. Also folded: `.done`→"100% received" stand-in comment; receive-state
+`transfer` marked AUTHORITATIVE (tile derives from it); UX_SOURCE §6 SUPERSEDED (assets ARE extracted).
+**Built Phase B leaves:** `OSharePanelTitleBar` (§1a), `OShareSearchingView` (§1b view_empty),
+`OShareSharingOffView` (§1b view_close) — each tokens/strings/real-assets only, with light+dark
+PreviewProviders. Compile-UNVERIFIED (no Mac). **Fable leaf-review IN FLIGHT** (pid 3637431 →
+/tmp/fable_review3.log). **NEXT STEP:** read review3, fold blockers; then remaining Phase B leaves —
+`OShareDeviceListView` (uses OShareDeviceTile + state.glyphAsset), `OShareTipsContainer`+`OShareTipCard`,
+then composites `OShareContentArea` + `OShareSharePanel`; then Phase C screens.
+
 **2026-08-04 (UI BUILD — Phase A + B-1 done, Opus):** Executing `docs/UI_BUILD_PLAN.md`. **Phase A gaps
 GAP-1/GAP-2 resolved from the decompile:** GAP-1 was a non-conflict — `TipsTitleStyle`=14sp
 (`tip_title_text_size`, dimens.xml:2240) is DISTINCT from `TipsHintStyle`=12sp; added
@@ -253,3 +266,6 @@ VERIFIED on disk this session: parent+clip targets real (`project.yml` clip = ap
 
 ### 2026-08-02 — UX source corrected to O+ Connect
 VERIFIED (read this session): decompiled OnePlus Share at /root/agent-work/projects/oneplus_share_fixed/res has the full iPhone-share UX (share.xml, device_adapter.xml, ios_qr_dialog.xml, view_single_tap_with_apple.xml + ios_* strings). Extracted to docs/UX_SOURCE.md with dimens/styles/colours/strings cited. DECISION (user): no direction flip; build BOTH full app and App Clip; clip sends. DEBT: 96d1b84's invented UI must be replaced.
+
+### 2026-08-04 — Fable review of Opus UI batch (OShareUIState/OShareDeviceTile/Tokens/Strings/UX_SOURCE §4)
+Verdict: statically compile-clean, no blockers. Findings (full list in review reply): (1) real glyph/plate PDFs ALREADY in Assets.xcassets (manifest rows 22-31) — SF-Symbol placeholder premise stale; fix glyphAsset seam by rendering real assets in the tile; (2) plate 53pt derivation invented — use deviceIconWidth-2*deviceIconPadding=52; (3) unflagged invented opacity 0.12 + glyph 24pt; (4) done→"100% received" = defensible stand-in, flag as such; (5) OShareReceiveScreenState.transfer duplicates tile transfer — pick one source of truth; (6) UX_SOURCE §6 asset list stale. statusText all 6 §4 strings correct; TapPhase↔SendPhase 1:1 verified; GAP-2 strings verified vs strings.xml:118/264/282.

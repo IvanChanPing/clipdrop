@@ -179,6 +179,10 @@ Its *behaviour* (cancel, retry, idle-timer hold, DONE-ack) is kept; its *present
 by this spec.
 
 ## 6. Not yet extracted (do before using)
+> **SUPERSEDED 2026-08-04:** the device glyphs, `oshare_icon_default_bg` plate, `card_bg`,
+> `icon_arrow_back`, `oshare_has_closed`, `tips_icon_ios`/`tips_icon_info`, and both Lottie JSONs ARE
+> extracted and present in `ios/SharedUI/Assets.xcassets` + `Animations/` (see OnePlusAssetManifest.md).
+> Genuinely still missing: the 135°/28pt subscript-badge drawable (GAP-5) and the intro/QR tokens (GAP-4).
 - `res/drawable*/` assets: `icon_arrow_back`, `oshare_has_closed`, `tips_icon_ios`, `tips_icon_info`,
   `card_bg`, the device glyphs, and the `EffectiveAnimationView` (Lottie) JSON for the scan + send
   animations. These are OnePlus assets — decide per-asset whether to reproduce or substitute.

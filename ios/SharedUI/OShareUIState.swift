@@ -35,6 +35,8 @@ public enum OShareTransferState: Equatable {
         case .canceling:            return OShareStrings.canceling
         case .canceled:             return OShareStrings.canceled
         case .disconnected:         return OShareStrings.disconnected
+        // stand-in: O+'s real completion status line is unextracted; "100% received" (has_received_percent
+        // at 100) is consistent with ringProgress=1 and keeps the line non-empty under the success badge.
         case .done:                 return OShareStrings.formatted(OShareStrings.hasReceivedPercent, "100%")
         }
     }
@@ -127,6 +129,8 @@ public struct OShareReceiveScreenState: Equatable {
     }
     public var panel: OSharePanelViewState
     public var offer: Offer?             // accept/decline sheet; nil once answered
+    /// AUTHORITATIVE transfer state for the receive run. The sender's tile inside `panel` is rendered
+    /// FROM this value at draw time — do NOT set both independently (avoids two-sources-of-truth desync).
     public var transfer: OShareTransferState
     public var showCancelConfirm: Bool   // receiveCancelTitle dialog
     public init(panel: OSharePanelViewState, offer: Offer? = nil,

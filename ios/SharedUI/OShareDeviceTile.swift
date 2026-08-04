@@ -16,12 +16,11 @@
 //   • deviceStatusLabel   — 10sp single-line status line below the name.
 //
 // STATUS: compile-only (no Mac here; macOS CI is the compile gate). Visual parity is
-// simulator/device-gated. The circular-plate + device-glyph DRAWABLES are still pending extraction
-// from the O+ decompile (docs/UX_SOURCE.md §6) — until then the plate is a tinted circle + an SF
-// Symbol placeholder, clearly a placeholder, while the GEOMETRY/tokens are exact.
-// The progress-arc colour uses the system accent as a stand-in for O+'s `?couiColorContainerTheme`
-// (a theme attribute, not a static resource in the decompile), and the ring stroke width (3pt) is a
-// COUI internal not present in dimens.xml — both flagged here, not silently invented.
+// simulator/device-gated. Plate + glyph are the REAL O+ drawables from Assets.xcassets
+// (oshare_icon_default_bg + icon_mobile/pad/macbook/imac/oshare_icon_default). Two values remain
+// stand-ins, flagged (not silently invented): the ring stroke width (3pt, a COUI internal absent
+// from dimens.xml) and the progress-arc colour (system accent standing in for O+'s
+// `?couiColorContainerTheme`, a theme attribute with no static resource in the decompile).
 
 import SwiftUI
 
@@ -32,19 +31,21 @@ public struct OShareDeviceTile: View {
     public let status: String
     public let progress: Double
     public let showSuccess: Bool
-    /// SF Symbol placeholder for the device glyph until the O+ plate drawables are extracted (§6).
-    public let glyphSystemName: String
+    /// Asset-catalog name of the O+ device glyph (icon_mobile / icon_pad / icon_macbook / icon_imac /
+    /// oshare_icon_default) — all real O+ drawables in Assets.xcassets, rendered over the
+    /// oshare_icon_default_bg plate. Matches OShareDeviceTileState.glyphAsset 1:1 (no mapping seam).
+    public let glyphAsset: String
 
     public init(name: String,
                 status: String,
                 progress: Double = 0,
                 showSuccess: Bool = false,
-                glyphSystemName: String = "iphone") {
+                glyphAsset: String = "oshare_icon_default") {
         self.name = name
         self.status = status
         self.progress = min(max(progress, 0), 1)
         self.showSuccess = showSuccess
-        self.glyphSystemName = glyphSystemName
+        self.glyphAsset = glyphAsset
     }
 
     private let ringStrokeWidth: CGFloat = 3   // COUI internal; not in decompiled dimens (see header)
@@ -73,7 +74,18 @@ public struct OShareDeviceTile: View {
 
     private var avatarWithRing: some View {
         ZStack {
-            // deviceProgressRing (track) — full grey circle, backgroundProgress #2c000000.
+            // deviceAvatarPlate — real O+ plate drawable (oshare_icon_default_bg), 64pt = deviceIconWidth.
+            Image("oshare_icon_default_bg")
+                .resizable().scaledToFit()
+                .frame(width: OShareDim.deviceIconWidth, height: OShareDim.deviceIconWidth)
+            // deviceAvatarGlyph — the O+ device icon, sized deviceIconWidth − 2×deviceIconPadding = 52pt.
+            Image(glyphAsset)
+                .resizable().scaledToFit()
+                .frame(width: OShareDim.deviceIconWidth - 2 * OShareDim.deviceIconPadding,
+                       height: OShareDim.deviceIconWidth - 2 * OShareDim.deviceIconPadding)
+
+            // deviceProgressRing (track) — grey circle at 62pt (progressCircleWidth), drawn OVER the
+            // plate so the ring stays visible around the avatar. backgroundProgress #2c000000.
             Circle()
                 .stroke(OShareColor.backgroundProgress, lineWidth: ringStrokeWidth)
                 .frame(width: OShareDim.progressCircleWidth, height: OShareDim.progressCircleWidth)
@@ -85,27 +97,15 @@ public struct OShareDeviceTile: View {
                 .rotationEffect(.degrees(-90))
                 .frame(width: OShareDim.progressCircleWidth, height: OShareDim.progressCircleWidth)
 
-            // deviceAvatarPlate — tinted round plate + device glyph, inset so the ring shows around it.
-            // Real O+ plate is a 64pt drawable (device_icon_*, 6pt padding) — placeholder until §6.
-            Circle()
-                .fill(Color.accentColor.opacity(0.12))
-                .frame(width: OShareDim.progressCircleWidth - ringStrokeWidth * 3,
-                       height: OShareDim.progressCircleWidth - ringStrokeWidth * 3)
-                .overlay(
-                    Image(systemName: glyphSystemName)
-                        .font(.system(size: 24))
-                        .foregroundColor(.accentColor)
-                        .padding(OShareDim.deviceIconPadding)
-                )
-
-            // deviceSuccessBadge — 20pt send-complete Lottie, offset toward lower-right of the avatar.
+            // deviceSuccessBadge — 20pt send-complete Lottie, offset toward lower-right (Android
+            // margin 20dp; FrameLayout gravity unextracted, so this from-centre offset is approximate).
             if showSuccess {
-                OShareLottieView(name: "anim_send_complete_for_ios", loopMode: .playOnce)
+                OShareLottieView(name: OShareLottieView.sendCompleteForIOS, loopMode: .playOnce)
                     .frame(width: OShareDim.deviceIconAnimWidth, height: OShareDim.deviceIconAnimWidth)
                     .offset(x: OShareDim.deviceIconAnimMargin, y: OShareDim.deviceIconAnimMargin)
             }
         }
-        // Reserve the avatar's footprint (the larger of ring vs 64pt plate token) so layout is stable.
+        // Reserve the 64pt avatar footprint so tile layout is stable regardless of ring/plate size.
         .frame(width: OShareDim.deviceIconWidth, height: OShareDim.deviceIconWidth)
     }
 }
