@@ -22,8 +22,25 @@ still README-only so ROADMAP step 11 = prerequisite P1) and (B) iPhone receive v
 D-NFC1). Ends with 7 open questions (OQ1 tap-again copy missing from UX_SOURCE, OQ2 D-NFC1
 direction, OQ3 portal probe, OQ4 combo-4 product call, OQ5 iOS test target, OQ6 install-caption
 copy, OQ7 NTAG stickers + 2nd NFC Android).
-**NEXT STEP:** user answers OQ1–OQ7 (esp. OQ2/OQ5); meanwhile the on-box chain P1 → N1 → N2 → N3 →
-R1 → R2 (+ N8's pure-JVM Type4NdefEmulator tests) is unblocked and buildable now.
+**2026-08-04 (OQ1–OQ7 RESOLVED by research, not asking → `docs/DECISIONS.md`):** user: "do research to
+find the best ways professionally, mostly sticking to how O+ did." All 7 resolved O+-grounded:
+**D-OQ2 (direction) OVERTURNS fable's rec** — per the O+ iOS receive RE
+(`reference_oshare_ios_receive_protocol.md`, decrypted binary), the iPhone RECEIVER is the **CLIENT
+that dials the sender's hotspot-gateway** (no bind/listen on iPhone); fable had suggested an iOS
+`NWListener`. Robustness reason: the host IP is always known, the joined DHCP IP is not. Decision:
+**iPhone dials in BOTH directions**, Android is server in both; keep v0 framing + HELLO auth; the only
+change is a v0 **receive sub-mode** where Android(sender) pushes after the iPhone dials+authenticates
+(connection-initiator decoupled from data-direction) — minimum change, not a re-freeze, Python vectors
+preserved. **D-OQ3:** Core-NFC clip entitlement NOT needed (Route 0 canonical) → removes a `[user]`
+blocker. **D-OQ4:** iPhone-receive is app-required exactly like O+ (`ios_share_panel_message`); clip =
+receive-preview + "Install to keep". **D-OQ1/OQ6:** copy taken verbatim from O+ strings (`Start
+sending`, `Install "%1$s" on iPhone`, `How to install?`) + one O+-styled hint key. **D-OQ5:** add
+`ClipDropTests` (yes). **D-OQ7:** NTAG stickers + 2nd NFC Android = hardware for device test, not a
+build blocker (on-box APDU unit tests prove the emulator).
+**NEXT STEP:** begin the unblocked on-box build chain **P1 (SharedCore, ROADMAP step 11) → N1
+(Invocation `mode`) → N2 (TapSession/InvocationRouter) → N3** + N8's pure-JVM
+`Type4NdefEmulator`/`NdefUrlRecord` APDU tests. Build order per `docs/PLAN_NFC_RECEIVE_STEPS.md`;
+directions/roles per `docs/DECISIONS.md`.
 
 **2026-08-03 (later):** ROADMAP **Phase 1 steps 4–8 implemented on-box** (fable). D1 (O+ artwork) +
 D2 (Lottie) were APPROVED by the user → recorded in `docs/ASSET_POLICY.md`
