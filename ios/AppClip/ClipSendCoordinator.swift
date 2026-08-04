@@ -1,0 +1,200 @@
+// ClipSendCoordinator.swift — ClipDrop App Clip (docs/UI_BUILD_PLAN.md Phase D · docs/DECISIONS.md)
+//
+// WHAT: the send-flow coordinator + its host view. `ClipSendCoordinator` (@MainActor ObservableObject)
+// owns the real transfer — it absorbs the behaviour that used to live in ClipSendView.send() (stage
+// picks to temp, hold the idle timer, join the Android hotspot, run PROTOCOL v0 via FileSender, stream
+// chunks, DiagLog) and EMITS `OShareSendScreenState` so the O+ `OShareSendScreen` renders it. This is
+// the Phase-D seam: UI is a pure function of the state; the coordinator produces the state.
+// `ClipSendRootView` hosts the coordinator + the PhotosPicker and is what ClipApp routes `.launched` to
+// (replacing the invented ClipSendView presentation — review5 finding 3).
+//
+// FLOW / STATE MAP: launched → (pick photos) ready → startSending: transferring, receiver tile goes
+// pending (waiting on HELLO / second tap → shows the "hold near" hint) → connecting → receiving(%) →
+// done (+ install offer). Cancel/failure → failed + canceled/disconnected tile.
+// STATUS: compile-only (no Mac); on-device behaviour UNVERIFIED — the working send path this is ported
+// from was itself compile-verified only. DiagLog auto-uploads (no user courier).
+import SwiftUI
+import PhotosUI
+import UIKit
+
+@MainActor
+final class ClipSendCoordinator: ObservableObject {
+    @Published var state: OShareSendScreenState
+    let invocation: Invocation
+
+    private var picks: [PhotosPickerItem] = []
+    private var sender: FileSender?
+    private var cancelRequested = false
+
+    init(invocation: Invocation) {
+        self.invocation = invocation
+        // receiverTile — the ONE Android receiver in the panel's device list; its transfer state is the ring.
+        let tile = OShareDeviceTileState(id: "android", name: invocation.name, glyphAsset: "icon_mobile")
+        // title placeholder: O+ has no "send to Android" title string; iosAppName stands in (branding TODO).
+        // localDevice: UIDevice.name is empty inside a clip (memory), so a generic label is used.
+        let panel = OSharePanelViewState(title: OShareStrings.iosAppName,
+                                         localDeviceName: "iPhone", localDeviceModel: "iPhone",
+                                         panel: .deviceList(my: [tile], other: []))
+        state = OShareSendScreenState(panel: panel, phase: .launched)
+    }
+
+    /// Set the single receiver tile's transfer state (keeps tile ring + screen state in sync — the one producer).
+    private func setTile(_ t: OShareTransferState) {
+        guard case .deviceList(var my, let other) = state.panel.panel, var first = my.first else { return }
+        first.transfer = t
+        my[0] = first
+        state.panel.panel = .deviceList(my: my, other: other)
+    }
+
+    /// PhotosPicker selection changed (from ClipSendRootView).
+    func picked(_ items: [PhotosPickerItem]) {
+        picks = items
+        state.pickedCount = items.count
+        if items.isEmpty {
+            state.phase = .launched
+        } else if state.phase == .launched || state.phase == .picking {
+            state.phase = .ready
+        }
+    }
+
+    /// User cancel (Cancel button while transferring). Aborts the in-flight NWConnection.
+    func cancel() {
+        cancelRequested = true
+        sender?.cancel()
+    }
+
+    /// The whole send. Faithful port of ClipSendView.send(): stage-before-hotspot, idle-timer hold,
+    /// chunked stream, DiagLog, per-file atomic (receiver keeps whole files). Emits state throughout.
+    func startSending() async {
+        cancelRequested = false
+        state.phase = .transferring
+        state.showInstallOffer = false
+        setTile(.pending)                                  // waiting to connect / for the second tap
+        UIApplication.shared.isIdleTimerDisabled = true    // a clip transfers foreground-only
+
+        var joinedHotspot = false
+        var succeeded = false
+        defer {
+            if joinedHotspot { HotspotJoiner.remove(ssid: invocation.ssid); DiagLog.log("hotspot config removed") }
+            UIApplication.shared.isIdleTimerDisabled = false
+            DiagLog.flush()
+            sender = nil
+            state.phase = succeeded ? .done : .failed
+            state.showInstallOffer = succeeded             // clip offers the full app after a send
+            if succeeded { setTile(.done) }
+        }
+        DiagLog.log("send started picks=\(picks.count) host=\(invocation.host) port=\(invocation.port)")
+
+        // Stage each pick to a temp file BEFORE joining the hotspot (iCloud originals need internet).
+        var staged: [StagedFile] = []
+        defer { for f in staged { try? FileManager.default.removeItem(at: f.url) } }
+        var skipped = 0
+        for (i, item) in picks.enumerated() {
+            state.statusLine = "Preparing \(i + 1)/\(picks.count)…"
+            let type = item.supportedContentTypes.first
+            let ext = type?.preferredFilenameExtension ?? "jpg"
+            let mime = type?.preferredMIMEType ?? "application/octet-stream"
+            guard let data = try? await item.loadTransferable(type: Data.self) else {
+                skipped += 1; DiagLog.log("stage skipped index=\(i)"); continue
+            }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+            do { try data.write(to: url) } catch {
+                DiagLog.log("stage failed index=\(i) \(error.localizedDescription)")
+                state.statusLine = "Couldn't stage photos: \(error.localizedDescription)"; return
+            }
+            staged.append(StagedFile(url: url, size: Int64(data.count), ext: ext, mime: mime))
+        }
+        guard !staged.isEmpty else { state.statusLine = "No photos loaded"; return }
+
+        // Join the Android hotspot.
+        state.statusLine = "Joining \(invocation.ssid)…"
+        setTile(.connecting)
+        do {
+            try await HotspotJoiner.join(ssid: invocation.ssid, pass: invocation.pass)
+            joinedHotspot = true
+            DiagLog.log("hotspot join ok")
+        } catch {
+            DiagLog.log("hotspot join failed \(error.localizedDescription)")
+            state.statusLine = "Wi-Fi join failed: \(error.localizedDescription)"; setTile(.disconnected); return
+        }
+
+        // Connect + stream PROTOCOL v0.
+        state.statusLine = OShareStrings.connecting
+        do {
+            let s = FileSender(host: invocation.host, port: invocation.port, code: invocation.code)
+            // While FileSender blocks on the (possibly held-until-tap-2) HELLO reply, show the O+ waiting
+            // state + "hold near" hint. Fired off the main actor → hop back.
+            s.onWaitingForSecondTap = { [weak self] in
+                Task { @MainActor in
+                    self?.setTile(.pending)
+                    self?.state.statusLine = OShareStrings.clipTapAgainHint
+                }
+            }
+            self.sender = s
+            try await s.connect()
+            setTile(.connecting)
+            let totalBytes = staged.reduce(Int64(0)) { $0 + $1.size }
+            var sentBytes: Int64 = 0
+            for (i, file) in staged.enumerated() {
+                let name = String(format: "IMG_%04d.%@", i, file.ext)
+                try await s.sendMeta(name: name, mime: file.mime, size: file.size, index: i, count: staged.count)
+                let handle = try FileHandle(forReadingFrom: file.url)
+                defer { try? handle.close() }
+                while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+                    try await s.sendRaw(chunk)
+                    sentBytes += Int64(chunk.count)
+                    let pct = totalBytes > 0 ? Int((Double(sentBytes) / Double(totalBytes) * 100).rounded()) : 100
+                    setTile(.receiving(percent: min(pct, 100)))
+                    state.statusLine = "Sending \(i + 1)/\(staged.count) — \(pct)%"
+                }
+                DiagLog.log("file sent index=\(i) size=\(file.size)")
+            }
+            try await s.finish()
+            DiagLog.log("done ok sent=\(staged.count) skipped=\(skipped)")
+            state.statusLine = skipped > 0
+                ? "Done — sent \(staged.count); \(skipped) couldn't be loaded"
+                : "Done — sent \(staged.count) photo(s)"
+            succeeded = true
+        } catch {
+            DiagLog.log("done err cancelled=\(cancelRequested) \(error.localizedDescription)")
+            setTile(cancelRequested ? .canceled : .disconnected)
+            state.statusLine = cancelRequested
+                ? OShareStrings.canceled
+                : "Joined Wi-Fi but couldn't reach \(invocation.host):\(invocation.port)"
+        }
+    }
+}
+
+/// Metadata of a photo staged to a temp file before the hotspot join (bytes stay on disk).
+private struct StagedFile {
+    let url: URL
+    let size: Int64
+    let ext: String
+    let mime: String
+}
+
+/// ClipSendRootView — hosts the coordinator + the PhotosPicker; the view ClipApp routes `.launched` to.
+/// The O+ `OShareSendScreen` renders `coord.state`; "Choose photos" opens the system PhotosPicker, whose
+/// selection is fed back into the coordinator.
+struct ClipSendRootView: View {
+    let invocation: Invocation
+    @StateObject private var coord: ClipSendCoordinator
+    @State private var picks: [PhotosPickerItem] = []
+    @State private var showPicker = false
+
+    init(invocation: Invocation) {
+        self.invocation = invocation
+        _coord = StateObject(wrappedValue: ClipSendCoordinator(invocation: invocation))
+    }
+
+    var body: some View {
+        OShareSendScreen(state: coord.state,
+                         onChoosePhotos: { showPicker = true },
+                         onStartSending: { Task { await coord.startSending() } },
+                         onCancel: { coord.cancel() },
+                         onRetry: { Task { await coord.startSending() } })
+            .photosPicker(isPresented: $showPicker, selection: $picks, matching: .images)
+            .onChange(of: picks) { newPicks in coord.picked(newPicks) }
+    }
+}
