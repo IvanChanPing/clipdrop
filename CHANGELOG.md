@@ -2,6 +2,8 @@
 
 - Logs the first green macOS CI run: App Clip, parent app + clip embed, and ClipDropTests all compile.
 
+- Update JOURNAL with green CI test+screenshot run, screenshot fidelity findings, and the ImageRenderer ScrollView/Lottie snapshot limitations
+
 ## 2026-08-04 — First CI compile verification GREEN (steps 4–5)
 - ParentApp is now the real O+ routing host; send stack (FileSender/HotspotJoiner/ClipSendCoordinator) moved to SharedCore; offersInstall flag.
 - Parent home = the O+ share/discovery panel (O+ has no launcher; per user steer, rebuilt from decompile).

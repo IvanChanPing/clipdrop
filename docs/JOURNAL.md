@@ -20,9 +20,23 @@ Clip, Build parent app + clip embed, Compile tests (build-for-testing). FIRST RE
 blind-written iOS codebase COMPILES on real macOS/Xcode — both targets (ClipDrop + ClipDropClip) + the
 ClipDropTests target. PRECISE STATUS: compile-verified only. NOT yet: tests are COMPILED but not EXECUTED
 (build-for-testing, not `test` — no simulator run step); UI NOT rendered/seen (no screenshots). **NEXT STEP
-= either (6a) change CI to `xcodebuild test` on a named simulator to actually RUN ClipDropTests, and/or
-(6b) add a simulator-screenshot job to SEE the O+ UI; then continue building the remaining O+ screens from
-the decompile (intro/how-to `ios_intro_dialog`, QR `ios_qr_dialog`, settings) per the user's steer.**
+= DONE both at once. Added `ios/Tests/ScreenshotTests.swift` (ImageRenderer → XCTAttachment(.keepAlways)
+for home/send/receive/install screens, light+dark) and swapped the CI `build-for-testing` step for a real
+`xcodebuild test` on a simulator picked by UDID (`simctl list devices available | grep iPhone`) with
+`-resultBundlePath TestResults.xcresult`, then `xcparse screenshots` → upload-artifact `screenshots`.
+This ONE run both RUNS the logic tests and PRODUCES the UI screenshots (user asked to see UI then run
+tests). Pushed fdf387a; CI run 3 (30944610292) = GREEN — tests PASSED (Core/UIState/Receive all ran) and 7
+screenshots captured + uploaded + downloaded + sent to the user. **FIDELITY READ (I viewed them):** static
+UI is FAITHFUL — title bars, labels, O+ colorful capsule buttons, the receive COUI alert dialog (scrim +
+164² thumbnail + message + Decline/Accept), back arrow, "3 selected"/Start-sending/hint all correct.
+**TWO apparent defects are ImageRenderer SNAPSHOT LIMITATIONS, not app bugs** (saved
+[[reference-imagerenderer-cannot-snapshot-scrollview-lottie]]): (1) device tiles live in a horizontal
+`ScrollView` → ImageRenderer renders scroll content blank (tiles absent on send/receive); (2) the searching
+graphic is a Lottie `UIViewRepresentable` → ImageRenderer dumps raw layer contents as a giant yellow/red
+shape instead of the 161×115 animation. Assets DO resolve (arrow rendered). **NEXT STEP to truly SEE the
+tiles + animations = real-app simctl screenshots: boot sim, install the app, add a debug launch-env screen
+selector to ParentApp, `simctl launch` per screen, `simctl io booted screenshot`. Then continue O+ screens
+(intro/QR/settings). Tests are green; UI static-verified; ScrollView+Lottie need the real-app capture.**
 
 **2026-08-04 (STEP 4 DONE — ParentApp real + send stack shared, Opus; keep-going):** Made the full app a
 real routing host. MOVED the send stack AppClip→SharedCore (git mv: FileSender.swift, HotspotJoiner.swift,
