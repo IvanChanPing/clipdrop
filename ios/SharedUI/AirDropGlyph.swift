@@ -19,8 +19,10 @@ struct AirDropGlyph: View {
                 ForEach(0..<3, id: \.self) { i in
                     let r = h * (0.24 + 0.20 * Double(i))
                     Path { p in
+                        // waves fan UPWARD: the minor arc through 270° (up). CI render proved clockwise:true
+                        // drew it below the dot (inverted AirDrop); clockwise:false puts it above.
                         p.addArc(center: anchor, radius: r,
-                                 startAngle: .degrees(210), endAngle: .degrees(330), clockwise: true)
+                                 startAngle: .degrees(210), endAngle: .degrees(330), clockwise: false)
                     }
                     .stroke(color, style: StrokeStyle(lineWidth: lw, lineCap: .round))
                 }
