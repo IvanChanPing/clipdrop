@@ -31,7 +31,7 @@ public struct OShareReceiveScreen: View {
     }
 
     public var body: some View {
-        VStack(spacing: 20) {
+        OSharePanelSheet {
             OShareSharePanel(state: state.panel, onBack: onBack)
             if let offer = state.offer {
                 offerSheet(offer)

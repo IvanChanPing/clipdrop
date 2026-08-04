@@ -52,6 +52,8 @@
 
 - Adds a JOURNAL entry capturing the design-review quick wins folded in and the six open structural design-debt items.
 
+- Wrap O+ share send/receive screens in OSharePanelSheet with sheet bottom inset and no panel Spacer
+
 ## 2026-08-03 — Master project roadmap
 - Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).
 

@@ -31,7 +31,6 @@ public struct OShareSharePanel: View {
                                 onBack: onBack)
             // panelContentArea — §1b 222pt three-state region.
             OShareContentArea(state: state.panel, onTurnOnSharing: onTurnOnSharing)
-            Spacer(minLength: 0)
             // panelTipsContainer — §1c pinned-bottom hint + optional quick-guide/tip-card.
             OShareTipsContainer(state: state.tips, onQuickGuide: onQuickGuide)
         }

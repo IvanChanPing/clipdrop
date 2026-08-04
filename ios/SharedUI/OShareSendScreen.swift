@@ -33,7 +33,7 @@ public struct OShareSendScreen: View {
     }
 
     public var body: some View {
-        VStack(spacing: 20) {
+        OSharePanelSheet {
             OShareSharePanel(state: state.panel, onBack: onBack)
 
             VStack(spacing: 12) {
@@ -53,7 +53,8 @@ public struct OShareSendScreen: View {
                         .multilineTextAlignment(.center)
                 }
             }
-            .padding(.horizontal, OShareDim.tipsContainerMargin)   // O+ 16pt side margin
+            .padding(.horizontal, OShareDim.tipsContainerMargin)
+            .padding(.bottom, OShareDim.tipsContainerMarginBottom)   // sheet bottom inset
         }
     }
 
