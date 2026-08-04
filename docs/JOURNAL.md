@@ -2,6 +2,22 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (UI BUILD — Phase A + B-1 done, Opus):** Executing `docs/UI_BUILD_PLAN.md`. **Phase A gaps
+GAP-1/GAP-2 resolved from the decompile:** GAP-1 was a non-conflict — `TipsTitleStyle`=14sp
+(`tip_title_text_size`, dimens.xml:2240) is DISTINCT from `TipsHintStyle`=12sp; added
+`OShareFont.tipTitle`. GAP-2 — added the missing verbatim strings `introTitle2` (ios_intro_title2),
+`introContent3` (ios_intro_content3), `saveReceivedFiles` (color_runtime_storage_permission_description)
++ the one COINED `clipTapAgainHint` (D-OQ1, flagged) to `OShareStrings.swift` and `UX_SOURCE.md §4`.
+**Phase B-1 built:** `ios/SharedUI/OShareUIState.swift` — the single value-type state tree every view
+renders from (OShareTransferState with the ONE statusText mapping + ringProgress; tile/panel/tips/
+send/receive states), per plan §2. Also earlier this session built `OShareDeviceTile.swift` (§2 tile).
+All Swift compile-UNVERIFIED (no Mac). GAP-3/4/5/6 (receive-sheet layout, intro/QR tokens, badge asset,
+QR gen) deferred to their screens, flagged. **NEXT STEP:** Phase B leaves per plan — build
+`OShareUIState` previews then `OSharePanelTitleBar`, `OShareSearchingView`, `OShareSharingOffView`,
+`OShareDeviceListView` (map `glyphAsset`→tile — note tile currently takes an SF-Symbol placeholder),
+`OShareTipsContainer`/`OShareTipCard`, `OShareContentArea`, `OShareSharePanel`, each with fake-state
+PreviewProviders. Then Phase C screens, then Phase D wiring (fold Fable review findings 2-6).
+
 **2026-08-04 (UI-FIRST PLAN LANDED → `docs/UI_BUILD_PLAN.md`, fable):** Complete UI-shell build plan
 from UX_SOURCE: component inventory (9 new SharedUI views: panel title bar / 222pt content area with
 its 3 states / tips container / tip card / share-panel shell / send+receive screens / install-offer

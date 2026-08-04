@@ -71,6 +71,16 @@ public enum OShareStrings {
     public static let gotIt = "Got it"
     /// `ios_intro_setting_link`
     public static let howToInstall = "How to install?"
+    /// `ios_intro_title2` (strings.xml:282) — %1$s app name. Install-offer card title (D-OQ6).
+    public static let introTitle2 = "Install \"%1$s\" on iPhone"
+    /// `ios_intro_content3` (strings.xml:264). Install-offer "why" line (D-OQ6).
+    public static let introContent3 =
+        "Install the app on the iPhone to share files using the app or by holding the iPhone near another device."
+    /// `color_runtime_storage_permission_description` (strings.xml) — save-received-files subtitle (D-OQ4/D-OQ6).
+    public static let saveReceivedFiles = "Save the files you receive."
+    /// clip_tap_again_hint — COINED (D-OQ1): O+ has NO string for the NFC tap-2 "go" gesture, so this
+    /// is O+-styled on the "hold near" copy. The ONLY non-verbatim string in ClipDrop; flagged here.
+    public static let clipTapAgainHint = "Hold near the other device to send"
     /// `ios_click_to_qr`
     public static let scanToDownload = "Scan to download"
     /// `ios_intro_detail_new_title1`

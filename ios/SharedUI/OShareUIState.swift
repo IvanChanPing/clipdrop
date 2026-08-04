@@ -1,0 +1,137 @@
+// OShareUIState.swift — ClipDrop SharedUI (docs/UI_BUILD_PLAN.md §2)
+//
+// WHAT: the single value-type state tree that every O+ view renders from. This is the seam of the
+// UI-first build: the views are pure functions of these structs, and wiring later (Phase D) is just
+// producing them from TapSession/FileSender/the receive path. Pure Equatable data — NO logic, NO
+// networking, NO SwiftUI. String mapping for the transfer state machine lives in ONE place
+// (OShareTransferState.statusText) so no copy ever appears in a view.
+//
+// WHY: the user asked for the complete UI first (previewable with fake state), logic wired in after.
+// These types are what a #Preview feeds and what a coordinator will emit.
+// SOURCES: §4 transfer strings = UX_SOURCE.md §4 / OShareStrings; SendPhase mirrors
+// TapSession.TapPhase 1:1 (ios/SharedCore/TapSession.swift) so the wiring map is trivial.
+// STATUS: compile-only until macOS CI runs.
+
+import Foundation
+
+/// §4 transfer state machine (UX_SOURCE.md §4/§5) — drives the device-tile status line + progress ring.
+public enum OShareTransferState: Equatable {
+    case idle                     // no run — status line empty
+    case pending                  // main_oshare_state_waiting_send  "Pending"
+    case connecting               // ios_hotspot_connecting          "Connecting…"
+    case receiving(percent: Int)  // has_received_percent            "42% received" + ring
+    case canceling                // oshare_canceling                "Canceling…"
+    case canceled                 // main_oshare_state_cancel        "Canceled"
+    case disconnected             // connect_interruption            "Disconnected"
+    case done                     // ring full + anim_send_complete overlay
+
+    /// The ONLY place a transfer state becomes user-visible copy — all from OShareStrings (verbatim O+).
+    public var statusText: String {
+        switch self {
+        case .idle:                 return ""
+        case .pending:              return OShareStrings.pending
+        case .connecting:           return OShareStrings.connecting
+        case .receiving(let pct):   return OShareStrings.formatted(OShareStrings.hasReceivedPercent, "\(pct)%")
+        case .canceling:            return OShareStrings.canceling
+        case .canceled:             return OShareStrings.canceled
+        case .disconnected:         return OShareStrings.disconnected
+        case .done:                 return OShareStrings.formatted(OShareStrings.hasReceivedPercent, "100%")
+        }
+    }
+
+    /// 0…1 for the OShareDeviceTile progress ring.
+    public var ringProgress: Double {
+        switch self {
+        case .receiving(let pct):   return min(max(Double(pct) / 100.0, 0), 1)
+        case .done:                 return 1
+        default:                    return 0
+        }
+    }
+
+    /// Whether to overlay the send-complete Lottie on the avatar.
+    public var showsSuccess: Bool { self == .done }
+}
+
+/// One tile in the list (renders via OShareDeviceTile).
+public struct OShareDeviceTileState: Equatable, Identifiable {
+    public let id: String
+    public let name: String
+    /// Asset name for the device glyph (Assets.xcassets). Until the O+ plate drawables are wired,
+    /// OShareDeviceTile maps this to an SF Symbol placeholder (UX_SOURCE §6 / GAP-5).
+    public let glyphAsset: String
+    public var transfer: OShareTransferState
+    /// 135°/28pt badge asset — nil until a subscript-badge drawable is extracted (GAP-5).
+    public var subscriptAsset: String?
+
+    public init(id: String, name: String, glyphAsset: String = "oshare_icon_default",
+                transfer: OShareTransferState = .idle, subscriptAsset: String? = nil) {
+        self.id = id; self.name = name; self.glyphAsset = glyphAsset
+        self.transfer = transfer; self.subscriptAsset = subscriptAsset
+    }
+}
+
+/// §1b — the three mutually exclusive content states (share.xml FrameLayout).
+public enum OSharePanelState: Equatable {
+    case searching                                                     // view_empty (default)
+    case deviceList(my: [OShareDeviceTileState], other: [OShareDeviceTileState])  // layout_device
+    case sharingOff                                                    // view_close
+}
+
+/// §1c tips row.
+public struct OShareTipsState: Equatable {
+    public var showQuickGuide: Bool     // tips_click hidden by default (UX_SOURCE §1c)
+    public var showTipCard: Bool        // view_single_tap_with_apple
+    public init(showQuickGuide: Bool = false, showTipCard: Bool = false) {
+        self.showQuickGuide = showQuickGuide; self.showTipCard = showTipCard
+    }
+}
+
+/// The §1 share-panel shell, complete.
+public struct OSharePanelViewState: Equatable {
+    public var title: String            // sendToIPhone / iosAppName per screen
+    public var localDeviceName: String  // %1$s of currentDevice
+    public var localDeviceModel: String // %2$s of currentDevice
+    public var panel: OSharePanelState
+    public var tips: OShareTipsState
+    public init(title: String, localDeviceName: String, localDeviceModel: String,
+                panel: OSharePanelState = .searching, tips: OShareTipsState = .init()) {
+        self.title = title; self.localDeviceName = localDeviceName
+        self.localDeviceModel = localDeviceModel; self.panel = panel; self.tips = tips
+    }
+}
+
+/// Send flow (mirrors TapSession.TapPhase 1:1 so wiring is a pure map).
+public struct OShareSendScreenState: Equatable {
+    public enum SendPhase: Equatable { case launched, picking, ready, transferring, done, failed }
+    public var panel: OSharePanelViewState
+    public var pickedCount: Int
+    public var phase: SendPhase
+    public var statusLine: String       // free-form diagnostics line (kept from ClipSendView behaviour)
+    public var showInstallOffer: Bool    // clip-only, post-success
+    public init(panel: OSharePanelViewState, pickedCount: Int = 0, phase: SendPhase = .launched,
+                statusLine: String = "", showInstallOffer: Bool = false) {
+        self.panel = panel; self.pickedCount = pickedCount; self.phase = phase
+        self.statusLine = statusLine; self.showInstallOffer = showInstallOffer
+    }
+}
+
+/// Receive flow (full app; clip variant = preview + install offer, D-OQ4).
+public struct OShareReceiveScreenState: Equatable {
+    public struct Offer: Equatable {
+        public var sender: String; public var firstFile: String
+        public var count: Int; public var totalBytes: Int64
+        public init(sender: String, firstFile: String, count: Int, totalBytes: Int64) {
+            self.sender = sender; self.firstFile = firstFile
+            self.count = count; self.totalBytes = totalBytes
+        }
+    }
+    public var panel: OSharePanelViewState
+    public var offer: Offer?             // accept/decline sheet; nil once answered
+    public var transfer: OShareTransferState
+    public var showCancelConfirm: Bool   // receiveCancelTitle dialog
+    public init(panel: OSharePanelViewState, offer: Offer? = nil,
+                transfer: OShareTransferState = .idle, showCancelConfirm: Bool = false) {
+        self.panel = panel; self.offer = offer
+        self.transfer = transfer; self.showCancelConfirm = showCancelConfirm
+    }
+}

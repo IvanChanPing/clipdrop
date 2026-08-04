@@ -36,6 +36,8 @@
 
 - Adds a journal entry for the UI-first build plan and the five UX_SOURCE/token/asset gaps blocking Phase A
 
+- Add OShareUIState state tree, the tipTitle font token, and four install-offer/receive strings, resolving UI plan gaps GAP-1 and GAP-2
+
 ## 2026-08-03 — Master project roadmap
 - Added `docs/ROADMAP.md`: 11-phase dependency-ordered master build plan (iOS SharedUI from O+ Connect decompile, clip re-skin, parent app, Android receiver with exact PROTOCOL.md parity harness, redroid integration proof, device test, production hardening). Every step names exact files + verification + gating tag. Decision points D1–D6 recorded. Resolved stale MAX_BAD_HELLOS note (PROTOCOL.md no-lockout wins, tools/test_protocol.py:161-169).
 

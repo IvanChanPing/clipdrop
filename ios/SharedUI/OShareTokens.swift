@@ -149,8 +149,12 @@ public enum OShareFont {
     public static let panelSubtitle = Font.system(size: 14)
     /// OShareContentTitleStyle — `share_scanning_text_size` 16sp (dimens.xml:2100), sans-serif-medium.
     public static let contentTitle = Font.system(size: 16, weight: .medium)
-    /// TipsHintStyle / TipsTitleStyle body — `share_tip_text_size` 12sp (dimens.xml:2102), regular.
+    /// TipsHintStyle — `share_tip_text_size` 12sp (dimens.xml:2102), regular. The "Device not found?" hint.
     public static let tips = Font.system(size: 12)
+    /// TipsTitleStyle — `tip_title_text_size` 14sp (dimens.xml:2240), regular; colour `shareAppText`
+    /// (styles.xml:7543-7546). Tip-card title ("iPhone not found?"). GAP-1 resolved 2026-08-04:
+    /// this is a DISTINCT style from TipsHintStyle (14sp vs 12sp), not a conflict.
+    public static let tipTitle = Font.system(size: 14)
     /// Device tile name/status — `status_size` 10sp (dimens.xml:2108), regular.
     public static let status = Font.system(size: 10)
 }

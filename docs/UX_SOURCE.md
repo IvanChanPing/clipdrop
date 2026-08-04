@@ -155,6 +155,18 @@ Vertical, centre-gravity. This is the "avatar ringed by a progress circle" tile.
 
 ---
 
+### Added 2026-08-04 (Phase A — GAP-1/GAP-2 resolved from the decompile)
+| Key | Text | Where |
+|---|---|---|
+| `ios_intro_title2` | Install "%1$s" on iPhone | strings.xml:282 — install-offer card title (D-OQ6) |
+| `ios_intro_content3` | Install the app on the iPhone to share files using the app or by holding the iPhone near another device. | strings.xml:264 — install-offer "why" line |
+| `color_runtime_storage_permission_description` | Save the files you receive. | strings.xml — receive save subtitle (D-OQ4/D-OQ6) |
+| `clip_tap_again_hint` (COINED) | Hold near the other device to send | D-OQ1 — no O+ source string exists for the NFC tap-2 gesture; O+-styled. ONLY non-verbatim string. |
+
+- **GAP-1:** `TipsTitleStyle` = **14sp** (`tip_title_text_size`, dimens.xml:2240, colour
+  `share_app_text_color`, styles.xml:7543-7546) is a DISTINCT style from `TipsHintStyle` (12sp
+  `share_tip_text_size`) — not a conflict. Token `OShareFont.tipTitle` added.
+
 ## 5. Mapping to ClipDrop's iOS targets
 The App Clip's send screen and the full app's send screen both use §1 + §2. The iPhone is the
 sender, so the tile in §2 represents the **Android receiver**, and the §4 state machine drives
