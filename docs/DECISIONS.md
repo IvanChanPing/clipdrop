@@ -39,7 +39,7 @@ there is **no bind/listen in the iPhone receive path**. The Android/host always 
 - **Keep PROTOCOL v0 framing** (length-prefixed frames, `HI:<code>` HELLO auth, per-file META + raw
   bytes, DONE). Do **not** adopt O+'s WS/HTTP/ZIP transport — v0 was deliberately chosen as our own
   simpler wire and is FROZEN.
-- **The only change is a v0 receive sub-mode** (`mode=recv` already planned): after the iPhone dials
+- **The only change is a v0 receive sub-mode** (`mode=send` = iPhone receives): after the iPhone dials
   and sends `HI:<code>`, and the Android validates it, **the Android (sender) pushes** the v0 META+byte
   frames and the iPhone reads them. i.e. connection-initiator (iPhone) is decoupled from data-direction
   (Android→iPhone). Send mode is unchanged (iPhone dials, iPhone pushes).

@@ -1,4 +1,5 @@
 import Foundation
+import Combine   // ObservableObject / @Published live in Combine (not re-exported by Foundation)
 
 /// TapSession — the lifecycle of ONE tap-to-share run, shared by the App Clip and the full app
 /// (lives in SharedCore so both targets drive the identical flow; ROADMAP step 11 / P1).
