@@ -19,6 +19,8 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import CoreTransferable
+import UniformTypeIdentifiers
 
 @MainActor
 final class ClipSendCoordinator: ObservableObject {
@@ -122,8 +124,11 @@ final class ClipSendCoordinator: ObservableObject {
         // Stage each pick to a temp file BEFORE joining the hotspot (iCloud originals need internet).
         var staged: [StagedFile] = []
         defer { for f in staged { try? FileManager.default.removeItem(at: f.url) } }
-        // C2 (known limit, fable 2026-08-05): loadTransferable(Data)/Data(contentsOf:) buffer each whole
-        // file in RAM — large videos risk App Clip jetsam; a streaming PhotosPicker path is a v1 follow-up.
+        // C2 FIX (was: loadTransferable(Data) buffered each WHOLE file in RAM → App Clip jetsam risk on
+        // big videos). Preferred path is now StagedPickerFile, which imports via Transferable's
+        // FileRepresentation and copies disk-to-disk — RAM stays flat regardless of file size. The Data
+        // path below remains as a FALLBACK because the `.item` UTType negotiation is device-UNVERIFIED;
+        // the "staged via" log line says which path actually ran, so a device test settles it.
         var skipped = 0
         for (i, item) in picks.enumerated() {
             if cancelRequested { DiagLog.log("cancelled during staging"); setTile(.canceled); return }
@@ -131,6 +136,13 @@ final class ClipSendCoordinator: ObservableObject {
             let type = item.supportedContentTypes.first
             let ext = type?.preferredFilenameExtension ?? "jpg"
             let mime = type?.preferredMIMEType ?? "application/octet-stream"
+            if let f = try? await item.loadTransferable(type: StagedPickerFile.self),
+               let size = fileSize(at: f.url) {
+                DiagLog.log("staged via file-url index=\(i) size=\(size)")
+                staged.append(StagedFile(url: f.url, size: size, ext: ext, mime: mime))
+                continue
+            }
+            DiagLog.log("staged via data-fallback index=\(i)")
             guard let data = try? await item.loadTransferable(type: Data.self) else {
                 skipped += 1; DiagLog.log("stage skipped index=\(i)"); continue
             }
@@ -147,16 +159,18 @@ final class ClipSendCoordinator: ObservableObject {
             DiagLog.log("staging file \(i + 1)/\(fileURLs.count)")
             let scoped = u.startAccessingSecurityScopedResource()
             defer { if scoped { u.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: u) else {
-                skipped += 1; DiagLog.log("file stage skipped index=\(i)"); continue
-            }
+            // C2 FIX: copyItem is disk-to-disk; Data(contentsOf:) used to pull the whole file into RAM.
             let ext = u.pathExtension.isEmpty ? "bin" : u.pathExtension
             let temp = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
-            do { try data.write(to: temp) } catch {
-                DiagLog.log("file stage failed index=\(i)"); setTile(.disconnected); return
+            do { try FileManager.default.copyItem(at: u, to: temp) } catch {
+                skipped += 1
+                DiagLog.log("file stage skipped index=\(i) \(error.localizedDescription)"); continue
             }
-            staged.append(StagedFile(url: temp, size: Int64(data.count), ext: ext, mime: "application/octet-stream"))
+            guard let size = fileSize(at: temp) else {
+                skipped += 1; DiagLog.log("file stage size unreadable index=\(i)"); continue
+            }
+            staged.append(StagedFile(url: temp, size: size, ext: ext, mime: "application/octet-stream"))
         }
         guard !staged.isEmpty else { DiagLog.log("no files loaded"); setTile(.disconnected); return }
         if cancelRequested { DiagLog.log("cancelled before hotspot join"); setTile(.canceled); return }
@@ -199,8 +213,11 @@ final class ClipSendCoordinator: ObservableObject {
                 while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
                     try await s.sendRaw(chunk)
                     sentBytes += Int64(chunk.count)
-                    let pct = totalBytes > 0 ? Int((Double(sentBytes) / Double(totalBytes) * 100).rounded()) : 100
-                    setTile(.receiving(percent: min(pct, 100)))
+                    // C6: sentBytes counts bytes NWConnection accepted (.contentProcessed), NOT bytes the
+                    // Android side stored — so this can hit 100 while data is still in flight. Cap at 99
+                    // until the DONE reply lands; the `.done` tile (100%) is set only after finish() OKs.
+                    let pct = totalBytes > 0 ? Int((Double(sentBytes) / Double(totalBytes) * 100).rounded()) : 99
+                    setTile(.receiving(percent: min(pct, 99)))
                 }
                 DiagLog.log("file sent index=\(i) size=\(file.size)")
             }
@@ -212,6 +229,39 @@ final class ClipSendCoordinator: ObservableObject {
             setTile(cancelRequested ? .canceled : .disconnected)
         }
     }
+}
+
+/// StagedPickerFile — imports a PhotosPicker selection AS A FILE ON DISK rather than a Data blob in
+/// RAM (the C2 fix). Transferable's `FileRepresentation` hands the importing closure a system temp URL
+/// (`received.file`) which we copy disk-to-disk, so a multi-GB video never occupies the App Clip's
+/// small memory budget — that buffering is what risked jetsam.
+/// USED BY: ClipSendCoordinator.startSending's staging loop, which falls back to the old Data path if
+/// this returns nil. STATUS: API shape verified against Apple's Transferable docs + a working sample
+/// 2026-08-05; whether PhotosPicker vends `.item` for every asset is device-UNVERIFIED — the
+/// "staged via file-url" vs "staged via data-fallback" DiagLog line reveals which path ran.
+private struct StagedPickerFile: Transferable {
+    let url: URL
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(contentType: .item) { staged in
+            SentTransferredFile(staged.url)
+        } importing: { received in
+            let dest = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension(received.file.pathExtension)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                try FileManager.default.removeItem(at: dest)
+            }
+            try FileManager.default.copyItem(at: received.file, to: dest)
+            return StagedPickerFile(url: dest)
+        }
+    }
+}
+
+/// Byte size of a file on disk, or nil if it can't be read.
+private func fileSize(at url: URL) -> Int64? {
+    let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+    return (attrs?[.size] as? NSNumber)?.int64Value
 }
 
 /// Metadata of a photo staged to a temp file before the hotspot join (bytes stay on disk).

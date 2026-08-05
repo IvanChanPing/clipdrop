@@ -79,8 +79,9 @@ struct OShareRadarPicker: View {
                 }
             }
         }
-        .frame(height: 420)
-        .padding(.horizontal, 16)
+        // No horizontal padding: in the O+ shot the outer ring runs nearly edge-to-edge, so the radar
+        // diameter is the full screen width rather than width-minus-32.
+        .frame(height: 460)
         .frame(maxWidth: .infinity)
     }
 

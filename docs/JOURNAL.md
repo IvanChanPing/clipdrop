@@ -1,6 +1,41 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05)
+
+**2026-08-05 (O+ SEND FLOW BUILT + FIRST RENDER REVIEWED; fable #1/#6/#7 closed):**
+The invented chooser→ring flow is REPLACED by the real O+ send flow, rebuilt from the user's 8
+(upside-down, flipped via PIL into `/tmp/oplus_flip/`) screenshots of the actual O+ Connect iOS app.
+- **New files:** `ios/SharedUI/OShareRadarPicker.swift` (PairDrop-style concentric-ring recipient
+  picker + the shared `OShareSendHeader` "Send files" bar), `ios/SharedUI/OSharePeerLinkView.swift`
+  (waiting-to-accept / connecting peer-link screens), `ios/SharedCore/AppLinks.swift`.
+- **Flow now:** ClipHomeView (AirDrop glyph, text UNDER the icon) → photo picker fires immediately →
+  `OShareRadarPicker` (tap a device) → waiting-accept → connecting → progress ring → completed
+  (Done + "Keep sending" → back to the picker).
+- **VERIFIED (CI run 30974253337 green, screenshots viewed):** picker/waiting/connecting all render.
+  Defects found by LOOKING at them and fixed in **e1b7e06**: device captions truncated
+  ("iPhone 1…") → 2-line + minimumScaleFactor + 110pt column; connecting halo off-centre → offset
+  -14pt; radar frame 380→420 + peer caption `.fixedSize()`.
+- **fable whole-flow findings closed in 9959b8a:** #1 receive cover dead end → `ReceiveRootView`
+  `onClose` + back chevron that declines then dismisses; #6 stale coordinator on repeat invocation →
+  `ClipApp` `.id(inv)` + same-link repeat ignored (Invocation/ShareMode now Hashable); #7 dead
+  "How to install?" → `AppLinks.fullApp` opened via `openURL`.
+- **STILL OPEN:** fable #8/#9 (receive-side 0-file placeholder offer; cancel can't interrupt mid-file)
+  are R3/transport-gated. Connection findings **C2** (whole-file RAM staging → jetsam risk) and **C6**
+  (progress counts `.contentProcessed`, i.e. buffered, not delivered bytes). Clip still has no
+  `TapSession`, so full `InvocationRouter` phase routing (ready→commitGo, transferring→ignore) is
+  not wired. The fable **O+ decompile feature-mapping** output (task bmcq6fn1k) is still unread.
+- **EVERYTHING here is compile/CI-verified ONLY.** No Mac, no iPhone on this box → nothing is
+  device-verified. The #1 device-unknown remains whether `PhotosPicker` actually works inside an
+  App Clip (memory says it's a workaround, never blessed by Apple).
+
+**NEXT STEP:** read the CI screenshots from the run for **9959b8a** (downloading to `/tmp/shots7`),
+confirm the caption/halo fixes rendered, send them to the user; then either (a) add the O+ completed
+screen shot + fix C2/C6, or (b) start the Android side (BridgeShare UI + the superdrop/namedrop tap
+animation, then the O+-style floating image with edge glow you flick up to send).
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-04)
 
 **2026-08-04 (CLIP CHOOSER GREEN + RENDERED — Send files / Receive):** ClipHomeView pushed (a1950c8,
 after fixing `public init`+internal-Invocation → made ClipHomeView internal). CI run 30950134985 GREEN:
