@@ -31,9 +31,10 @@ struct OShareRadarPicker: View {
     var body: some View {
         VStack(spacing: 0) {
             OShareSendHeader(onBack: onBack)
-            Spacer()
+            // radar is vertically CENTERED in the space under the header (matches the O+ shot).
+            Spacer(minLength: 0)
             radar
-            Spacer()
+            Spacer(minLength: 0)
         }
         .background(OShareColor.dialogSurface.ignoresSafeArea())
     }
@@ -78,8 +79,9 @@ struct OShareRadarPicker: View {
                 }
             }
         }
-        .frame(height: 380)
+        .frame(height: 420)
         .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
     }
 
     // peerAvatar — 76pt tinted circle with the short brand text, device name captioned under it.
@@ -99,6 +101,7 @@ struct OShareRadarPicker: View {
                 Text(peer.name).font(.system(size: 12))
                     .foregroundColor(OShareColor.shareAppText)
                     .lineLimit(1)
+                    .fixedSize()
             }
         }
         .buttonStyle(.plain)

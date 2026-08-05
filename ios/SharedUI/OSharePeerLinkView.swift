@@ -26,8 +26,12 @@ struct OSharePeerLinkView: View {
         VStack(spacing: 44) {
             ZStack {
                 // connectingHalo — soft expanding circle behind the pair while joining the hotspot.
+                // Centered behind the pair — the first CI render bulged right because the halo sat
+                // in the same ZStack alignment as the (wider) device row.
                 if phase == .connecting {
-                    Circle().fill(OShareColor.radarRing).frame(width: 230, height: 230)
+                    Circle().fill(OShareColor.radarRing)
+                        .frame(width: 230, height: 230)
+                        .offset(y: -14)   // align with the circles, not the captions below them
                 }
                 HStack(spacing: 10) {
                     device(short: "iPhone", caption: localName,
@@ -71,7 +75,16 @@ struct OSharePeerLinkView: View {
                     Text(short).font(.system(size: 12, weight: .semibold)).foregroundColor(fg)
                 }
             }
-            Text(caption).font(.system(size: 12)).foregroundColor(OShareColor.shareAppText).lineLimit(1)
+            // deviceCaption — full model name; O+ shows it complete, so allow 2 lines + shrink
+            // rather than truncating to "iPhone 1…" (first CI render clipped it).
+            Text(caption)
+                .font(.system(size: 12))
+                .foregroundColor(OShareColor.shareAppText)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 110)
         }
     }
 
