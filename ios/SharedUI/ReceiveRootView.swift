@@ -10,10 +10,33 @@ import SwiftUI
 
 struct ReceiveRootView: View {
     @StateObject private var coord: ReceiveCoordinator
+    /// Dismiss the receive screen. Without this the clip's receive cover was a DEAD END — it had no
+    /// back affordance at all, so the only exit was killing the clip (fable whole-flow review #1).
+    private let onClose: () -> Void
 
-    init(coordinator: ReceiveCoordinator) { _coord = StateObject(wrappedValue: coordinator) }
+    init(coordinator: ReceiveCoordinator, onClose: @escaping () -> Void = {}) {
+        _coord = StateObject(wrappedValue: coordinator)
+        self.onClose = onClose
+    }
 
     var body: some View {
+        ZStack(alignment: .topLeading) {
+            screen
+            // backChevron — plain dark "<" in a 44pt tap target, top-left; declines the offer (so the
+            // sender is told, rather than left hanging) and closes the receive cover.
+            Button(action: { coord.decline(); onClose() }) {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(OShareColor.shareAppText)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.leading, 8)
+        }
+    }
+
+    private var screen: some View {
         OShareReceiveScreen(state: coord.state,
                             onAccept: { Task { await coord.accept() } },
                             onDecline: { coord.decline() },

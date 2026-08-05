@@ -68,7 +68,8 @@ struct ClipHomeView: View {
             case .sending:
                 ClipSendingHost(coord: coord, peerName: invocation.name, onClose: dismissSending,
                                 onKeepSending: { dest = .picker })
-            case .receive: ReceiveRootView(coordinator: .forInvocation(invocation))
+            case .receive:
+                ReceiveRootView(coordinator: .forInvocation(invocation), onClose: { dest = nil })
             }
         }
     }

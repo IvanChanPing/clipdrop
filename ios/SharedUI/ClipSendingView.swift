@@ -188,6 +188,9 @@ struct ClipSendingView: View {
 /// transfer progresses; presented full-screen by ClipHomeView after the user picks photos.
 struct ClipSendingHost: View {
     @ObservedObject var coord: ClipSendCoordinator
+    /// Opens the App Store for the full app — wires the install card's "How to install?" link, which
+    /// was a no-op before (fable whole-flow review #7).
+    @Environment(\.openURL) private var openURL
     /// Recipient name for the O+ peer-link screens (waiting-to-accept / connecting).
     var peerName: String = ""
     var onClose: () -> Void
@@ -201,6 +204,7 @@ struct ClipSendingHost: View {
                         onRetry: { Task { await coord.startSending() } },
                         onClose: onClose,
                         offersInstall: coord.offersInstall,
+                        onHowToInstall: { openURL(AppLinks.fullApp) },
                         onKeepSending: onKeepSending,
                         peerName: peerName)
     }

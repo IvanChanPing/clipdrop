@@ -4,7 +4,7 @@ import Foundation
 /// (see docs/DECISIONS.md D-OQ2 / docs/NFC_FLOW_ROADMAP.md §B). The iPhone never picks a role — it
 /// obeys the URL. In BOTH modes the iPhone is the TCP client that dials `host:port` (the Android
 /// hotspot gateway, whose IP is always known); only the post-handshake data direction differs.
-enum ShareMode: String {
+enum ShareMode: String, Hashable {
     case recv   // Android RECEIVES, iPhone SENDS — the flagship no-install flow (today's behaviour)
     case send   // Android SENDS, iPhone RECEIVES — iPhone reads bytes after HELLO (receive sub-mode)
 }
@@ -13,7 +13,9 @@ enum ShareMode: String {
 /// https://<domain>/s?ssid=..&pass=..&host=..&port=..&code=..&name=..&mode=..&n=..&bytes=..
 /// `mode` defaults to `recv` (iPhone sends); `n`/`bytes` are the incoming-payload summary shown when
 /// the iPhone receives (mode=send). Mac-build-UNVERIFIED (written without an Xcode compile).
-struct Invocation: Equatable {
+// Hashable so SwiftUI can key a view on it — ClipApp uses `.id(inv)` to force a fresh
+// ClipHomeView/ClipSendCoordinator when a different invocation arrives (fable #6).
+struct Invocation: Equatable, Hashable {
     let ssid: String
     let pass: String
     let host: String

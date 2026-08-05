@@ -21,7 +21,11 @@ struct ClipApp: App {
                 case .launched(let inv):
                     // The clip's Send/Receive chooser (ClipHomeView): Send opens the photo picker, Receive
                     // starts the receive flow. Small on purpose (user steer 2026-08-04, not the full O+ app).
-                    ClipHomeView(invocation: inv)
+                    // .id(inv) rebuilds ClipHomeView — and therefore its @StateObject
+                    // ClipSendCoordinator — when a DIFFERENT invocation arrives. Without it SwiftUI
+                    // kept the view identity and the coordinator stayed bound to the FIRST QR's
+                    // host/ssid/code, so a second scan silently sent to the old peer (fable #6).
+                    ClipHomeView(invocation: inv).id(inv)
                 case .waiting:
                     WaitingView()
                 case .noActivity:
@@ -55,6 +59,15 @@ struct ClipApp: App {
     private func handle(_ url: URL) {
         if let inv = Invocation(url: url) {
             DiagLog.log("invocation parsed host=\(inv.host) port=\(inv.port) ssid=\(inv.ssid) name=\(inv.name)")
+            // A REPEAT of the same link (iOS re-delivers the universal link on every tap/scan) must
+            // NOT reset state — that would tear down an in-flight send. Only a genuinely different
+            // invocation re-launches. NOTE: full InvocationRouter phase routing (ready → commitGo,
+            // transferring → ignore) is still NOT wired into the clip — the clip has no TapSession
+            // yet; this only removes the destructive case. (fable #6, partial.)
+            if case .launched(let cur) = launch, cur == inv {
+                DiagLog.log("invocation repeat ignored (same link, run already active)")
+                return
+            }
             launch = .launched(inv)
         } else {
             let detail = Self.parseFailureDetail(url)
