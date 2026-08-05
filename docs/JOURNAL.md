@@ -1,6 +1,31 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Android planning)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, C-F resolved)
+
+**2026-08-05 (C-F RESOLVED — both directions, Android-send behind a disable flag):**
+Owner's decision: the final app does **both sending and receiving**, but Android-side sending is
+**gated behind a flag we can disable**. Consequences, now written into `docs/ANDROID_PLAN.md` C-F:
+- PROTOCOL v0 is UNCHANGED. Both directions are already expressible via the invocation URL's `mode`
+  field (`recv` = iPhone sends / `send` = iPhone receives), which the iOS side already parses.
+- Build order unchanged: the RECEIVE path ships first (it's the flagship no-install flow);
+  Android-send is built after, behind the flag.
+- Flag: one `BuildConfig.ANDROID_SEND_ENABLED` (release=false, debug=true) read through a SINGLE
+  `SendAvailability.kt` — mirroring the tracker-app's proven `BuildConfig.APPLE_ENABLED` +
+  `AppleAvailability.kt` pattern. No scattered inline BuildConfig checks (one path goes stale).
+- The "floating image + edge glow → flick up to send" gesture belongs to the Android-SEND path, so
+  it is flag-gated and NOT on the critical path for the first shippable build.
+- ONE-APP rule: one applicationId with a gated entry point — NOT a second launcher activity.
+
+**NEXT STEP:** nothing is blocked now. Start Android phase 0-3 from `docs/ANDROID_PLAN.md`: Gradle
+skeleton, then the pure-Kotlin protocol core (`ProtocolConstants` / `ControlFrame` / `ProtocolParser`
+/ `ProtocolWriter`) with JVM tests run against the existing executable spec
+`tools/test_protocol.py` + `tools/reference_receiver.py`. That work is direction-independent and
+needs no device. Apply corrections C-A (FINE_LOCATION is a required dangerous permission) and C-B
+(API 34 `foregroundServiceType="connectedDevice"`) when phases 4/9 land.
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-05, Android planning)
 
 **2026-08-05 (ANDROID PLAN drafted by gpt-oss-120b via Groq → `docs/ANDROID_PLAN.md`):**
 Ran the frozen PROTOCOL v0 + iOS state + the owner's UX direction through `openai/gpt-oss-120b`

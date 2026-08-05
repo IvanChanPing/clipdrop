@@ -274,7 +274,28 @@ rule". `onTaskRemoved` fires on task swipe, not on reboot; surviving a reboot ne
 `RECEIVE_BOOT_COMPLETED`. Separately — whether a hotspot receiver SHOULD auto-start on boot is a
 product question, not a given. Decide it deliberately.
 
-## C-F. The biggest unresolved DESIGN question the plan glosses over
+## C-F. RESOLVED 2026-08-05 by the owner — build BOTH directions, ship with Android-send OFF
+
+**Owner's decision:** the final app has **both sending and receiving**, but Android-side **sending
+is gated behind a flag we can disable**. Consequences:
+- **PROTOCOL v0 stays as-is** — no direction change, no re-spec. Both `mode=recv` (iPhone sends,
+  Android receives) and `mode=send` (Android sends, iPhone receives) are already expressible in the
+  invocation URL, and the iOS side already parses `mode`.
+- **Build order unchanged**: the RECEIVE path (phases 1-9) is the flagship no-install flow and ships
+  first. Android-send is built after, behind the flag, and can be switched off for a release without
+  ripping out code.
+- **Flag design** — follow the pattern already proven in the tracker-app (`BuildConfig.APPLE_ENABLED`
+  + a single `AppleAvailability.kt` owning `isEnabled` / `gateClick` / `applyDisabledLook`): one
+  `BuildConfig.ANDROID_SEND_ENABLED` (release=false, debug=true) read through ONE
+  `SendAvailability.kt`. Every entry point asks that object — never inline `if (BuildConfig…)`
+  scattered across composables, or one path goes stale while the others are updated.
+- **The "floating image + edge glow → flick up to send" gesture belongs to the Android-SEND path**,
+  so it is flag-gated and NOT on the critical path for the first shippable build. Phases 5-7 build
+  the receive UI (QR/NFC + consent sheet); the flick gesture becomes a later, separately-gated phase.
+- **ONE-APP rule applies**: one applicationId with the send entry point gated — NOT a second
+  launcher activity, NOT a separate app.
+
+### (original wording of the C-F concern, kept for context)
 PROTOCOL v0 has the **iPhone as sender, Android as receiver**. But the owner's requested UX —
 "the image floats with a glow after the first tap, then you flick it up and it sends" — is the
 **Android phone SENDING**. Those are different directions and v0's invocation URL has a `mode`
