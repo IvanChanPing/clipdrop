@@ -4,6 +4,8 @@
 
 - Update JOURNAL with green CI test+screenshot run, screenshot fidelity findings, and the ImageRenderer ScrollView/Lottie snapshot limitations
 
+- Updates the ClipDrop task journal with Phase 0 (Android fork builds green) state and the Phase 1 next step.
+
 ## 2026-08-04 — First CI compile verification GREEN (steps 4–5)
 - ParentApp is now the real O+ routing host; send stack (FileSender/HotspotJoiner/ClipSendCoordinator) moved to SharedCore; offersInstall flag.
 - Parent home = the O+ share/discovery panel (O+ has no launcher; per user steer, rebuilt from decompile).

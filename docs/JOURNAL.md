@@ -1,6 +1,28 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Fable fork plan)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Phase 0 GREEN)
+
+**2026-08-05 (PHASE 0 DONE — fork builds green):** VERIFIED: forked `bridge-share-direct` →
+`clipdrop/android/` (rsync, excluded build/.gradle/.git/apk/local.properties). Edited `build.gradle`
+(applicationId `com.clipdrop.app`, deleted the engine flavor block, `ENGINE="HOTSPOT"` in
+defaultConfig, `ANDROID_SEND_ENABLED` debug=true/release=false, added zxing+junit+org.json deps),
+`settings.gradle` (root `clipdrop-android`), `strings.xml` (app_name ClipDrop), wrote
+`local.properties` (sdk.dir=/opt/android-sdk). `src/` has ONLY `main` (no flavor source sets — safe
+to collapse). `./gradlew assembleDebug --no-daemon` → **BUILD SUCCESSFUL in 1m3s** (only warnings in
+pre-existing OverlayReceiver.kt). APK = `build/outputs/apk/debug/clipdrop-android-debug.apk` (9.2 MB),
+`aapt` confirms `package: name='com.clipdrop.app'`. Gradle 8.7, AGP 8.5.2, Kotlin 1.9.24, JDK 17,
+compileSdk 35, android-35 platform present, debug keystore present. GOTCHA: my post-build verify
+chain exited 1 (apk-path glob) so the bg task showed "failed" — the gradle build itself was green.
+
+**NEXT STEP:** Phase 1 — write the 8-file pure-Kotlin `com.clipdrop.proto` receiver core +
+JUnit suite, matching `tools/reference_receiver.py` byte-for-byte (constants, framing, sanitizer,
+META enforcement). Read reference_receiver.py + test_protocol.py + mimic_sender.py FIRST (in
+progress this turn), then write once. Gate: `./gradlew testDebugUnitTest --tests 'com.clipdrop.proto.*'`
+green incl. the mimic_sender.py interop test.
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-05, Fable fork plan)
 
 **2026-08-05 (SONNET-GRADE ANDROID FORK PLAN → `docs/ANDROID_FORK_PLAN.md`):**
 Fable (read-only planning agent) READ the BridgeShare source and produced a grounded, copy-this-in
