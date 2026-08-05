@@ -1,6 +1,29 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Phase 0 GREEN)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Phase 1 GREEN)
+
+**2026-08-05 (PHASE 1 DONE — protocol receiver core + JVM tests GREEN):** VERIFIED: wrote the 8-file
+pure-Kotlin `com.clipdrop.proto` receiver core (ClipDropProtocol, FrameIO, NameSanitizer, Meta/
+MetaParser, FileSink/DirectoryFileSink, ConsentGate/Auto/Latch, ClipDropSession, ClipDropServer),
+transcribed 1:1 from `tools/reference_receiver.py`. Wrote `ProtocolSessionTest` + `NameSanitizerTest`
+under src/test. `./gradlew testDebugUnitTest --tests 'com.clipdrop.proto.*'` → **BUILD SUCCESSFUL,
+20/20 tests pass** (NameSanitizerTest 7, ProtocolSessionTest 13, 0 failures/errors) — mirrors every
+test_protocol.py case (happy 3-file sha256, ERR:badcode, zero-file, out-of-order index, missing
+index/count, 5-bad-then-good retry, multibyte 255-byte cap, duplicate-name cap) PLUS additions
+(consent decline→ERR:declined, unsigned 0xFFFFFFFF length reject, bool size reject, non-string name
+reject) AND the `mimic_sender.py` interop test (ran for real — python3 present — server received
+files, sha256 matched). VERIFIED FACT: `testImplementation 'org.json:json'` correctly shadows the
+android.jar org.json stub in unit tests (Meta.kt uses org.json in main; no "Stub!" error).
+This is the frozen wire contract, 100% provable on this box; on-device transport still UNVERIFIED.
+
+**NEXT STEP:** Phase 2 — `ClipDropHostController` (reuse `HotspotConnection.startHost`), `InvocationUrl`
+(single LINK_DOMAIN TODO), `QrEncoder` (zxing), `ClipDropService` (ReceiveService FGS pattern),
+runtime-permission gate before `startLocalOnlyHotspot`. JVM-test the URL round-trip + newCode();
+hotspot itself is physical-phone-only (imelog `CLIPDROP hotspot: UP …`).
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-05, Phase 0 GREEN)
 
 **2026-08-05 (PHASE 0 DONE — fork builds green):** VERIFIED: forked `bridge-share-direct` →
 `clipdrop/android/` (rsync, excluded build/.gradle/.git/apk/local.properties). Edited `build.gradle`
