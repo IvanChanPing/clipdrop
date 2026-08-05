@@ -84,6 +84,19 @@ public enum OShareStrings {
     public static let sending = "Sending…"
     /// Completed-transfer heading — from the O+ Connect iOS web UI screenshots ("Transfer completed").
     public static let transferCompleted = "Transfer completed"
+    // — O+ Connect iOS send flow, VERBATIM from the real app's screens (user screenshots 2026-08-05) —
+    /// Nav title on every send-flow screen.
+    public static let sendFiles = "Send files"
+    /// Consent-wait headline (peer-link screen).
+    public static let waitingForRecipient = "Waiting for the recipient to accept"
+    /// Consent-wait subtitle.
+    public static let stayOnThisPage = "Stay on this page."
+    /// Hotspot-join subtitle under "Connecting…".
+    public static let connectingToHotspot = "You are connecting to the other party's hotspot."
+    /// Completed-screen primary button.
+    public static let done = "Done"
+    /// Completed-screen text link — start another send without leaving.
+    public static let keepSending = "Keep sending"
     /// `ios_intro_known`
     public static let gotIt = "Got it"
     /// `ios_intro_setting_link`

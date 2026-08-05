@@ -16,7 +16,7 @@ struct ClipHomeView: View {
     @State private var photoPicks: [PhotosPickerItem] = []
     @State private var showPhotos = false
 
-    private enum Dest: Int, Identifiable { case sending, receive; var id: Int { rawValue } }
+    private enum Dest: Int, Identifiable { case picker, sending, receive; var id: Int { rawValue } }
     @State private var dest: Dest?
 
     init(invocation: Invocation) {
@@ -49,15 +49,25 @@ struct ClipHomeView: View {
         // Present + start the send only AFTER the picker fully dismisses (showPhotos→false), to avoid the
         // present-while-dismissing SwiftUI flake; firing on showPhotos also re-triggers when the SAME items
         // are re-picked (onChange(photoPicks) would not) — fable review 2026-08-04.
+        // After the picker dismisses with picks, go to the O+ RECIPIENT PICKER (radar) — the send only
+        // starts once a device is tapped there (matches the real O+ "Send files" flow).
         .onChange(of: showPhotos) { presenting in
             guard !presenting, !photoPicks.isEmpty else { return }
             coord.picked(photoPicks)
-            dest = .sending
-            Task { await coord.startSending() }
+            dest = .picker
         }
         .fullScreenCover(item: $dest) { d in
             switch d {
-            case .sending: ClipSendingHost(coord: coord, onClose: dismissSending)
+            case .picker:
+                // radarPicker — concentric-ring device picker; the clip knows ONE peer (from the
+                // invocation URL) until real discovery lands, so it renders that single device.
+                OShareRadarPicker(localName: "iPhone",
+                                  peers: [RadarPeer(id: "peer", name: invocation.name, short: "device")],
+                                  onBack: dismissSending,
+                                  onSelect: { _ in dest = .sending; Task { await coord.startSending() } })
+            case .sending:
+                ClipSendingHost(coord: coord, peerName: invocation.name, onClose: dismissSending,
+                                onKeepSending: { dest = .picker })
             case .receive: ReceiveRootView(coordinator: .forInvocation(invocation))
             }
         }

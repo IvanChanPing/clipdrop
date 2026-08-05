@@ -41,6 +41,18 @@ final class ScreenshotTests: XCTestCase {
              ClipSendingView(state: OShareSendScreenState(panel: clipSendPanel, pickedCount: 1, phase: .transferring)))
         shot("00d-clip-sending-done-light",
              ClipSendingView(state: OShareSendScreenState(panel: clipSendPanel, pickedCount: 1, phase: .done)))
+        // O+ send-flow screens rebuilt from the real app's screenshots (2026-08-05).
+        shot("00e-clip-radar-picker-light",
+             OShareRadarPicker(localName: "iPhone 15 Pro", peers: [
+                RadarPeer(id: "1", name: "OnePlus 13", short: "1+", tint: OShareColor.radarPeerAlt),
+                RadarPeer(id: "2", name: "OPPO Find X8 Pro", short: "oppo"),
+             ]))
+        shot("00f-clip-waiting-accept-light",
+             OSharePeerLinkView(phase: .waitingAccept, localName: "iPhone 15 pro",
+                                peerName: "OPPO Find X8 Pro"))
+        shot("00g-clip-connecting-light",
+             OSharePeerLinkView(phase: .connecting, localName: "iPhone 15 pro",
+                                peerName: "OPPO Find X8 Pro"))
 
         // 01/02 home — the O+ share/discovery panel (ParentHomeView), light + dark
         shot("01-home-light", ParentHomeView())

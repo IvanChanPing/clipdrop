@@ -80,6 +80,16 @@ public enum OShareColor {
     public static let dialogSurface = dyn(light: 0xffff_ffff, dark: 0xff1e_1e1e)
     /// `coui_alert_dialog_content_text_color` #ff000000 — colors.xml:553 / _dark #ffffffff (colors.xml:554).
     public static let dialogContentText = dyn(light: 0xff00_0000, dark: 0xffff_ffff)
+    // — O+ send-flow radar/pair colours (from the REAL O+ Connect iOS screenshots, 2026-08-05).
+    //   Sampled from the screenshots, not the Android decompile (that flow is web UI) — flagged.
+    /// radarRing — soft grey concentric plate behind the device picker + the connecting halo.
+    public static let radarRing = dyn(light: 0x1400_0000, dark: 0x14ff_ffff)
+    /// radarSelfFill — light grey circle for THIS iPhone (picker centre / left device of the pair).
+    public static let radarSelfFill = dyn(light: 0xffe8_e8ed, dark: 0xff3a_3a3c)
+    /// radarPeerFill — near-black circle for an OPPO-style peer avatar.
+    public static let radarPeerFill = dyn(light: 0xff1c_1c1e, dark: 0xff48_484a)
+    /// radarPeerAlt — red peer avatar (the O+ shot shows OnePlus 13 in red).
+    public static let radarPeerAlt = fixed(0xffd0_2b2b)
 }
 
 /// O+ Connect dimensions (pt). Source: res/values/dimens.xml of the decompile

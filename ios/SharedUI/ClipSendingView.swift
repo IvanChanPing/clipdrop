@@ -19,6 +19,11 @@ struct ClipSendingView: View {
     var onClose: () -> Void = {}
     var offersInstall: Bool = true
     var onHowToInstall: () -> Void = {}
+    /// "Keep sending" on the completed screen — back to the picker for another send (O+ has this link).
+    var onKeepSending: () -> Void = {}
+    /// Recipient shown on the O+ peer-link screens (waiting-to-accept / connecting).
+    var peerName: String = ""
+    var localName: String = "iPhone"
 
     // receiverTile — the single Android target tile; its OShareTransferState drives the ring + status.
     private var transfer: OShareTransferState {
@@ -40,7 +45,17 @@ struct ClipSendingView: View {
                 switch state.phase {
                 case .done:   completed.transition(.opacity)
                 case .failed: failed.transition(.opacity)
-                default:      progress.transition(.opacity)
+                default:
+                    // O+ order: waiting-to-accept (consent) → connecting (hotspot) → progress ring.
+                    if state.waitingForSecondTap {
+                        OSharePeerLinkView(phase: .waitingAccept, localName: localName, peerName: peerName)
+                            .transition(.opacity)
+                    } else if transfer == .connecting || transfer == .pending {
+                        OSharePeerLinkView(phase: .connecting, localName: localName, peerName: peerName)
+                            .transition(.opacity)
+                    } else {
+                        progress.transition(.opacity)
+                    }
                 }
             }
             .animation(.easeInOut(duration: 0.35), value: state.phase)
@@ -50,23 +65,8 @@ struct ClipSendingView: View {
         .background(OShareColor.dialogSurface.ignoresSafeArea())
     }
 
-    // navHeader — back chevron (left) + centred "File transfer" title.
-    private var header: some View {
-        ZStack {
-            Text(OShareStrings.fileTransfer)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundColor(OShareColor.shareAppText)
-            HStack {
-                Button(action: onBack) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(OShareColor.shareAppText)
-                }
-                Spacer()
-            }
-        }
-        .padding(.horizontal, 16).padding(.top, 8).frame(height: 44)
-    }
+    // navHeader — shared O+ send-flow bar: back chevron + centred "Send files" (matches the real app).
+    private var header: some View { OShareSendHeader(onBack: onBack) }
 
     // progressRing — grey full-circle track + blue rounded-cap arc trimmed to progress, big "NN %"
     // centred; bold status line ("Sending…"/"Connecting…") + grey "N files in total" subtitle.
@@ -154,11 +154,18 @@ struct ClipSendingView: View {
                 OShareButton(OShareStrings.clipTryAgain, fillWidth: true, action: onRetry)
             }
         case .done:
-            if offersInstall && state.showInstallOffer {
-                OShareInstallOfferCard(onHowToInstall: onHowToInstall)
-            } else {
-                // doneButton — blue capsule; dismisses back to the chooser.
-                OShareButton(OShareStrings.gotIt, fillWidth: true, action: onClose)
+            // O+ completed screen: blue "Done" capsule + a "Keep sending" text link under it.
+            VStack(spacing: 14) {
+                OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
+                Button(action: onKeepSending) {
+                    Text(OShareStrings.keepSending)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(OShareColor.primary)
+                }
+                .buttonStyle(.plain)
+                if offersInstall && state.showInstallOffer {
+                    OShareInstallOfferCard(onHowToInstall: onHowToInstall)
+                }
             }
         default:
             // cancelPill — white rounded pill (O+ web "Cancel"); aborts the in-flight send.
@@ -181,7 +188,11 @@ struct ClipSendingView: View {
 /// transfer progresses; presented full-screen by ClipHomeView after the user picks photos.
 struct ClipSendingHost: View {
     @ObservedObject var coord: ClipSendCoordinator
+    /// Recipient name for the O+ peer-link screens (waiting-to-accept / connecting).
+    var peerName: String = ""
     var onClose: () -> Void
+    /// "Keep sending" — return to the recipient picker for another send (O+ completed screen).
+    var onKeepSending: () -> Void = {}
 
     var body: some View {
         ClipSendingView(state: coord.state,
@@ -189,7 +200,9 @@ struct ClipSendingHost: View {
                         onCancel: { coord.cancel() },
                         onRetry: { Task { await coord.startSending() } },
                         onClose: onClose,
-                        offersInstall: coord.offersInstall)
+                        offersInstall: coord.offersInstall,
+                        onKeepSending: onKeepSending,
+                        peerName: peerName)
     }
 }
 
