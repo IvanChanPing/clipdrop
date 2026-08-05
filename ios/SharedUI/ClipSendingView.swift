@@ -37,13 +37,13 @@ struct ClipSendingView: View {
             Spacer()
             // ring transforms into the check on completion — crossfade (tween, not a physics spec).
             ZStack {
-                if state.phase == .done {
-                    completed.transition(.opacity)
-                } else {
-                    progress.transition(.opacity)
+                switch state.phase {
+                case .done:   completed.transition(.opacity)
+                case .failed: failed.transition(.opacity)
+                default:      progress.transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.35), value: state.phase == .done)
+            .animation(.easeInOut(duration: 0.35), value: state.phase)
             Spacer()
             bottom.padding(.horizontal, 24).padding(.bottom, 32)
         }
@@ -91,10 +91,35 @@ struct ClipSendingView: View {
                 Text(transfer == .connecting ? OShareStrings.connecting : OShareStrings.sending)
                     .font(.system(size: 26, weight: .semibold))
                     .foregroundColor(OShareColor.shareAppText)
-                Text(fileCount("in total"))
-                    .font(OShareFont.panelSubtitle)
+                // tapAgainHint (#3) — O+ "hold near the other device to send" while blocked on consent.
+                if state.waitingForSecondTap {
+                    Text(OShareStrings.clipTapAgainHint)
+                        .font(OShareFont.panelSubtitle)
+                        .foregroundColor(OShareColor.helpUsage)
+                        .multilineTextAlignment(.center)
+                } else {
+                    Text(fileCount("in total"))
+                        .font(OShareFont.panelSubtitle)
+                        .foregroundColor(OShareColor.helpUsage)
+                }
+            }
+        }
+    }
+
+    // failedState (#4) — neutral X/! ring + a headline reflecting WHY: "Canceled" vs "Disconnected"/reason.
+    private var failed: some View {
+        let canceled = transfer == .canceled
+        return VStack(spacing: 40) {
+            ZStack {
+                Circle().stroke(OShareColor.helpUsage, lineWidth: 6).frame(width: 120, height: 120)
+                Image(systemName: canceled ? "xmark" : "exclamationmark")
+                    .font(.system(size: 54, weight: .semibold))
                     .foregroundColor(OShareColor.helpUsage)
             }
+            Text(canceled ? OShareStrings.canceled
+                          : (transfer.statusText.isEmpty ? OShareStrings.disconnected : transfer.statusText))
+                .font(.system(size: 26, weight: .semibold))
+                .foregroundColor(OShareColor.shareAppText)
         }
     }
 
@@ -121,8 +146,13 @@ struct ClipSendingView: View {
     @ViewBuilder private var bottom: some View {
         switch state.phase {
         case .failed:
-            // retryButton — blue capsule; re-runs the send.
-            OShareButton(OShareStrings.clipTryAgain, fillWidth: true, action: onRetry)
+            if transfer == .canceled {
+                // doneButton (#5) — a deliberate cancel returns to the chooser, not a retry.
+                OShareButton(OShareStrings.gotIt, fillWidth: true, action: onClose)
+            } else {
+                // retryButton — blue capsule; re-runs the send.
+                OShareButton(OShareStrings.clipTryAgain, fillWidth: true, action: onRetry)
+            }
         case .done:
             if offersInstall && state.showInstallOffer {
                 OShareInstallOfferCard(onHowToInstall: onHowToInstall)
