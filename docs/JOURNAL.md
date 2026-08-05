@@ -1,6 +1,41 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, C-F resolved)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Fable fork plan)
+
+**2026-08-05 (SONNET-GRADE ANDROID FORK PLAN → `docs/ANDROID_FORK_PLAN.md`):**
+Fable (read-only planning agent) READ the BridgeShare source and produced a grounded, copy-this-in
+fork plan. Key VERIFIED discoveries (file+line cited in the plan):
+- Fork target `bridge-share-direct` already has a REAL `HotspotConnection.startHost` doing
+  `WifiManager.startLocalOnlyHotspot` (not a stub), an `engine` flavor incl. `hotspot`, ALL required
+  perms + `foregroundServiceType="connectedDevice"` + `RECEIVE_BOOT_COMPLETED`, a `BootReceiver`, a
+  `ReceiveService` FGS pattern, a `BridgeRadioCoordinator` + radio-helper, and a `DiagLog.java` that
+  ALREADY implements the imelog constraint (bounded queue, validated-Network bind, X-Device) — only
+  ENDPOINT (L45) + DEFAULT_ENABLED (L51) need changing.
+- BridgeShare's live wire is SHAREit HTTP (`ShareHttpServer` :2999); its `proto/BSHR` framing is dead
+  code; NEITHER is PROTOCOL v0 → the ClipDrop receiver is written FRESH.
+- No Compose / no coroutines in the fork; core is blocking threads (matches reference receiver).
+- **Fork strategy DECIDED**: copy to `clipdrop/android/`, new `applicationId com.clipdrop.app`, keep
+  `namespace com.bridge.share`, delete the flavor dimension, hard-code `ENGINE=HOTSPOT`. NOT a 4th
+  flavor (would ship a 2nd launcher app — ONE-app rule). Must keep the debug keystore (radio-helper
+  signature bind).
+- 7 phases with exact file paths/signatures + per-phase acceptance gates. Phase 1 (pure-Kotlin
+  `com.clipdrop.proto`, 8 files) is 100% JVM-verifiable here against `tools/test_protocol.py`
+  (green this session) + a `mimic_sender.py` interop JUnit test.
+- Answer to "is it Sonnet-grade?": YES for phases 0–1 (buildable + provable on this box); device
+  phases 2–6 are exact on files but carry a per-item imelog line so ONE physical run closes each.
+- Honest gaps flagged IN the plan: invocation-URL domain NOT FOUND (placeholder + TODO); the
+  `mode=send` reply choreography NOT FOUND (Sonnet must read `ReceiveCoordinator.swift` +
+  `ReceiveByteSource.swift` first); Compose-compiler↔Kotlin version pairing UNVERIFIED (resolves at
+  first gradle run); iPhone-reads-Android-HCE-NDEF UNVERIFIED (may ship QR-only).
+
+**NEXT STEP:** user's call to start building. Day-1 = Phase 0 (fork copy + `applicationId`/flavor
+edits + `assembleDebug` green) then Phase 1 (the 8-file `com.clipdrop.proto` core + JUnit suite
+mirroring `test_protocol.py` + the python interop test → `./gradlew testDebugUnitTest` green). All
+direction-independent and device-free.
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-05, C-F resolved)
 
 **2026-08-05 (C-F RESOLVED — both directions, Android-send behind a disable flag):**
 Owner's decision: the final app does **both sending and receiving**, but Android-side sending is
