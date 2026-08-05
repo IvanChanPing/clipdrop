@@ -1,6 +1,67 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05)
+## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Android planning)
+
+**2026-08-05 (ANDROID PLAN drafted by gpt-oss-120b via Groq → `docs/ANDROID_PLAN.md`):**
+Ran the frozen PROTOCOL v0 + iOS state + the owner's UX direction through `openai/gpt-oss-120b`
+(`/root/.claude/skills/ask-groq/ask_groq.py`, `--reasoning medium --max-tokens 12000`). Its 12-phase
+plan is saved verbatim, with a **CORRECTIONS** section appended. **Do not follow the plan without
+reading the corrections** — six issues, three of them VERIFIED-wrong:
+- **C-A VERIFIED WRONG**: plan says LocalOnlyHotspot needs no runtime permission. AOSP source
+  (`packages/modules/Wifi` → `WifiManager.java` ~L5980) reads
+  `@RequiresPermission(allOf = {CHANGE_WIFI_STATE, ACCESS_FINE_LOCATION, NEARBY_WIFI_DEVICES},
+  conditional = true)` + javadoc "callers without the permissions will trigger a SecurityException".
+  FINE_LOCATION is dangerous and IS required.
+- **C-B GAP (verified)**: no mention of the Android 14 / API 34 `android:foregroundServiceType`
+  requirement. Needs `connectedDevice` + `FOREGROUND_SERVICE_CONNECTED_DEVICE` or the service
+  won't start on 34+.
+- **C-C RULE VIOLATION**: plan's diagnostics end in `adb pull` + a non-existent
+  `logs.clipdrop.com`. Must use the existing imelog collector (auto-upload, bounded queue).
+- **C-D**: `adb shell settings put clipdrop float_ms` is invalid (no such namespace) → use the
+  polled live `config.json` pattern.
+- **C-E**: `onTaskRemoved` ≠ reboot survival (needs `RECEIVE_BOOT_COMPLETED`); and whether it
+  SHOULD auto-start on boot is an undecided product question.
+- **C-F — THE BLOCKER**: PROTOCOL v0 has iPhone=sender / Android=receiver, but the owner's
+  "flick the image up to send" UX is the **Android sending**. The invocation URL already has a
+  `mode` field (`recv`/`send`) the iOS side parses. Which direction the flick drives is UNDECIDED
+  and changes what phases 5-7 build.
+
+**NEXT STEP:** settle **C-F** with the owner (flick-up = Android→iPhone `mode=send`, or just
+"arm hotspot + show QR" on the existing iPhone→Android path). Everything else in the Android plan
+is buildable once that's fixed; the day-one item (pure-Kotlin protocol parser + JVM tests against
+`tools/test_protocol.py`) is direction-independent and can start immediately either way.
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-05, later)
+
+**2026-08-05 (C2 + C6 FIXED, radar widened — CI run 30976616601 green on 90f401c):**
+- **C2 FIXED** (was: every picked file pulled through `Data` in RAM → App Clip jetsam risk on big
+  videos). New `StagedPickerFile: Transferable` in `ClipSendCoordinator.swift` uses
+  `FileRepresentation(contentType: .item)`; the importing closure copies `received.file`
+  disk-to-disk, so RAM stays flat. **API shape VERIFIED 2026-08-05** from Apple's Transferable docs
+  + a working sample (`FileRepresentation(contentType:exporting:importing:)`, URL at
+  `received.file`, destination must not already exist). The old `Data` path is kept as an explicit
+  FALLBACK because whether PhotosPicker vends `.item` for every asset type is **device-UNVERIFIED**;
+  DiagLog prints `staged via file-url` vs `staged via data-fallback` so one device run settles it.
+  Document-picker path now uses `FileManager.copyItem` + `fileSize(at:)` instead of
+  `Data(contentsOf:)` + write.
+- **C6 FIXED** (was: ring could read 100% while bytes were still in flight, because `sentBytes`
+  counts `.contentProcessed` = bytes NWConnection accepted, NOT bytes the receiver stored). Ring is
+  now capped at 99; 100%/`.done` only after `finish()` gets the DONE OK. A true delivered-byte
+  count would need per-file ACKs in PROTOCOL v0 — NOT done, and the Android receiver doesn't exist yet.
+- **Radar widened**: dropped the 16pt horizontal padding, height 420→460, so the outer ring runs
+  near edge-to-edge like the O+ shot. **VERIFIED by viewing the CI render.**
+- **NOT done, deliberately:** the connecting halo is still a flat grey circle. The O+ screenshot
+  isn't clear enough to tell whether it's flat or a soft gradient, and guessing was refused.
+
+**NEXT STEP:** user's call — (a) the O+ completed-screen shot + the halo treatment (needs a clearer
+reference), or (b) start the Android side: BridgeShare UI + the superdrop/namedrop tap animation,
+then the O+-style floating image with edge glow that you flick up to send.
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-05)
 
 **2026-08-05 (O+ SEND FLOW BUILT + FIRST RENDER REVIEWED; fable #1/#6/#7 closed):**
 The invented chooser→ring flow is REPLACED by the real O+ send flow, rebuilt from the user's 8
