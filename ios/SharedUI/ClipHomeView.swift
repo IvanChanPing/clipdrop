@@ -27,15 +27,14 @@ struct ClipHomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             Spacer()
-            // airDropGlyphBackdrop — LARGE AirDrop broadcast mark, centered, with the subtitle laid OVER
-            // it (glyph sits BEHIND the text, per user steer 2026-08-04).
-            ZStack {
-                AirDropGlyph().frame(width: 240, height: 240)
-                // subtitle — one-line hint (COINED, flagged: no O+ source for the chooser).
-                Text("Send or receive files")
-                    .font(OShareFont.panelSubtitle)
-                    .foregroundColor(OShareColor.helpUsage)
-            }
+            // airDropGlyph — LARGE AirDrop broadcast mark, centered, with the subtitle UNDER it
+            // (user steer 2026-08-05: text below the icon, not overlaid).
+            AirDropGlyph().frame(width: 220, height: 220)
+            // subtitle — one-line hint under the icon (COINED, flagged: no O+ source for the chooser).
+            Text("Send or receive files")
+                .font(OShareFont.panelSubtitle)
+                .foregroundColor(OShareColor.helpUsage)
+                .padding(.top, 20)
             Spacer()
             HStack(spacing: 12) {
                 // chooseFilesButton — blue capsule; opens the system photo picker IMMEDIATELY (no interstitial).

@@ -20,10 +20,16 @@ All integers big-endian. All text UTF-8.
 ## Sequence
 1. **HELLO** — sender sends one control frame: ascii `HI:<code>` (e.g. `HI:428913`). `<code>` is the
    one-time code carried in the App Clip invocation URL and shown/known to the receiver.
-2. **HELLO reply** — receiver sends one control frame:
-   - `OK`  → code accepted, proceed.
-   - `ERR:badcode` → code rejected; both sides close. (Wrong code is rejected here with zero file bytes
-     transferred.)
+2. **HELLO reply** — receiver sends one control frame. **The reply is DEFERRED until the recipient
+   CONSENTS** (accepts on-screen / makes the confirming second NFC tap — the O+ "hold near to send"
+   step). The sender blocks up to 120 s (`helloReplyTimeout`) and shows its waiting state meanwhile:
+   - `OK`  → code accepted AND recipient consented; proceed.
+   - `ERR:badcode` → code rejected (checked IMMEDIATELY, before waiting for consent); both sides close,
+     zero file bytes transferred.
+   - `ERR:declined` → code was valid but the recipient declined (or the consent timed out); both sides
+     close, nothing transferred.
+   This consent gate is NORMATIVE: the receiver MUST NOT send the HELLO `OK` until the recipient has
+   accepted — never auto-`OK` on connect — or the consent step is lost.
 3. **Per file** (repeated 0..count times), sender sends:
    - a **META** control frame = UTF-8 JSON, then
    - the file's **raw `size` bytes**.
@@ -80,7 +86,9 @@ All integers big-endian. All text UTF-8.
 ```
 set a read timeout on the connection
 read HELLO control frame (N ≤ 64 KiB); if payload != "HI:"+expected_code: send "ERR:badcode"; close.
-send "OK"
+WAIT for the recipient to accept (on-screen / second NFC tap). if declined or consent times out:
+    send "ERR:declined"; close.                # the CONSENT GATE — do not skip
+send "OK"                                      # only AFTER consent — never auto-OK on connect
 loop:
     read 4-byte length N
     if N == 0:                             # DONE

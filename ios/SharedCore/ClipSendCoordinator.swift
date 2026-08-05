@@ -122,8 +122,11 @@ final class ClipSendCoordinator: ObservableObject {
         // Stage each pick to a temp file BEFORE joining the hotspot (iCloud originals need internet).
         var staged: [StagedFile] = []
         defer { for f in staged { try? FileManager.default.removeItem(at: f.url) } }
+        // C2 (known limit, fable 2026-08-05): loadTransferable(Data)/Data(contentsOf:) buffer each whole
+        // file in RAM — large videos risk App Clip jetsam; a streaming PhotosPicker path is a v1 follow-up.
         var skipped = 0
         for (i, item) in picks.enumerated() {
+            if cancelRequested { DiagLog.log("cancelled during staging"); setTile(.canceled); return }
             DiagLog.log("staging \(i + 1)/\(picks.count)")
             let type = item.supportedContentTypes.first
             let ext = type?.preferredFilenameExtension ?? "jpg"
@@ -156,6 +159,7 @@ final class ClipSendCoordinator: ObservableObject {
             staged.append(StagedFile(url: temp, size: Int64(data.count), ext: ext, mime: "application/octet-stream"))
         }
         guard !staged.isEmpty else { DiagLog.log("no files loaded"); setTile(.disconnected); return }
+        if cancelRequested { DiagLog.log("cancelled before hotspot join"); setTile(.canceled); return }
 
         // Join the Android hotspot.
         DiagLog.log("joining ssid=\(invocation.ssid)")

@@ -2,6 +2,15 @@
 
 ## CURRENT STATE / NEXT STEP  (rewritten 2026-08-04)
 
+**2026-08-04 (CLIP CHOOSER GREEN + RENDERED — Send files / Receive):** ClipHomeView pushed (a1950c8,
+after fixing `public init`+internal-Invocation → made ClipHomeView internal). CI run 30950134985 GREEN:
+App Clip + parent both compile; screenshot captured + sent. VIEWED: "ClipDrop" title + "Send or receive
+files" + blue **Send files** capsule + **Receive** borderless — clean (title mid-screen, buttons pinned
+bottom; could tighten spacing later). Send→picker→recipient-select+progress; Receive→connect/accept+progress
+(existing screens). **NEXT STEP: user feedback on the chooser (layout tweak?), then wire + screenshot the
+next screens in the flow (send recipient-select+progress; receive connect+progress) so the whole path is
+visible. Also pending: real-app simctl screenshots for the ScrollView/Lottie screens (tiles + animations).**
+
 **2026-08-04 (CLIP FLOW settled — chooser → connection → progress; NOT pushed, awaiting confirm):** User
 refined: the clip is a SMALL Send/Receive app (built ClipHomeView chooser in ios/SharedUI, uncommitted).
 FULL FLOW both directions END on the progress circle: **Send:** chooser → tap Send → system photo picker →
@@ -479,3 +488,15 @@ VERIFIED (read this session): decompiled OnePlus Share at /root/agent-work/proje
 
 ### 2026-08-04 — Fable review of Opus UI batch (OShareUIState/OShareDeviceTile/Tokens/Strings/UX_SOURCE §4)
 Verdict: statically compile-clean, no blockers. Findings (full list in review reply): (1) real glyph/plate PDFs ALREADY in Assets.xcassets (manifest rows 22-31) — SF-Symbol placeholder premise stale; fix glyphAsset seam by rendering real assets in the tile; (2) plate 53pt derivation invented — use deviceIconWidth-2*deviceIconPadding=52; (3) unflagged invented opacity 0.12 + glyph 24pt; (4) done→"100% received" = defensible stand-in, flag as such; (5) OShareReceiveScreenState.transfer duplicates tile transfer — pick one source of truth; (6) UX_SOURCE §6 asset list stale. statusText all 6 §4 strings correct; TapPhase↔SendPhase 1:1 verified; GAP-2 strings verified vs strings.xml:118/264/282.
+
+## 2026-08-04 — Fable review: connect+transfer vs O+ choreography
+VERIFIED (from PROTOCOL.md + FileSender/HotspotJoiner/ClipSendCoordinator as pasted in-session):
+- Order matches O+ skeleton (descriptor→join→consent→transfer→ack); missing steps: versionNegotiation, manifest-based consent (OFFER/ACCEPT), status/progress feedback. Push-vs-pull role inversion is deliberate.
+- C1 Spec divergence: deferred HELLO reply (Route 0 second-tap, 120s) implemented in FileSender but ABSENT from PROTOCOL.md's normative receiver algorithm — Android receiver built from spec would reply instantly, consent gate vanishes.
+- C2 Staging buffers whole files in RAM (loadTransferable Data / Data(contentsOf:)) — App Clip jetsam risk on large files.
+- C3 No stall watchdog on the transfer loop (only connect 20s / HELLO 120s / replies 30s).
+- C4 cancelRequested never checked in staging loops (sender nil then) — cancel during staging proceeds to hotspot+send.
+- C5 User cancel during connect throws SendError.timeout ("Timed out").
+- C6 Progress counts .contentProcessed (buffered) bytes, not delivered.
+Suggestions: OFFER step w/ manifest before consent; hotspot-join timeout; verify NEHotspotConfiguration App Clip entitlement (Mac-build-UNVERIFIED); SSID check (NEHotspotNetwork.fetchCurrent) since requiredInterfaceType pins type not network; UTType-derived mime for Files picks.
+NEXT STEP: fix C1 (spec the deferred reply in PROTOCOL.md) before Android receiver work; then C2-C5 in FileSender/coordinator.

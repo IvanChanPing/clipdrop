@@ -31,6 +31,8 @@ final class FileSender {
     // One serial queue: stateUpdateHandler, timeout blocks, and cancel delivery are mutually
     // serialized, so the one-shot flags below need no lock.
     private let queue = DispatchQueue(label: "clipdrop.sender")
+    /// Set on `queue` by cancel(); lets the connect handler tell a user abort from a timeout (C5).
+    private var userCancelled = false
 
     /// PROTOCOL v0 HELLO-reply timeout. Long because — per docs/DECISIONS.md D-OQ2 (Route 0) — the
     /// Android receiver withholds the HELLO reply until the SECOND NFC tap ("go"). Other replies
@@ -59,7 +61,7 @@ final class FileSender {
         final class Once: @unchecked Sendable { var done = false }  // all access on the serial `queue`
         let once = Once()
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-            conn.stateUpdateHandler = { [weak conn] state in
+            conn.stateUpdateHandler = { [weak conn, weak self] state in
                 switch state {
                 case .ready:
                     guard !once.done else { return }
@@ -73,12 +75,13 @@ final class FileSender {
                     conn?.stateUpdateHandler = nil
                     DiagLog.log("connect failed \(String(describing: e))")
                     cont.resume(throwing: e)
-                case .cancelled:                     // only our timeout cancels during connect
+                case .cancelled:                     // our timeout OR a user cancel (C5)
                     guard !once.done else { return }
                     once.done = true
                     conn?.stateUpdateHandler = nil
-                    DiagLog.log("connect cancelled timeout")
-                    cont.resume(throwing: SendError.timeout)
+                    let userAbort = self?.userCancelled ?? false
+                    DiagLog.log("connect ended cancelled userAbort=\(userAbort)")
+                    cont.resume(throwing: userAbort ? SendError.cancelled : SendError.timeout)
                 case .waiting(let e):
                     DiagLog.log("connect waiting \(String(describing: e))")
                 default:
@@ -122,6 +125,7 @@ final class FileSender {
     /// the partially-written one is discarded — there is no session rollback.
     func cancel() {
         DiagLog.log("send cancelled by user")
+        queue.async { self.userCancelled = true }   // read on the serial queue by the connect handler
         conn.cancel()
     }
 
@@ -133,7 +137,12 @@ final class FileSender {
         try await sendData(frame)
     }
 
-    private func sendData(_ data: Data) async throws {
+    /// Per-send stall watchdog (C3): if a chunk/frame send doesn't complete in `timeout` (receiver
+    /// stalled or a backpressure hang), cancel the connection so the send unwinds instead of hanging.
+    private func sendData(_ data: Data, timeout: TimeInterval = 30) async throws {
+        let killer = DispatchWorkItem { [weak conn] in conn?.cancel() }
+        queue.asyncAfter(deadline: .now() + timeout, execute: killer)
+        defer { killer.cancel() }
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             conn.send(content: data, completion: .contentProcessed { error in
                 if let error { cont.resume(throwing: error) } else { cont.resume() }
