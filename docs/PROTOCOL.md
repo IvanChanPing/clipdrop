@@ -119,7 +119,116 @@ and a bad-code-then-good-code retry proving the listener stays up. That harness 
 spec the Android receiver is
 tested against.
 
-## v1 (future, not implemented)
-HELLO becomes `CDP1:` and the raw code no longer travels — a TLS-PSK handshake (PSK =
-HKDF-SHA256(code, salt, ssid)) authenticates; add per-file sha256 in META + a per-file `FILE_OK` ACK
-and an `OFFER`/`ACCEPT` step. See IOS_IMPL_PLAN item 18.
+# ClipDrop wire protocol — v1 (authenticated-encryption, map-first)
+
+**Status:** byte-exact SPEC + golden vectors. No production code implements it yet; per master plan §15 this
+map is frozen BEFORE implementation. This SUPERSEDES the earlier "v1 = TLS-PSK" note (that idea is dropped):
+v1 is **application-layer authenticated encryption over the same TCP transport**, mandatory on every control /
+metadata / data / ack / DONE frame, because the link layer (WPA/NAN) is defense-in-depth only.
+
+## v1 suite (FROZEN 2026-08-12)
+
+`suite_id = 0x0001` = **X25519 (ephemeral ECDH) + HKDF-SHA256 + ChaCha20-Poly1305**, per-direction counter
+nonces. iOS = CryptoKit (`Curve25519.KeyAgreement`, `HKDF<SHA256>`, `ChaChaPoly`, all first-party — no
+third-party crypto in the App Clip). Android = **JCA `Cipher.getInstance("ChaCha20-Poly1305")` with an explicit
+12-byte nonce** — NOT Tink's high-level `Aead` (it refuses caller-supplied nonces and prepends a 5-byte key tag,
+which breaks counter nonces). Rationale + rejected alternatives (Secure-Enclave P-256, Noise, HPKE-for-session):
+`reference_clipdrop_protocol_v1_crypto_2026_08_12`. Executable spec: `tools/protocol_v1_vectors.py`.
+
+Authentication semantics (state honestly): **Android is authenticated to iOS** — its ephemeral X25519 public key
+rides the out-of-band Tap-1 URL + BLE proof, and only the private-key holder can complete the ECDH and produce
+valid AEAD frames. **iOS is cryptographically anonymous** (inherent to the no-install flow); the receiver-side
+Accept UI is the mitigation. v1 does NOT claim mutual auth.
+
+## Canonical encoding (pin these — cross-platform interop killers)
+
+- **Every field is length-prefixed binary:** `uint32_be(len) || raw_bytes`. A transcript/AAD tuple is the ordered
+  concatenation of such fields. NEVER JSON for transcript/AAD (key order, whitespace, unicode normalization
+  diverge across platforms). All lengths/counters big-endian.
+- **X25519 keys = raw 32-byte** RFC 7748 representation (CryptoKit `rawRepresentation` / `public_bytes_raw`).
+  No SPKI/DER/PEM/X9.63 anywhere. Reject wrong length and an all-zero shared secret (low-order point).
+
+## Key schedule
+
+```
+th  = SHA256( canon( "clipdrop-v1", suite_id, sid, attemptId, transport,
+                     tap1UrlBytes, androidEphPub, iosEphPub, androidNonce, iosNonce ) )
+prk = HKDF-Extract( salt = th, IKM = ECDH(iosEphPriv, androidEphPub) )
+```
+Each key/nonce-prefix is a separate labeled expand, `info = canon("clipdrop-v1", suite_id, <purpose>)` (version +
+suite bound into every label ⇒ keys are automatically independent per sid/attempt/transport):
+
+| key | purpose label | len |
+|---|---|---|
+| `K_c2s`  | `key ios->android`   | 32 | iOS→Android payload/control |
+| `K_s2c`  | `key android->ios`   | 32 | Android→iOS acks |
+| `K_boot` | `key bootstrap`      | 32 | one-shot WKWebView bootstrap body (same suite; NOT HPKE) |
+| `K_conf_ios` / `K_conf_and` | `confirm ios` / `confirm android` | 32 | handshake finished-confirmations |
+| `NP_c2s` / `NP_s2c` / `NP_boot` | `nonce-prefix …` | 4 | per-direction nonce prefixes |
+
+**Nonce** (12 B) = `NP_dir (4 B) || uint64_be(counter)`, counter from 0, strictly monotonic per key/direction.
+Receiver prechecks the counter (reject duplicate/out-of-window/overflow) BEFORE decrypting, and advances replay
+state only AFTER successful authentication. Hard-fail on counter overflow; never wrap or reset without fresh keys.
+
+## Frame format
+
+`AEAD_seal(key = K_dir, nonce = NP_dir||counter, aad = canon("<dir>", frameType, counter, plaintextLen, th), pt)`
+→ on the wire: **`ciphertext || 16-byte tag`** only. The nonce is reconstructed from (direction, counter), never
+serialized; never use CryptoKit's `.combined` form. Frame types: `HELLO 0x01`, `CHALLENGE 0x02`, `READY 0x03`,
+`OFFER 0x04`, `ACCEPT 0x05`, `META 0x06`, `DATA 0x07`, `FILE_OK 0x08`, `DONE 0x09`, `OK 0x0A`, `ERR 0x0B`.
+
+## Connection transcript (order is normative — master plan §15)
+
+1. Transport ready. 2. iOS→ `HELLO` {version, sid, attemptId, role `ios-sender`, transcript proof}. 3. Android
+verifies proof → `CHALLENGE`/`READY` or exact `ERR`. 4. iOS→ `OFFER` {file count, total bytes, per-file
+name/MIME/size/**sha256**}. 5. Android validates bounds, shows Accept/Decline. 6. Android withholds `ACCEPT`
+until the user accepts (the consent gate). 7. iOS→ per file `META` then exactly `size` DATA bytes. 8. Android
+streams to a pending MediaStore row while hashing. 9. Android→ `FILE_OK` only after hash matches + commit. 10.
+iOS→ `DONE` after every `FILE_OK`. 11. Android→ final `OK` after expected count/bytes verified. 12. Both close.
+Encrypted `server_finished`/`client_finished` confirmations (under `K_conf_*`) MUST validate before any app frame.
+
+## Bootstrap body (hotspot branch, ≤4 KB, one-shot)
+
+POST `/clipdrop/v1/bootstrap` body = `version(1) || attemptId(4) || nonce(12 = NP_boot||counter) ||
+AEAD_seal(K_boot, nonce, aad = canon("boot", attemptId, th), plaintext)`. Plaintext = `canon(sid, listenerPort,
+bootstrapToken, transcriptBinding)`. Android decrypts under `K_boot`, validates session/attempt/nonce/TTL,
+derives the iPhone address from the accepted HTTP socket source only, consumes atomically, returns `202` once.
+
+## Downgrade / fail-closed
+
+`version || suite_id` is inside BOTH `th` and every HKDF `info`. A peer that offers a different version/suite
+derives different keys, so every frame fails AEAD — fail-closed falls out of the key schedule, not a skippable
+comparison. No silent downgrade to v0/plaintext.
+
+## Golden vectors (real, generated by `tools/protocol_v1_vectors.py --check`)
+
+Fixed test inputs (NOT secrets — they only pin the format): `iosEphPriv = 00..1f`, `androidEphPriv = 20..3f`,
+`sid = 0123456789abcdef0123456789abcdef`, `attemptId = 00000001`, `transport = "hotspot"`,
+`iosNonce = 0xA1×32`, `androidNonce = 0xB2×32`, `tap1UrlBytes = "https://clip.example/s?sid=0123456789abcdef&aq=1"`.
+
+```
+ios_eph_pub  8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f
+and_eph_pub  358072d6365880d1aeea329adf9121383851ed21a28e3b75e965d0d2cd166254
+TH           ee8a58078598f3dfe4793ee63685255abae73e49e657bea36135b2e64e9098d8
+PRK          29d6ee6eb8d06995d07156063f8a145ddbcabf3402437a9152f51b96f10d9a39
+K_c2s        cd4a5bfae19575eed5b22005a8ad92dbfc02c574c278eab2e834528a15ce1c81
+K_s2c        c46f6e57fc104cc8ab84a0709e83f461dfb3a669b9fcd0f6b28e23287371abf1
+K_boot       05cf0424669be7dfe3430486faeb4e2123c19ba1ecde2fd566abf4df17d0c1c5
+K_conf_ios   ed2f8538a9437e18379923e78d034dd9c36778313790d17d2d84131d7cfde703
+K_conf_and   7d98dca4c851d7f968c6b67e80bd97400fe27a630417bcd1f7265bc39e0b9a69
+NP_c2s       6c1ea900   NP_s2c  fd3e1aa8   NP_boot  2adfad73
+# sample first iOS->Android HELLO frame (counter=0):
+frame_nonce           6c1ea9000000000000000000
+frame_aad             000000036332730000000101000000080000000000000000000000040000002200000020ee8a58078598f3dfe4793ee63685255abae73e49e657bea36135b2e64e9098d8
+frame_plaintext       01010123456789abcdef0123456789abcdef7472616e7363726970742d70726f6f66
+frame_ciphertext_tag  a35bf29411cd13b166ea06ab32176d058d693f82c8eef8f36b785da96fcdac373039b3952b7de293b82437882e09e37fbf9b
+```
+Both platforms MUST reproduce these bytes exactly (primitive, derivation, and frame layers). CryptoKit cannot
+inject a fixed "ephemeral", so construct the test keys from the fixed raw bytes above.
+
+## Still open (needs the frozen key-exchange TRANSCRIPT-PROOF detail before code)
+
+The HELLO `transcript proof` / `CHALLENGE` exact bytes (how iOS proves liveness and binds Tap-1, and how Android
+proves possession of the Tap-1 private key) are sketched, not byte-frozen here — the BLE-delivered envelope and
+the Tap-1 key format (§10–§11) must be pinned in the same pass. Gates BLE-1 / HOT-0A/B/C / TAP-2 / WA-1 / Gate B
+remain hardware-only.

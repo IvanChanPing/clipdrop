@@ -1,6 +1,22 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (updated 2026-08-12 01:03 UTC)
+## CURRENT STATE / NEXT STEP  (updated 2026-08-12 13:25 UTC)
+
+- **THIS SESSION (2026-08-12, Claude):** Reviewed Codex's uncommitted reverse-transport split and closed the actionable gaps:
+  - **Fix (partial-stage silent drop):** `ClipSendCoordinator.startSending` now fails visibly (`.disconnected`) if any selected photo/file can't be staged, instead of dropping items and still showing Done. No new UI (no status-line field exists; frozen plan forbids O+ send-UI redesign).
+  - **Fix (parent picker stale):** parent-only `ClipSendRootView` PhotosPicker widened `.images` → `.any(of: [.images, .videos])` to match the clip's `ClipHomeView`.
+  - **Plist review (no change):** removing `NSPhotoLibraryUsageDescription` and adding `NSAllowsLocalNetworking` are both CORRECT per the frozen plan — TN3179 says an inbound `NWListener` needs no Local Network permission (§3.1 "Do NOT add Local Network entitlement/usage text"), PhotosPicker is out-of-process. Codex's plist is right.
+  - **Committed + pushed:** `825d2a9` (sole author IvanChanPing, NO Claude trailer) staged the ios diff + the 190-file Android fork source (build artifacts gitignored) and pushed via the Decodo proxy to `origin/hk/add-per-item-ios-implementation-plan-and`. Remote tip == local HEAD.
+  - **Item 3 CI = GREEN:** run `31601160361` completed/success, `build` job success, zero non-success steps — the reverse-transport split + fixes 4a/4b + `ReverseBootstrapRequest` tests compile (unsigned ClipDropClip + parent) and simulator tests pass on macos-15.
+  - **Item 1 (wire reverse connector as active provider):** DEFERRED to land with item 2 — hard dependency: the App Clip's active factory can only be `AppClipReverseConnector` once the authenticated `bodyForListenerPort` factory exists, and that factory needs the BLE handshake (item 2 remainder). Wiring it now would fabricate the opaque bytes (forbidden).
+  - **Item 2 crypto suite FROZEN (user-ratified after fable+sol+web research):** **Suite 1 = X25519 + HKDF-SHA256 + ChaCha20-Poly1305, per-direction counter nonces** (CryptoKit iOS / JCA Android). Bootstrap body = **same suite** (bespoke `K_boot`-derived key, NOT HPKE). Rejected Secure-Enclave-P256 + Noise. Rationale + 9 byte-exact interop pitfalls (Tink-nonce trap etc.) = memory `reference_clipdrop_protocol_v1_crypto_2026_08_12`.
+  - **Item 2 map-first artifact WRITTEN (on-box):** `docs/PROTOCOL.md` now has the byte-exact **protocol-v1** section (supersedes the old TLS-PSK stub): suite, key schedule (`th`/HKDF-Extract+Expand labels), canonical length-prefixed binary AAD, 12-byte nonce = `NP_dir||uint64 counter`, frame `ct||tag`, §15 transcript order, ≤4KB bootstrap body, downgrade/fail-closed. `tools/protocol_v1_vectors.py --check` generates + self-verifies REAL golden vectors (cryptography 48; frame decrypts+authenticates).
+
+- **NEXT STEP (item 2 remainder — gated/blocked on-box):** pin the HELLO `transcript-proof`/`CHALLENGE` exact bytes + the BLE-delivered `TransferBootstrapEnvelope` byte format + Tap-1 key format (§10–§11) into `docs/PROTOCOL.md` in the same map-first pass BEFORE any BLE/HCE/CryptoKit/JCA code. Those + item 1's `bodyForListenerPort` wiring depend on the BLE handshake, behind hardware gates BLE-1/HOT-0A/B/C/TAP-2/WA-1/Gate B (real iPhone+Android+Mac); cannot fabricate those bytes here. Awaiting user direction: map the BLE/Tap-1 envelope next, or pause item 2 here.
+
+---
+
+## PRIOR STATE / NEXT STEP  (updated 2026-08-12 01:03 UTC)
 
 - **GOAL:** Finish the iOS parent/App Clip implementation without treating unpassed signed-device gates as functional.
 - **DONE (verified):** In the mounted-volume worktree, the device-independent iOS slice is implemented and statically reviewed: injected per-attempt connection providers, one-shot App Clip listener, nonpersistent exact-candidate WebKit bootstrap, send-only chooser, disk-only picker staging, narrow ATS, bounded persistent automatic diagnostics, request validation tests, documentation, and removal of the caller-free duplicate send screen. Plist parsing, `git diff --check`, caller/security scans, raw delimiter checks on new Swift files, and a real collector POST/GET round trip passed. Prior history also proves the established no-local-Swift workflow: user-approved proxy push → macOS-15 XcodeGen/Xcode CI → failed-log repair → simulator tests/XCResult screenshots → visual corrections. Unrelated Android work remains untouched.
@@ -752,3 +768,52 @@ VERIFIED (from PROTOCOL.md + FileSender/HotspotJoiner/ClipSendCoordinator as pas
 - C6 Progress counts .contentProcessed (buffered) bytes, not delivered.
 Suggestions: OFFER step w/ manifest before consent; hotspot-join timeout; verify NEHotspotConfiguration App Clip entitlement (Mac-build-UNVERIFIED); SSID check (NEHotspotNetwork.fetchCurrent) since requiredInterfaceType pins type not network; UTType-derived mime for Files picks.
 NEXT STEP: fix C1 (spec the deferred reply in PROTOCOL.md) before Android receiver work; then C2-C5 in FileSender/coordinator.
+
+### 2026-08-12 — Device-test route: no desk Mac required; CoreBluetooth clarified
+
+- **VERIFIED (Apple doc, `appclip/testing-the-launch-experience-of-your-app-clip` via r.jina.ai):**
+  "local experiences only launch an App Clip that's signed for Development, Ad Hoc, or **TestFlight**
+  distribution." Local experiences are triggered by "an App Clip Code, QR code, or NFC tag."
+  ⇒ A **TestFlight-installed** clip can still be launched by an **NFC tag** through a Local Experience.
+  That removes the desk-Mac requirement from `docs/DEVICE_TEST.md` Step 1: macOS is only needed to
+  BUILD+UPLOAD, and the repo already has a macOS GitHub Actions runner (`ios-build.yml`).
+  Step 1 becomes: add signing to CI → upload to App Store Connect → install via TestFlight on the
+  iPhone. Steps 2–5 (Local Experience, receiver, NFC tag, DiagLog) are unchanged.
+- **VERIFIED (`appclip/choosing-the-right-functionality-for-your-app-clip`):** CoreBluetooth is **NOT**
+  in the "provide no functionality at runtime" list (that list: App Intents, Assets Library, Background
+  Tasks, CallKit, CareKit, Contacts(+UI), Core Motion, EventKit(+UI), File Provider(+UI), HealthKit,
+  HomeKit, Media Player, Messages/Message UI, Nearby Interaction, PhotoKit, ResearchKit, SensorKit,
+  Speech). The only BT restriction is "the ability to maintain Bluetooth connections while the App Clip
+  isn't in use" ⇒ **foreground BLE in a clip is allowed**; background BLE is not. This SUPERSEDES the
+  blanket "Bluetooth unavailable" phrasing in `reference_appclip_capabilities_clipdrop_2026_08_01`.
+- **VERIFIED (Apple forum 702302 + Apple free-provisioning docs):** a free Apple ID / Personal Team
+  cannot sign an App Clip — "Personal development teams … do not support the On Demand Install Capable
+  capability." Paid Apple Developer Program is required either way.
+- **UNVERIFIED / next unknown:** the CI currently builds UNSIGNED (`CODE_SIGNING_ALLOWED=NO`). Adding
+  distribution signing + an App Store Connect API-key upload step to `ios-build.yml` has not been done
+  or tested.
+
+### 2026-08-12 — Can the $99 be deferred? NO for the clip axis (definitive)
+
+- **VERIFIED** by scraping `developer.apple.com/help/account/reference/supported-capabilities-ios/`
+  (curl + parse `<td>` for `figure.icon-checksolid`; the jina reader renders the table EMPTY):
+  **On Demand Install Capable (= App Clips) is ADP-ONLY** (paid; not Enterprise, not free), and
+  **Hotspot** and **NFC Tag Reading** are ADP+ADEP only. The FREE Personal Team gets exactly nine
+  capabilities: App groups, Background modes, Data protection, HealthKit, HomeKit, Inter-App Audio,
+  Keychain sharing, Maps, Wireless Accessory Configuration.
+- **CONSEQUENCE:** all three make-or-break device risks (clip runs at all / `NEHotspotConfiguration`
+  joins the Android LOHS / CoreNFC) are behind the $99. No free-tier route de-risks them.
+- **VERIFIED:** the ADP fee is **non-refundable** (Apple Developer Help renewal page + forum threads
+  658808 / 122976 / 80313). Fee waivers exist only for nonprofit/edu/government.
+- **STILL FREE-TESTABLE, and worth doing first** (plain app, free Personal Team, or even the
+  Simulator): PhotosPicker returning bytes, and `FileSender`/`NWConnection` streaming PROTOCOL v0
+  against `tools/reference_receiver.py` over an ordinary shared Wi-Fi LAN. That retires risks (1)
+  and (3) and the whole Android receiver side for $0, leaving only the hotspot-join + clip-launch
+  axis to buy.
+- **DECISION PENDING (user):** pay $99 now, or first spend the free pass on the picker+protocol proof.
+
+## 2026-08-12 — Crypto-suite recommendation for protocol-v1 (advisory turn)
+RECOMMENDED: Suite 1 (X25519 ephemeral ECDH + HKDF-SHA256 + ChaCha20-Poly1305, per-direction counter nonces) for the session channel; HPKE (RFC 9180, DHKEM-X25519/HKDF-SHA256/ChaCha20-Poly1305) for the one-shot <=4KB WKWebView bootstrap body. NOT Suite 2 (Secure Enclave is P-256-only and worthless for ephemeral per-session keys; App Clip context), NOT Suite 3 (no first-party Noise on CryptoKit; Swift Noise ecosystem fragmented/unaudited — verified via search 2026-08-12).
+VERIFIED this session (web): CryptoKit HPKE exists iOS 17+ incl. Curve25519_SHA256_ChachaPoly suite; Tink supports DHKEM_X25519_HKDF_SHA256 + CHACHA20_POLY1305 HPKE; Tink high-level Aead REFUSES caller-supplied nonces and adds 5-byte key prefix (RAW templates omit prefix) -> counter-nonce AEAD on Android must use JCA/Conscrypt ChaCha20-Poly1305 or Tink subtle layer.
+UNVERIFIED residuals: CryptoKit HPKE auth-mode availability; exact Android API level (28 vs 29) for JCA ChaCha20/Poly1305; Tink subtle InsecureNonceChaCha20Poly1305 exact class name. Close before spec freeze.
+Full rationale + pitfall list delivered in chat 2026-08-12.
