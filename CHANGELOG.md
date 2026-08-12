@@ -2,6 +2,8 @@
 
 - Freeze protocol-v1 authenticated-encryption spec in docs/PROTOCOL.md (Suite 1: X25519 + HKDF-SHA256 + ChaCha20-Poly1305, counter nonces), superseding the TLS-PSK stub, and update docs/JOURNAL.md with session state and device-test/crypto findings
 
+- Add Android v0 hotspot receiver: ClipDropService (connectedDevice FGS with Accept/Decline consent), ClipDropHostController (LocalOnlyHotspot + code + server bring-up), and MediaStoreSink for atomic file publish.
+
 ## 2026-08-12 — iOS reverse-connection infrastructure and App Clip safety cleanup
 - Split connection establishment from `FileSender`; the coordinator now creates a fresh provider per attempt so cancellation and **Try again** cannot reuse a terminal listener.
 - Added a single-connection App Clip `NWListener` provider and a nonpersistent, exact-origin `WKWebView` bootstrap client. Bootstrap bytes remain opaque and must come from the future authenticated Android/iOS session contract; the active App Clip is not wired to this provider yet.
