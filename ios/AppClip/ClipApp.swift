@@ -45,6 +45,8 @@ struct ClipApp: App {
             }
             .onOpenURL { url in handle(url) }
             .task {
+                // Retry any prior attempt's persisted diagnostics while the pre-hotspot internet route exists.
+                DiagLog.flush()
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 if case .waiting = launch {
                     DiagLog.log("invocation timeout no activity")
@@ -58,7 +60,7 @@ struct ClipApp: App {
     /// Single handler for both invocation routes; parse failures surface with `pass` redacted.
     private func handle(_ url: URL) {
         if let inv = Invocation(url: url) {
-            DiagLog.log("invocation parsed host=\(inv.host) port=\(inv.port) ssid=\(inv.ssid) name=\(inv.name)")
+            DiagLog.log("invocation parsed mode=\(inv.mode.rawValue) receiver-name-present=\(!inv.name.isEmpty)")
             // A REPEAT of the same link (iOS re-delivers the universal link on every tap/scan) must
             // NOT reset state — that would tear down an in-flight send. Only a genuinely different
             // invocation re-launches. NOTE: full InvocationRouter phase routing (ready → commitGo,

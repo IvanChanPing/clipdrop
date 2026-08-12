@@ -1,12 +1,10 @@
 // ClipHomeView.swift — ClipDrop SharedUI (App Clip entry chooser · user steer 2026-08-04)
 //
 // WHAT: the App Clip's FIRST screen after the user taps "Open" on Apple's system App-Clip card. A small,
-// deliberately-simplified chooser (NOT the full O+ Connect app): the app name + two big buttons —
-// **Send** (colorful capsule → opens the system photo picker, then runs the send flow) and **Receive**
-// (plain capsule → starts the receive flow). WHY: the user asked for a minimal clip with just Send/Receive,
-// keeping the extracted O+/iOS look (OShareButton, tokens). WHERE: ClipApp routes `.launched(inv)` here.
-// The full O+ share panel (OShareSendScreen/searching) stays available for the full app. STATUS: compiles
-// on CI; the receive byte source is a placeholder until R3 (real transport).
+// deliberately-simplified send-only chooser: the app name + one blue **Send** capsule that opens the
+// system photo/video picker, then the O+-derived nearby/transfer screens. App Clips don't expose the old
+// fake receive path. WHERE: ClipApp routes `.launched(inv)` here. STATUS: source/static checked only after
+// the 2026-08-12 transport split; signed-device UI and PhotosPicker behavior remain UNVERIFIED.
 import SwiftUI
 import PhotosUI
 
@@ -16,7 +14,7 @@ struct ClipHomeView: View {
     @State private var photoPicks: [PhotosPickerItem] = []
     @State private var showPhotos = false
 
-    private enum Dest: Int, Identifiable { case picker, sending, receive; var id: Int { rawValue } }
+    private enum Dest: Int, Identifiable { case picker, sending; var id: Int { rawValue } }
     @State private var dest: Dest?
 
     init(invocation: Invocation) {
@@ -31,17 +29,13 @@ struct ClipHomeView: View {
             // (user steer 2026-08-05: text below the icon, not overlaid).
             AirDropGlyph().frame(width: 220, height: 220)
             // subtitle — one-line hint under the icon (COINED, flagged: no O+ source for the chooser).
-            Text("Send or receive files")
+            Text("Send photos or videos")
                 .font(OShareFont.panelSubtitle)
                 .foregroundColor(OShareColor.helpUsage)
                 .padding(.top, 20)
             Spacer()
-            HStack(spacing: 12) {
-                // chooseFilesButton — blue capsule; opens the system photo picker IMMEDIATELY (no interstitial).
-                OShareButton(OShareStrings.clipSend, fillWidth: true) { showPhotos = true }
-                // receiveButton — gray capsule; starts receiving.
-                OShareButton(OShareStrings.clipReceive, kind: .gray, fillWidth: true) { dest = .receive }
-            }
+            // chooseFilesButton — full-width blue capsule at the bottom; opens Apple's photo/video picker.
+            OShareButton(OShareStrings.clipSend, fillWidth: true) { showPhotos = true }
             .padding(.horizontal, 24)
             .padding(.bottom, 40)
         }
@@ -68,8 +62,6 @@ struct ClipHomeView: View {
             case .sending:
                 ClipSendingHost(coord: coord, peerName: invocation.name, onClose: dismissSending,
                                 onKeepSending: { dest = .picker })
-            case .receive:
-                ReceiveRootView(coordinator: .forInvocation(invocation), onClose: { dest = nil })
             }
         }
     }

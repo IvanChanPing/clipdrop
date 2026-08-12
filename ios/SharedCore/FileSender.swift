@@ -44,15 +44,23 @@ final class FileSender {
     /// must hop to the main actor itself.
     var onWaitingForSecondTap: (@Sendable () -> Void)?
 
-    init(host: String, port: UInt16, code: String) {
+    /// Primary initializer. The provider owns rendezvous; FileSender owns the supplied connection
+    /// from `connect()` through DONE/cancel.
+    init(connection: NWConnection, code: String) {
         self.code = code
+        self.conn = connection
+    }
+
+    /// Installed-full-app compatibility initializer. App Clip callers use an injected reverse provider.
+    convenience init(host: String, port: UInt16, code: String) {
         // Pin the route to Wi-Fi: NEHotspotConfiguration success != traffic on that Wi-Fi.
         let params = NWParameters.tcp
         params.requiredInterfaceType = .wifi
         params.prohibitedInterfaceTypes = [.cellular]
-        self.conn = NWConnection(host: NWEndpoint.Host(host),
-                                 port: NWEndpoint.Port(integerLiteral: port),
-                                 using: params)
+        let connection = NWConnection(host: NWEndpoint.Host(host),
+                                      port: NWEndpoint.Port(integerLiteral: port),
+                                      using: params)
+        self.init(connection: connection, code: code)
     }
 
     /// One-shot connect: resumes exactly once, on .ready/.failed/.cancelled/timeout. .waiting is
@@ -119,7 +127,7 @@ final class FileSender {
         conn.cancel()
     }
 
-    /// User-initiated abort (the "Cancel" button in ClipSendView, shown while a send is running).
+    /// User-initiated abort (the Cancel action in the O+-derived sending screen).
     /// Cancelling the NWConnection makes the in-flight send/receive continuation fail, which unwinds
     /// the send loop. Per PROTOCOL.md this is per-file atomic: files the receiver already stored stay,
     /// the partially-written one is discarded — there is no session rollback.
@@ -187,10 +195,10 @@ final class FileSender {
         if text == "OK" { return }
         if text.hasPrefix("ERR:") {
             let reason = String(text.dropFirst(4))
-            DiagLog.log("receiver err \(reason)")
+            DiagLog.log("receiver returned an authenticated error category")
             throw SendError.rejected(reason)
         }
-        DiagLog.log("protocol violation reply=\(text)")
+        DiagLog.log("protocol violation unexpected reply")
         throw SendError.protocolViolation
     }
 }

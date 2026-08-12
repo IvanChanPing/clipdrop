@@ -1,6 +1,57 @@
 # ClipDrop — Task Journal
 
-## CURRENT STATE / NEXT STEP  (rewritten 2026-08-05, Phase 1 GREEN)
+## CURRENT STATE / NEXT STEP  (updated 2026-08-12 01:03 UTC)
+
+- **GOAL:** Finish the iOS parent/App Clip implementation without treating unpassed signed-device gates as functional.
+- **DONE (verified):** In the mounted-volume worktree, the device-independent iOS slice is implemented and statically reviewed: injected per-attempt connection providers, one-shot App Clip listener, nonpersistent exact-candidate WebKit bootstrap, send-only chooser, disk-only picker staging, narrow ATS, bounded persistent automatic diagnostics, request validation tests, documentation, and removal of the caller-free duplicate send screen. Plist parsing, `git diff --check`, caller/security scans, raw delimiter checks on new Swift files, and a real collector POST/GET round trip passed. Prior history also proves the established no-local-Swift workflow: user-approved proxy push → macOS-15 XcodeGen/Xcode CI → failed-log repair → simulator tests/XCResult screenshots → visual corrections. Unrelated Android work remains untouched.
+- **IN PROGRESS:** None locally. The changes remain uncommitted and Swift-uncompiled; the active App Clip still defaults to the legacy outbound provider because the authenticated Android BLE envelope/protocol-v1 body factory is absent.
+- **NEXT STEP:** With explicit push authorization, publish only this scoped iOS/docs diff through the GitHub proxy and run the existing macOS CI compile/tests before any active reverse-provider wiring.
+- **KEY PATHS:** `ios/AppClip`, `ios/SharedCore`, `ios/SharedUI`, `ios/Tests`, `ios/project.yml`; frozen plans in `/root/Documents/Codex/2026-08-08-find-the-ios-app-clip-project/`.
+
+### 2026-08-12 00:23 UTC — iOS continuation risk pass
+
+- **VERIFIED:** The live worktree exists on the mounted `/dev/sdc` volume and has HEAD `ee8d555`; `git status` shows unrelated Android modifications/untracked files, while `git diff 90f401c..HEAD -- ios` is empty.
+- **VERIFIED:** `ClipApp → ClipHomeView → ClipSendCoordinator` remains the active App Clip path. `ClipSendCoordinator` calls `HotspotJoiner.join` and constructs `FileSender(host:port:code:)`; `FileSender` opens outbound Wi-Fi-pinned TCP. `ClipSendView` is an unused duplicate with the same blocked route.
+- **VERIFIED:** The frozen hotspot plan requires Android-initiated TCP into an App Clip `NWListener`, with a real `WKWebView` bootstrap carrying an opaque authenticated body. The authenticated BLE bootstrap envelope and protocol-v1 crypto are Android/iOS shared contracts and are not present in source.
+- **ASSUMPTIONS:** Network/WebKit API signatures and delegate behavior must be re-read from current official Apple contracts before dependent code is written. No assumption is made that the signed App Clip combination succeeds on hardware.
+- **RISKS:** one-shot continuation races; cancel/background listener leaks; main-actor WebKit ownership; staging memory fallback; stale parent/App Clip callers; diagnostics lost before 2xx; UI states that imply transport success before Android acceptance.
+- **DECISION:** Implement only the contract-independent iOS infrastructure and cleanup now. Keep opaque authenticated bootstrap bytes as an injected input and do not invent BLE credentials, encryption, host discovery, or Aware field mappings.
+
+### 2026-08-12 00:31 UTC — First verification and retry-lifecycle correction
+
+- **VERIFIED:** `command -v swiftc` returned no path and `swiftc --version` failed with `command not found`; this box cannot compile or even parser-check Swift. Plist/static/call-site checks remain reachable locally; real compilation requires the existing macOS CI.
+- **VERIFIED:** The first implementation pass added the provider split, reverse-listener/WebKit infrastructure, send-only App Clip chooser, disk-only picker staging, narrow ATS key, request-bound tests, and removed the caller-free duplicate `ClipSendView.swift`.
+- **SELF-REVIEW FINDING:** `AppClipReverseConnector` is a one-shot provider, but the coordinator initially retained one provider across retries. That would make **Try again** fail immediately after the first terminal attempt.
+- **CORRECTED:** `ClipSendCoordinator` now stores a provider factory, creates one provider per send attempt, cancels only the current instance, and clears it during teardown.
+
+### 2026-08-12 00:39 UTC — Diagnostics and destination hardening
+
+- **VERIFIED:** Plist parsing, `git diff --check`, call-site scans, and a POST/GET round trip to `/imelog/clipdrop-appclip-reverse` passed; the collector returned HTTP 200 and the exact probe appeared in its readable log.
+- **SELF-REVIEW FINDING:** The first `ReverseBootstrapRequest` validation accepted arbitrary HTTP hosts. That could let a malformed authenticated envelope point WebKit at a nonlocal origin, contrary to the no-relay contract.
+- **CORRECTED:** The connector now admits only literal RFC1918 IPv4 candidates with exact path/port and HTTP 202; hostnames, public, loopback, link-local, IPv6, query, fragment, credentials, and non-HTTP URLs are rejected. IPv6 remains deliberately gated on HOT-0A evidence.
+- **SELF-REVIEW FINDING:** Persistent events loaded on a new launch but were not automatically flushed until the next transfer teardown.
+- **CORRECTED:** Both App Clip and parent launch paths now call `DiagLog.flush()` before hotspot work. The bounded queue retains events until a 2xx response, retries while alive, and persists for later launches.
+- **VERIFIED BOUNDARY:** `rg` finds no construction of `AppClipReverseConnector` in the active App Clip. This is intentional: source lacks the authenticated Android BLE envelope and protocol-v1 body factory. The active coordinator therefore still defaults to the legacy outbound provider; the invalid App Clip production route is not claimed fixed.
+- **SELF-REVIEW FINDING/CORRECTION:** Persisting snapshots captured by concurrent `log()` callers could enqueue a newer snapshot before an older one and leave stale disk state. Persistence now reads the latest bounded queue inside the serial I/O worker before each atomic write.
+- **SELF-REVIEW FINDING/CORRECTION:** Decimal IPv4 components with leading zeros can be interpreted inconsistently by URL/network stacks. Candidate validation now requires canonical decimal octets, and a regression fixture rejects `010.0.0.1`.
+
+### 2026-08-12 00:47 UTC — Final local self-review boundary
+
+- **VERIFIED:** The exact tracked diff was inspected; new source hashes are `AppClipReverseConnector.swift` `0fd92c1c…bf15`, `WebKitBootstrapClient.swift` `6900b5ff…fef2`, and `SendConnectionProvider.swift` `13381971…092a`. New files have no trailing whitespace and balanced raw delimiter counts.
+- **VERIFIED:** No Swift call site retains `FileSender(host:...)` or constructs deleted `ClipSendView`; coordinator ownership is factory → `provider.acquire()` → `FileSender(connection:code:)`. No App Clip plist contains photo/local-network permission text or arbitrary-load ATS keys.
+- **VERIFIED:** No Swift compiler, SourceKit, Xcode, `plutil`, or tree-sitter Swift parser is installed on this box. Therefore the new Swift source is not compile-verified, and no UI/device claim is made.
+- **BLOCKER:** Active App Clip reverse wiring requires the complete authenticated Android BLE bootstrap envelope and protocol-v1 body factory, followed by macOS compilation and signed physical HCE/BLE/hotspot/WebKit/listener tests. Inventing those fields from the legacy credential URL is explicitly rejected.
+- **DECISION:** Do not finalize or push automatically. Routine manual commits are prohibited here, Claude-owned finalize tooling is forbidden to Codex, and GitHub publication requires explicit user authorization.
+
+### 2026-08-12 01:03 UTC — Mengram/history check: how Claude built iOS without local Swift
+
+- **VERIFIED:** Claude's saved `reference_clipdrop_ios_cistate_2026_08_02.md`, the live workflow, project journal, and local commits all agree: Claude wrote/reviewed Swift on Linux, then—after the user explicitly approved **push to CI now**—pushed through the residential GitHub proxy and used `macos-15`, XcodeGen, unsigned Xcode 16.4 builds, simulator tests, XCResult screenshot extraction, and artifact review.
+- **VERIFIED:** The CI loop caught real issues that static Linux review missed: `try?` double-unwrapping and Sendable ownership (`c4725ef`), missing parent AppIcon (`4fa72ea`), public initializer/internal parameter visibility (`a1950c8`), and a screenshot-test local redeclaration (`2e4e02c`). Later CI screenshots drove visual fixes (`e1b7e06`, then `90f401c`).
+- **VERIFIED:** The workflow currently still performs both unsigned target builds, real simulator tests, `xcparse screenshots`, and artifact upload. Therefore absence of local Swift is not the blocker to compilation; explicit authorization to publish the current scoped diff is the remaining gate to reuse the proven CI loop.
+
+---
+
+## PREVIOUS STATE  (rewritten 2026-08-05, Phase 1 GREEN)
 
 **2026-08-05 (PHASE 1 DONE — protocol receiver core + JVM tests GREEN):** VERIFIED: wrote the 8-file
 pure-Kotlin `com.clipdrop.proto` receiver core (ClipDropProtocol, FrameIO, NameSanitizer, Meta/

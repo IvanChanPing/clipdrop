@@ -75,7 +75,7 @@ final class ReceiveCoordinator: ObservableObject {
     }
 
     // — user actions (wired from OShareReceiveScreen) —
-    func decline() { DiagLog.log("receive declined session=\(sessionID)"); state.offer = nil; setTransfer(.canceled) }
+    func decline() { DiagLog.log("receive declined"); state.offer = nil; setTransfer(.canceled) }
     func requestCancel() { state.showCancelConfirm = true }
     func dismissCancel() { state.showCancelConfirm = false }
     func confirmCancel() { state.showCancelConfirm = false; cancelRequested = true; setTransfer(.canceling) }
@@ -84,7 +84,7 @@ final class ReceiveCoordinator: ObservableObject {
     func accept() async {
         state.offer = nil
         setTransfer(.connecting)
-        DiagLog.log("receive accepted session=\(sessionID) total=\(totalBytes)")
+        DiagLog.log("receive accepted total=\(totalBytes)")
         do { try store?.createSession(sessionID) } catch { DiagLog.log("session dir failed \(error)") }
         defer {
             writer?.discard(); writer = nil
@@ -129,7 +129,7 @@ final class ReceiveCoordinator: ObservableObject {
             committed.append(ReceivedFileMeta(name: name, mime: m.mime, size: m.size, index: m.index))
             currentMeta = nil
             try? writeManifest()
-            DiagLog.log("file committed \(name) size=\(m.size)")
+            DiagLog.log("file committed index=\(m.index) size=\(m.size)")
             updateProgress()
         case .done:
             guard committed.count == (expectedCount ?? committed.count) else { throw ReceiveError.doneCountMismatch }

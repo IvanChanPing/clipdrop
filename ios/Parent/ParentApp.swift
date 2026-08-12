@@ -21,6 +21,7 @@ struct ParentApp: App {
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { act in
                     if let url = act.webpageURL { handle(url) }
                 }
+                .task { DiagLog.flush() }
         }
     }
 

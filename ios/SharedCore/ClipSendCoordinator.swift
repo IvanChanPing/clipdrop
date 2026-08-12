@@ -30,14 +30,20 @@ final class ClipSendCoordinator: ObservableObject {
     private var picks: [PhotosPickerItem] = []
     private var fileURLs: [URL] = []
     private var sender: FileSender?
+    private let connectionProviderFactory: () -> SendConnectionProvider
+    private var connectionProvider: SendConnectionProvider?
     private var cancelRequested = false
 
     /// When true (the clip), a completed send offers the full app; the full app passes false.
     let offersInstall: Bool
 
-    init(invocation: Invocation, offersInstall: Bool = true) {
+    init(invocation: Invocation,
+         offersInstall: Bool = true,
+         connectionProviderFactory: (() -> SendConnectionProvider)? = nil) {
         self.invocation = invocation
         self.offersInstall = offersInstall
+        self.connectionProviderFactory = connectionProviderFactory
+            ?? { OutboundSendConnectionProvider(host: invocation.host, port: invocation.port) }
         // receiverTile — the ONE Android receiver in the panel's device list; its transfer state is the ring.
         let tile = OShareDeviceTileState(id: "android", name: invocation.name, glyphAsset: "icon_mobile")
         // title placeholder: O+ has no "send to Android" title string; iosAppName stands in (branding TODO).
@@ -81,6 +87,7 @@ final class ClipSendCoordinator: ObservableObject {
     /// User cancel (Cancel button while transferring). Aborts the in-flight NWConnection.
     func cancel() {
         cancelRequested = true
+        connectionProvider?.cancel()
         sender?.cancel()
     }
 
@@ -88,6 +95,7 @@ final class ClipSendCoordinator: ObservableObject {
     /// so re-opening "Choose files" starts clean (fable review 2026-08-04).
     func reset() {
         cancelRequested = true
+        connectionProvider?.cancel()
         sender?.cancel()
         picks = []
         fileURLs = []
@@ -115,20 +123,18 @@ final class ClipSendCoordinator: ObservableObject {
             UIApplication.shared.isIdleTimerDisabled = false
             DiagLog.flush()
             sender = nil
+            connectionProvider = nil
             state.phase = succeeded ? .done : .failed
             state.showInstallOffer = succeeded && offersInstall   // clip offers install; full app suppresses
             if succeeded { setTile(.done) }
         }
-        DiagLog.log("send started picks=\(picks.count) host=\(invocation.host) port=\(invocation.port)")
+        DiagLog.log("send started picks=\(picks.count)")
 
         // Stage each pick to a temp file BEFORE joining the hotspot (iCloud originals need internet).
         var staged: [StagedFile] = []
         defer { for f in staged { try? FileManager.default.removeItem(at: f.url) } }
-        // C2 FIX (was: loadTransferable(Data) buffered each WHOLE file in RAM → App Clip jetsam risk on
-        // big videos). Preferred path is now StagedPickerFile, which imports via Transferable's
-        // FileRepresentation and copies disk-to-disk — RAM stays flat regardless of file size. The Data
-        // path below remains as a FALLBACK because the `.item` UTType negotiation is device-UNVERIFIED;
-        // the "staged via" log line says which path actually ran, so a device test settles it.
+        // FileRepresentation copies disk-to-disk. If the provider can't vend a file representation,
+        // the item is skipped visibly; there is no whole-Data fallback that can exceed App Clip memory.
         var skipped = 0
         for (i, item) in picks.enumerated() {
             if cancelRequested { DiagLog.log("cancelled during staging"); setTile(.canceled); return }
@@ -142,17 +148,8 @@ final class ClipSendCoordinator: ObservableObject {
                 staged.append(StagedFile(url: f.url, size: size, ext: ext, mime: mime))
                 continue
             }
-            DiagLog.log("staged via data-fallback index=\(i)")
-            guard let data = try? await item.loadTransferable(type: Data.self) else {
-                skipped += 1; DiagLog.log("stage skipped index=\(i)"); continue
-            }
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
-            do { try data.write(to: url) } catch {
-                DiagLog.log("stage failed index=\(i) \(error.localizedDescription)")
-                setTile(.disconnected); return
-            }
-            staged.append(StagedFile(url: url, size: Int64(data.count), ext: ext, mime: mime))
+            skipped += 1
+            DiagLog.log("stage skipped no-file-representation index=\(i)")
         }
         // Stage picked Files (document picker) too — read security-scoped, copy to temp.
         for (i, u) in fileURLs.enumerated() {
@@ -173,10 +170,17 @@ final class ClipSendCoordinator: ObservableObject {
             staged.append(StagedFile(url: temp, size: size, ext: ext, mime: "application/octet-stream"))
         }
         guard !staged.isEmpty else { DiagLog.log("no files loaded"); setTile(.disconnected); return }
+        // A partial stage would silently drop selected items and still show "Done" (no status-line UI
+        // exists to say "N skipped"). Treat any un-stageable selection as a visible failure instead of
+        // faking clean success on a subset.
+        if skipped > 0 {
+            DiagLog.log("staging incomplete skipped=\(skipped) staged=\(staged.count)")
+            setTile(.disconnected); return
+        }
         if cancelRequested { DiagLog.log("cancelled before hotspot join"); setTile(.canceled); return }
 
         // Join the Android hotspot.
-        DiagLog.log("joining ssid=\(invocation.ssid)")
+        DiagLog.log("hotspot join requested")
         setTile(.connecting)
         do {
             try await HotspotJoiner.join(ssid: invocation.ssid, pass: invocation.pass)
@@ -190,7 +194,13 @@ final class ClipSendCoordinator: ObservableObject {
         // Connect + stream PROTOCOL v0.
         DiagLog.log("connecting")
         do {
-            let s = FileSender(host: invocation.host, port: invocation.port, code: invocation.code)
+            let provider = connectionProviderFactory()
+            connectionProvider = provider
+            provider.onStatus = { status in
+                DiagLog.log("connection provider status=\(String(describing: status))")
+            }
+            let connection = try await provider.acquire()
+            let s = FileSender(connection: connection, code: invocation.code)
             // While FileSender blocks on the (possibly held-until-tap-2) HELLO reply, show the O+ waiting
             // state + "hold near" hint. Fired off the main actor → hop back.
             s.onWaitingForSecondTap = { [weak self] in
@@ -235,10 +245,9 @@ final class ClipSendCoordinator: ObservableObject {
 /// RAM (the C2 fix). Transferable's `FileRepresentation` hands the importing closure a system temp URL
 /// (`received.file`) which we copy disk-to-disk, so a multi-GB video never occupies the App Clip's
 /// small memory budget — that buffering is what risked jetsam.
-/// USED BY: ClipSendCoordinator.startSending's staging loop, which falls back to the old Data path if
-/// this returns nil. STATUS: API shape verified against Apple's Transferable docs + a working sample
-/// 2026-08-05; whether PhotosPicker vends `.item` for every asset is device-UNVERIFIED — the
-/// "staged via file-url" vs "staged via data-fallback" DiagLog line reveals which path ran.
+/// USED BY: ClipSendCoordinator.startSending's staging loop. There is deliberately no whole-Data
+/// fallback: an item without a file representation is skipped and reported without risking jetsam.
+/// STATUS: API shape was compile-verified on CI before this cleanup; asset coverage is device-UNVERIFIED.
 private struct StagedPickerFile: Transferable {
     let url: URL
 
@@ -294,7 +303,7 @@ struct ClipSendRootView: View {
                          onStartSending: { Task { await coord.startSending() } },
                          onCancel: { coord.cancel() },
                          onRetry: { Task { await coord.startSending() } })
-            .photosPicker(isPresented: $showPicker, selection: $picks, matching: .images)
+            .photosPicker(isPresented: $showPicker, selection: $picks, matching: .any(of: [.images, .videos]))
             .onChange(of: picks) { newPicks in coord.picked(newPicks) }
             .onAppear { if autoPickOnAppear { showPicker = true } }
     }

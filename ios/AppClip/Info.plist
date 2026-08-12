@@ -7,9 +7,11 @@
   <key>CFBundleShortVersionString</key> <string>0.1</string>
   <key>CFBundleVersion</key>         <string>1</string>
 
-  <!-- Why we need the user's photos (PhotosPicker itself is out-of-process, but declare intent). -->
-  <key>NSPhotoLibraryUsageDescription</key>
-  <string>Pick the photos you want to send to the nearby device.</string>
+  <!-- Narrow exception for the authenticated Android bootstrap request. No arbitrary web loads. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key> <true/>
+  </dict>
 
   <!-- App Clip parent-app association (fill in when the parent app exists). -->
   <key>NSAppClip</key>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-08-12 — iOS reverse-connection infrastructure and App Clip safety cleanup
+- Split connection establishment from `FileSender`; the coordinator now creates a fresh provider per attempt so cancellation and **Try again** cannot reuse a terminal listener.
+- Added a single-connection App Clip `NWListener` provider and a nonpersistent, exact-origin `WKWebView` bootstrap client. Bootstrap bytes remain opaque and must come from the future authenticated Android/iOS session contract; the active App Clip is not wired to this provider yet.
+- Made the App Clip chooser send-only, removed the unused duplicate send screen, removed the photo-library permission text, added only `NSAllowsLocalNetworking`, and removed the whole-file `Data` staging fallback.
+- Diagnostics now persist a bounded queue, retry automatically until HTTP 2xx, flush on the next launch, use `/imelog/clipdrop-appclip-reverse`, and redact connection/session/file identifiers.
+- Local verification: XML/plist parsing, `git diff --check`, call-site/security scans, and a live collector POST/GET round trip passed. Swift compilation and signed App Clip/UI behavior remain unverified because this box has no Swift/Xcode toolchain or attached Apple devices.
+
 - Logs the first green macOS CI run: App Clip, parent app + clip embed, and ClipDropTests all compile.
 
 - Update JOURNAL with green CI test+screenshot run, screenshot fidelity findings, and the ImageRenderer ScrollView/Lottie snapshot limitations

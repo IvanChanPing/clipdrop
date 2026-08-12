@@ -40,6 +40,31 @@ final class CoreInvocationTests: XCTestCase {
         XCTAssertEqual(Invocation(url: url(base + "&mode=bogus"))?.mode, .recv)
     }
 
+    func testReverseBootstrapRequestRejectsUnsafeCandidatesAndBoundsBody() throws {
+        XCTAssertThrowsError(try ReverseBootstrapRequest(candidates: [], expectedPath: "/bootstrap") { _ in Data([1]) })
+        XCTAssertThrowsError(try ReverseBootstrapRequest(
+            candidates: [URL(string: "https://192.168.1.1:8080/bootstrap")!],
+            expectedPath: "/bootstrap") { _ in Data([1]) })
+        XCTAssertThrowsError(try ReverseBootstrapRequest(
+            candidates: [URL(string: "http://example.com:8080/bootstrap")!],
+            expectedPath: "/bootstrap") { _ in Data([1]) })
+        XCTAssertThrowsError(try ReverseBootstrapRequest(
+            candidates: [URL(string: "http://8.8.8.8:8080/bootstrap")!],
+            expectedPath: "/bootstrap") { _ in Data([1]) })
+        XCTAssertThrowsError(try ReverseBootstrapRequest(
+            candidates: [URL(string: "http://010.0.0.1:8080/bootstrap")!],
+            expectedPath: "/bootstrap") { _ in Data([1]) })
+        XCTAssertThrowsError(try ReverseBootstrapRequest(
+            candidates: [URL(string: "http://192.168.1.1:8080/other")!],
+            expectedPath: "/bootstrap") { _ in Data([1]) })
+
+        let valid = try ReverseBootstrapRequest(
+            candidates: [URL(string: "http://192.168.1.1:8080/bootstrap")!],
+            expectedPath: "/bootstrap") { port in Data("sealed:\(port)".utf8) }
+        XCTAssertEqual(try valid.body(listenerPort: 43210), Data("sealed:43210".utf8))
+        XCTAssertThrowsError(try valid.body(listenerPort: 0))
+    }
+
     func testRouterStartsFreshWhenNoRun() {
         let inv = Invocation(url: url(base))!
         XCTAssertEqual(InvocationRouter.route(url: url(base), phase: .launched, current: nil), .start(inv))
