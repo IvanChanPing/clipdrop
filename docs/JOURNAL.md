@@ -1,19 +1,29 @@
 # ClipDrop — Task Journal
 
 <!--HK:NOW-->
-> **NOW (2026-09-12 17:26):** GitHub macos-15/Xcode 16.4 CI run 34707618545 confirmed the `NetworkReceiveByteSource` cancellation/gate fix compiled, then run 34708033784 failed at `ios/AppClip/AppClipReverseConnector.swift:51` with ambiguous `NWEndpoint.Host.init`. Source now uses the explicit closure `request.candidates.compactMap { $0.host }.map { NWEndpoint.Host($0) }`. Verified: host `git diff --check` PASS; caller/owner review found no signature or behavior change. Unverified: next GitHub rerun, runtime reverse-connector host matching, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer.  ·  **NEXT:** finalize this reverse-connector host-conversion fix, rerun GitHub CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android/Xcode/device validation.
+> **NOW (2026-09-12 17:35):** GitHub macos-15/Xcode 16.4 CI run 34708337801 succeeded at commit `dcdcef6319b28e3d91b2f70da3591823affff62c`: XcodeGen, unsigned App Clip build, unsigned parent app plus embedded clip build, simulator suite 26 tests/0 failures, xcresult extraction, and 14 screenshot artifact upload all completed successfully. Main handoff reports all 14 screenshots were downloaded and visually inspected, with new send/receive states rendering legible controls and no observed clipping. Unverified/not authorized: device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, and Android compile.  ·  **NEXT:** supply real Apple Team ID, bundle root, production domain/AASA, then run authorized Android compile plus signed physical App Clip/hotspot/NFC transfer validation.
 <!--/HK:NOW-->
 
-## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:26 UTC)
+## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:35 UTC)
 
-- **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and repair the current Swift CI compatibility failure without widening scope.
+- **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and record the final Xcode CI verification boundary.
 - **DONE / VERIFIED:** GitHub macos-15/Xcode 16.4 CI run 34707618545 failed compiling `ios/SharedCore/NetworkReceiveByteSource.swift` because Xcode 16.4's `AsyncThrowingStream(unfolding:)` initializer has no `onCancel` parameter.
 - **DONE / VERIFIED:** `NetworkReceiveByteSource.events()` now wraps `run.nextEvent()` in `withTaskCancellationHandler`, and `V0ReceiveRun.start(_:)` now uses lock-backed `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once.
 - **DONE / VERIFIED:** GitHub run 34708033784 confirmed the prior cancellation/gate fix compiled, then failed at `ios/AppClip/AppClipReverseConnector.swift:51` with Xcode 16.4 `ambiguous use of init`.
 - **DONE / VERIFIED:** `AppClipReverseConnector` now disambiguates host conversion with `request.candidates.compactMap { $0.host }.map { NWEndpoint.Host($0) }`; host `git diff --check` passed and caller/owner review found no signature or behavior change.
-- **IN PROGRESS / NOT RUN:** Next GitHub rerun is pending until finalize. Runtime reverse-connector host matching, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
-- **NEXT STEP:** Finalize the reverse-connector host-conversion fix, rerun GitHub CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android/Xcode/device validation.
+- **DONE / VERIFIED:** GitHub run 34708337801 succeeded at commit `dcdcef6319b28e3d91b2f70da3591823affff62c`; live run metadata/logs show XcodeGen, unsigned App Clip build, unsigned parent app plus embedded clip build, simulator suite 26 tests/0 failures, xcresult extraction, and 14 screenshot artifact upload all completed successfully.
+- **DONE / VERIFIED (main handoff):** All 14 screenshots were downloaded and visually inspected; the new send/receive states rendered with legible controls and no observed clipping.
+- **IN PROGRESS / NOT RUN:** Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
+- **NEXT STEP:** Supply real Apple Team ID, bundle root, and production domain/AASA, then run authorized Android compile plus signed physical App Clip/hotspot/NFC transfer validation.
 - **KEY PATHS:** Swift CI fixes: `ios/SharedCore/NetworkReceiveByteSource.swift`, `ios/AppClip/AppClipReverseConnector.swift`. Broader receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`, `/root/.codex/memories/project_clipdrop_reverse_rendezvous_2026_09_12.md`.
+
+### 2026-09-12 17:35 — Successful Xcode 16.4 CI and screenshot artifact boundary
+
+- **VERIFIED (GitHub):** macos-15/Xcode 16.4 run 34708337801 succeeded at commit `dcdcef6319b28e3d91b2f70da3591823affff62c`.
+- **VERIFIED (GitHub job/log):** XcodeGen, unsigned App Clip build, unsigned parent app plus embedded clip build, simulator test run, xcresult screenshot extraction, and screenshot artifact upload all completed successfully.
+- **VERIFIED (GitHub log):** The simulator suite executed 26 tests with 0 failures, and the upload step reported 14 screenshot files in the artifact.
+- **VERIFIED (main handoff):** Main downloaded and visually inspected all 14 screenshots; the new send/receive states rendered with legible controls and no observed clipping.
+- **NOT RUN / OPEN:** Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
 
 ### 2026-09-12 17:26 — Xcode 16.4 reverse connector host conversion CI fix
 

@@ -1,16 +1,18 @@
 # Changelog
 
-- Fixes the next Xcode 16.4 Swift CI issue: run 34708033784 confirmed the `NetworkReceiveByteSource` cancellation/gate fix compiled, then failed on ambiguous reverse-connector host conversion; `AppClipReverseConnector` now uses an explicit `NWEndpoint.Host($0)` closure. Host `git diff --check` passed; next GitHub rerun remains pending.
+- Records the successful Xcode 16.4 CI boundary: GitHub run 34708337801 passed at commit `dcdcef6319b28e3d91b2f70da3591823affff62c` with XcodeGen, unsigned App Clip and parent+embedded-clip builds, 26 simulator tests/0 failures, xcresult extraction, and 14 screenshot artifact upload. Main visually inspected all 14 screenshots; device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, and Android compile remain unverified/not authorized.
 
-- Fixes Xcode 16.4 Swift compilation follow-up: the NetworkReceiveByteSource cancellation/gate fix compiled in run 34708033784, which then exposed ambiguous reverse-connector host conversion; AppClipReverseConnector now uses an explicit NWEndpoint.Host closure. Host git diff --check passed; next GitHub rerun remains pending.
+- Final Xcode 16.4 CI rerun passed after the NetworkReceiveByteSource cancellation/gate fix and explicit AppClipReverseConnector host conversion. Remaining gaps are signed-device App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA.
 
 - Disambiguates AppClipReverseConnector host conversion for Xcode 16.4 after GitHub run 34708033784 confirmed the prior NetworkReceiveByteSource fix compiled and then failed on ambiguous init; the source now maps candidate hosts with an explicit NWEndpoint.Host closure. Host git diff --check passed; next GitHub rerun remains pending.
+
+- Records the successful ClipDrop Xcode CI verification: GitHub run 34708337801 passed at dcdcef6319b28e3d91b2f70da3591823affff62c with XcodeGen, unsigned App Clip and parent+embedded-clip builds, 26 simulator tests with 0 failures, xcresult extraction, and 14 screenshot artifact upload. Screenshot visual inspection passed in main handoff; device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA remain unverified/not authorized.
 
 ## 2026-09-12 — Xcode 16.4 stream cancellation compatibility
 - Updated `NetworkReceiveByteSource.events()` to remove the unsupported `AsyncThrowingStream(unfolding:onCancel:)` call and preserve cancellation through `withTaskCancellationHandler`.
 - Added `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once under a lock.
 - Follow-up CI run 34708033784 confirmed the cancellation/gate fix compiled, then failed at `ios/AppClip/AppClipReverseConnector.swift:51` with Xcode 16.4 `ambiguous use of init`; `AppClipReverseConnector` now uses `request.candidates.compactMap { $0.host }.map { NWEndpoint.Host($0) }` with no signature or behavior change found by caller/owner review.
-- Verification boundary: host `git diff --check` PASS. Next GitHub rerun, runtime reverse-connector host matching, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
+- Final CI boundary: GitHub macos-15/Xcode 16.4 run 34708337801 PASS at `dcdcef6319b28e3d91b2f70da3591823affff62c`; XcodeGen, unsigned App Clip build, unsigned parent app plus embedded clip build, simulator suite 26 tests/0 failures, xcresult extraction, and 14 screenshot artifact upload succeeded. Main downloaded and visually inspected all 14 screenshots; new send/receive states rendered with legible controls and no observed clipping. Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
 
 - Adds the Bridge Share Android launcher UI: launcher icon opens a translucent Send/Receive card, Send uses Android's document picker and existing sender path, Receive permission-gates and starts the existing receiver path, and diagnostics move behind non-exported `MainActivity`. Static checks passed; Android compile/APK/device/UI/NFC validation remains pending.
 
