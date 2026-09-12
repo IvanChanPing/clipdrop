@@ -7,6 +7,19 @@
   <key>CFBundleShortVersionString</key> <string>0.1</string>
   <key>CFBundleVersion</key>         <string>1</string>
 
+  <!-- Purpose: Native launch placeholder and resizable-window orientation contract.
+       Invocation: Applied by iOS before SwiftUI creates the App Clip's first scene.
+       Contract: Uses Apple's plist-native launch screen and advertises all four orientations.
+       Verification: Validate with Xcode's built-in app validation in GitHub Actions. -->
+  <key>UILaunchScreen</key>          <dict/>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+
   <!-- Narrow exception for the authenticated Android bootstrap request. No arbitrary web loads. -->
   <key>NSAppTransportSecurity</key>
   <dict>

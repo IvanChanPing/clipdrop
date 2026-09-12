@@ -1,5 +1,14 @@
 # Changelog
 
+- Refreshes the iOS CI workflow for GitHub Actions Node 24 by moving checkout to `actions/checkout@v6` and screenshot upload to `actions/upload-artifact@v6`, and adds native `UILaunchScreen` plus all four supported orientations to the parent app and App Clip Info plists. Python `plistlib` parsed both plists and `git diff --check` passed; GitHub Xcode CI rerun is pending.
+
+- Refreshes the iOS CI workflow for GitHub Actions Node 24 by moving checkout to actions/checkout@v6 and screenshot upload to actions/upload-artifact@v6, and adds native UILaunchScreen plus all four supported orientations to the parent app and App Clip Info plists. Python plistlib parsed both plists and git diff --check passed; GitHub Xcode CI rerun is pending.
+
+## 2026-09-12 — Node 24 actions and iOS launch/orientation metadata
+- Updated `.github/workflows/ios-build.yml` from `actions/checkout@v4` to `actions/checkout@v6` and from `actions/upload-artifact@v4` to `actions/upload-artifact@v6`.
+- Added native `UILaunchScreen` plus Portrait, PortraitUpsideDown, LandscapeLeft, and LandscapeRight to `ios/Parent/Info.plist` and `ios/AppClip/Info.plist`.
+- Verification boundary: Python `plistlib` parsed both plists and confirmed the launch-screen key plus all four orientations; `git diff --check` PASS. GitHub Xcode CI rerun remains pending; device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
+
 - Records the successful Xcode 16.4 CI boundary: GitHub run 34708337801 passed at commit `dcdcef6319b28e3d91b2f70da3591823affff62c` with XcodeGen, unsigned App Clip and parent+embedded-clip builds, 26 simulator tests/0 failures, xcresult extraction, and 14 screenshot artifact upload. Main visually inspected all 14 screenshots; device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, and Android compile remain unverified/not authorized.
 
 - Final Xcode 16.4 CI rerun passed after the NetworkReceiveByteSource cancellation/gate fix and explicit AppClipReverseConnector host conversion. Remaining gaps are signed-device App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA.

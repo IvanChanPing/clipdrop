@@ -1,21 +1,31 @@
 # ClipDrop — Task Journal
 
 <!--HK:NOW-->
-> **NOW (2026-09-12 17:35):** GitHub macos-15/Xcode 16.4 CI run 34708337801 succeeded at commit `dcdcef6319b28e3d91b2f70da3591823affff62c`: XcodeGen, unsigned App Clip build, unsigned parent app plus embedded clip build, simulator suite 26 tests/0 failures, xcresult extraction, and 14 screenshot artifact upload all completed successfully. Main handoff reports all 14 screenshots were downloaded and visually inspected, with new send/receive states rendering legible controls and no observed clipping. Unverified/not authorized: device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, and Android compile.  ·  **NEXT:** supply real Apple Team ID, bundle root, production domain/AASA, then run authorized Android compile plus signed physical App Clip/hotspot/NFC transfer validation.
+> **NOW (2026-09-12 17:38):** GitHub Actions iOS workflow now uses Node 24-compatible action majors (`actions/checkout@v6`, `actions/upload-artifact@v6`). Parent app and App Clip plists now declare native `UILaunchScreen` plus all four `UISupportedInterfaceOrientations`. Verified: Python `plistlib` parsed both plists and confirmed `UILaunchScreen` plus Portrait, PortraitUpsideDown, LandscapeLeft, and LandscapeRight; `git diff --check` passed. Pending: GitHub Xcode CI rerun. Unverified/not authorized: device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, and Android compile.  ·  **NEXT:** rerun GitHub Xcode CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
 <!--/HK:NOW-->
 
-## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:35 UTC)
+## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:38 UTC)
 
-- **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and record the final Xcode CI verification boundary.
+- **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and prepare the next Xcode CI rerun with current GitHub Actions majors plus explicit iOS launch/orientation metadata.
 - **DONE / VERIFIED:** GitHub macos-15/Xcode 16.4 CI run 34707618545 failed compiling `ios/SharedCore/NetworkReceiveByteSource.swift` because Xcode 16.4's `AsyncThrowingStream(unfolding:)` initializer has no `onCancel` parameter.
 - **DONE / VERIFIED:** `NetworkReceiveByteSource.events()` now wraps `run.nextEvent()` in `withTaskCancellationHandler`, and `V0ReceiveRun.start(_:)` now uses lock-backed `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once.
 - **DONE / VERIFIED:** GitHub run 34708033784 confirmed the prior cancellation/gate fix compiled, then failed at `ios/AppClip/AppClipReverseConnector.swift:51` with Xcode 16.4 `ambiguous use of init`.
 - **DONE / VERIFIED:** `AppClipReverseConnector` now disambiguates host conversion with `request.candidates.compactMap { $0.host }.map { NWEndpoint.Host($0) }`; host `git diff --check` passed and caller/owner review found no signature or behavior change.
 - **DONE / VERIFIED:** GitHub run 34708337801 succeeded at commit `dcdcef6319b28e3d91b2f70da3591823affff62c`; live run metadata/logs show XcodeGen, unsigned App Clip build, unsigned parent app plus embedded clip build, simulator suite 26 tests/0 failures, xcresult extraction, and 14 screenshot artifact upload all completed successfully.
 - **DONE / VERIFIED (main handoff):** All 14 screenshots were downloaded and visually inspected; the new send/receive states rendered with legible controls and no observed clipping.
-- **IN PROGRESS / NOT RUN:** Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
-- **NEXT STEP:** Supply real Apple Team ID, bundle root, and production domain/AASA, then run authorized Android compile plus signed physical App Clip/hotspot/NFC transfer validation.
-- **KEY PATHS:** Swift CI fixes: `ios/SharedCore/NetworkReceiveByteSource.swift`, `ios/AppClip/AppClipReverseConnector.swift`. Broader receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`, `/root/.codex/memories/project_clipdrop_reverse_rendezvous_2026_09_12.md`.
+- **DONE / VERIFIED:** `.github/workflows/ios-build.yml` now uses `actions/checkout@v6` and `actions/upload-artifact@v6`; `ios/Parent/Info.plist` and `ios/AppClip/Info.plist` now declare native `UILaunchScreen` plus Portrait, PortraitUpsideDown, LandscapeLeft, and LandscapeRight.
+- **DONE / VERIFIED:** Python `plistlib` parsed both plists and confirmed `UILaunchScreen` plus all four orientations; `git diff --check` passed.
+- **IN PROGRESS / NOT RUN:** GitHub Xcode CI rerun is pending. Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
+- **NEXT STEP:** Rerun GitHub Xcode CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
+- **KEY PATHS:** Workflow/plist refresh: `.github/workflows/ios-build.yml`, `ios/Parent/Info.plist`, `ios/AppClip/Info.plist`. Swift CI fixes: `ios/SharedCore/NetworkReceiveByteSource.swift`, `ios/AppClip/AppClipReverseConnector.swift`. Broader receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`.
+
+### 2026-09-12 17:38 — Node 24 action refresh and iOS launch/orientation metadata
+
+- **VERIFIED (source diff):** `.github/workflows/ios-build.yml` now uses `actions/checkout@v6` and `actions/upload-artifact@v6`.
+- **VERIFIED (source diff):** `ios/Parent/Info.plist` and `ios/AppClip/Info.plist` now declare native `UILaunchScreen` plus all four `UISupportedInterfaceOrientations`.
+- **VERIFIED (host):** Python `plistlib` parsed both plists and confirmed `UILaunchScreen`, `UIInterfaceOrientationPortrait`, `UIInterfaceOrientationPortraitUpsideDown`, `UIInterfaceOrientationLandscapeLeft`, and `UIInterfaceOrientationLandscapeRight`.
+- **VERIFIED (host):** `git diff --check` passed.
+- **NOT RUN / OPEN:** GitHub Xcode CI rerun is pending. Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
 
 ### 2026-09-12 17:35 — Successful Xcode 16.4 CI and screenshot artifact boundary
 

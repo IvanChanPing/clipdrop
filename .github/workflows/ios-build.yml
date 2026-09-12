@@ -10,7 +10,8 @@ jobs:
   build:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      # Documentation-exempt: trivial — Node 24 action-major refresh; workflow behavior is unchanged.
+      - uses: actions/checkout@v6
       - name: Install xcodegen
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -42,7 +43,7 @@ jobs:
           ls -R screenshots || true
       - name: Upload screenshots artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: screenshots
           path: screenshots
