@@ -1,31 +1,35 @@
 #!/usr/bin/env bash
 # configure.sh — one-pass placeholder substitution for the ClipDrop iOS project.
 #
-# WHAT: replaces every TEAMID / com.example.clipdrop / example.com placeholder across the six files
+# WHAT: replaces every TEAMID / com.example.clipdrop / example.com / example.invalid placeholder
+#       across Apple project/signing/AASA files plus the shared store and Android invocation host
 #       inventoried in docs/PLACEHOLDERS.md, in a single atomic pass, then verifies none are left.
 # WHY:  the values are spread over project.yml, two entitlement files, the AASA, and build-on-mac.sh;
 #       substituting them by hand is how a mismatched bundle id gets shipped to a device test.
 #
 # Usage:
-#   ./configure.sh <TEAM_ID> [BUNDLE_ROOT] [DOMAIN]
+#   ./configure.sh <TEAM_ID> <BUNDLE_ROOT> <DOMAIN>
 #
 #   TEAM_ID      required. 10-char Apple Developer team id (developer.apple.com ▸ Membership).
-#   BUNDLE_ROOT  optional, default com.example.clipdrop. The clip becomes <root>.Clip, the app
+#   BUNDLE_ROOT  required. The clip becomes <root>.Clip, the app
 #                group becomes group.<root>.
-#   DOMAIN       optional, default example.com. NOT needed for the NFC/QR local-experience test —
-#                you do not have to own it. Only the production Safari/Messages path uses it.
+#   DOMAIN       required production associated-domain/AASA host, also used by Android's NDEF URL.
 #
 # Idempotent-ish: it edits the known placeholder literals, so running it twice is a no-op the
 # second time (it will report that nothing matched and exit 2 rather than corrupting anything).
 set -euo pipefail
 
 TEAM_ID="${1:-}"
-BUNDLE_ROOT="${2:-com.example.clipdrop}"
-DOMAIN="${3:-example.com}"
+BUNDLE_ROOT="${2:-}"
+DOMAIN="${3:-}"
 
-if [[ -z "$TEAM_ID" ]]; then
-  echo "usage: ./configure.sh <TEAM_ID> [BUNDLE_ROOT] [DOMAIN]" >&2
+if [[ -z "$TEAM_ID" || -z "$BUNDLE_ROOT" || -z "$DOMAIN" ]]; then
+  echo "usage: ./configure.sh <TEAM_ID> <BUNDLE_ROOT> <DOMAIN>" >&2
   echo "  find TEAM_ID at developer.apple.com/account ▸ Membership" >&2
+  exit 1
+fi
+if [[ ! "$BUNDLE_ROOT" =~ ^[A-Za-z0-9.-]+$ || ! "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]]; then
+  echo "bundle root and domain may contain only letters, digits, dots, and hyphens" >&2
   exit 1
 fi
 if [[ ! "$TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then
@@ -37,7 +41,9 @@ FILES=(
   ios/project.yml
   ios/AppClip/AppClip.entitlements
   ios/Parent/Parent.entitlements
+  ios/SharedCore/AppGroupStore.swift
   ios/build-on-mac.sh
+  android/src/main/java/com/clipdrop/host/InvocationUrl.kt
   aasa/apple-app-site-association
 )
 
@@ -55,12 +61,13 @@ for f in "${FILES[@]}"; do
     -e "s#com\.example\.clipdrop#${BUNDLE_ROOT}#g" \
     -e "s#TEAMID#${TEAM_ID}#g" \
     -e "s#example\.com#${DOMAIN}#g" \
+    -e "s#example\.invalid#${DOMAIN}#g" \
     "$f"
   rm -f "$f.bak"
 done
 
 # Read the result back — the substitution is not "done" until nothing stale remains.
-if grep -rnE 'TEAMID|com\.example\.clipdrop' "${FILES[@]}"; then
+if grep -nHE 'TEAMID|com\.example\.clipdrop|example\.com|example\.invalid' "${FILES[@]}"; then
   echo "FAILED: placeholders survived the substitution (above)" >&2
   exit 1
 fi
@@ -75,7 +82,7 @@ echo "  team id     : $TEAM_ID"
 echo "  parent app  : $BUNDLE_ROOT"
 echo "  app clip    : ${BUNDLE_ROOT}.Clip"
 echo "  app group   : group.${BUNDLE_ROOT}"
-echo "  domain      : $DOMAIN   (not needed for the local-experience NFC/QR test)"
+echo "  domain      : $DOMAIN"
 echo
 echo "Register this on the iPhone — Settings > Developer > Local Experiences:"
 echo "  URL prefix  : https://${DOMAIN}/s"

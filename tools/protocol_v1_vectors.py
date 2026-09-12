@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ClipDrop protocol-v1 GOLDEN VECTOR generator (executable spec for the crypto layer).
+"""ClipDrop protocol-v1 GOLDEN VECTOR generator (executable spec for handshake + crypto records).
 
 WHAT: computes the byte-exact key schedule + a sample authenticated frame for ClipDrop protocol-v1,
 so the iOS (CryptoKit) and Android (JCA) implementations can assert identical bytes.
@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 SUITE_ID = b"\x00\x01"                 # 0x0001 = X25519_HKDF_SHA256_CHACHA20POLY1305
 PROTO    = b"clipdrop-v1"             # domain-separation label (version-bound)
 VERSION  = 1
+ROLE     = b"\x01"                    # 0x01 ios-sender; 0x02 ios-receiver
 
 # ---- canonical binary encoding: every field = uint32_be length prefix || raw bytes (pitfall 4) ----
 def lp(b: bytes) -> bytes:
@@ -62,7 +63,7 @@ def derive():
 
     # transcript hash TH (fixed field order; hash exact Tap-1 URL bytes)
     th = hashlib.sha256(canon(
-        PROTO, SUITE_ID, SID, ATTEMPT_ID, TRANSPORT,
+        PROTO, SUITE_ID, SID, ATTEMPT_ID, TRANSPORT, ROLE,
         TAP1_URL, and_pub, ios_pub, and_nonce := AND_NONCE, ios_nonce := IOS_NONCE,
     )).digest()
 
@@ -79,29 +80,46 @@ def derive():
         "NP_s2c":       hkdf_expand(prk, L(b"nonce-prefix android->ios"), 4),
         "NP_boot":      hkdf_expand(prk, L(b"nonce-prefix bootstrap"), 4),
     }
-    return th, prk, keys, ios_pub, and_pub, th
+    client_init = b"CDV1" + bytes([VERSION]) + SUITE_ID + SID + ATTEMPT_ID + ROLE + ios_pub + IOS_NONCE
+    server_finished = hmac.new(keys["K_conf_and"],
+        canon(PROTO, SUITE_ID, b"server finished", th, client_init), hashlib.sha256).digest()
+    client_finished = hmac.new(keys["K_conf_ios"],
+        canon(PROTO, SUITE_ID, b"client finished", th, client_init, server_finished), hashlib.sha256).digest()
+    return th, prk, keys, ios_pub, and_pub, client_init, server_finished, client_finished
+
+def seal_record(key, prefix, direction, frame_type, counter, plaintext, th):
+    """Outer record = uint32 length || type || counter || ciphertext+tag."""
+    n = nonce(prefix, counter)
+    aad = canon(direction, bytes([frame_type]), counter.to_bytes(8, "big"),
+                len(plaintext).to_bytes(4, "big"), th)
+    ct = ChaCha20Poly1305(key).encrypt(n, plaintext, aad)
+    body = bytes([frame_type]) + counter.to_bytes(8, "big") + ct
+    return len(body).to_bytes(4, "big") + body, n, aad, ct
 
 def sample_frame(keys, th):
-    # first iOS->Android control frame: HELLO plaintext = version||frame_type||sid||transport-proof stub
+    # First application frame after both finished confirmations; counter 0 was used by READY.
     FRAME_HELLO = 0x01
-    counter = 0
-    pt = bytes([VERSION, FRAME_HELLO]) + SID + b"transcript-proof"
-    n  = nonce(keys["NP_c2s"], counter)
-    # AAD = canonical(direction, frame_type, counter, plaintext_len, TH)  (pitfall 4, 6)
-    aad = canon(b"c2s", bytes([FRAME_HELLO]), counter.to_bytes(8, "big"),
-                len(pt).to_bytes(4, "big"), th)
-    ct = ChaCha20Poly1305(keys["K_c2s"]).encrypt(n, pt, aad)   # ct||16B tag; nonce NOT serialized
-    return n, aad, pt, ct
+    pt = canon(bytes([VERSION]), SUITE_ID, SID, ATTEMPT_ID, ROLE)
+    wire, n, aad, ct = seal_record(keys["K_c2s"], keys["NP_c2s"], b"c2s",
+                                   FRAME_HELLO, 1, pt, th)
+    return wire, n, aad, pt, ct
 
 def main():
-    th, prk, keys, ios_pub, and_pub, _ = derive()
-    n, aad, pt, ct = sample_frame(keys, th)
+    th, prk, keys, ios_pub, and_pub, client_init, server_finished, client_finished = derive()
+    server_wire, _, _, _ = seal_record(keys["K_s2c"], keys["NP_s2c"], b"s2c",
+                                       0x02, 0, server_finished, th)
+    client_wire, _, _, _ = seal_record(keys["K_c2s"], keys["NP_c2s"], b"c2s",
+                                       0x03, 0, client_finished, th)
+    wire, n, aad, pt, ct = sample_frame(keys, th)
     out = {
         "suite_id": SUITE_ID.hex(), "ios_eph_pub": ios_pub.hex(), "and_eph_pub": and_pub.hex(),
         "TH": th.hex(), "PRK": prk.hex(),
         **{k: v.hex() for k, v in keys.items()},
+        "client_init": client_init.hex(), "server_finished": server_finished.hex(),
+        "client_finished": client_finished.hex(), "server_finished_wire": server_wire.hex(),
+        "client_finished_wire": client_wire.hex(),
         "frame_nonce": n.hex(), "frame_aad": aad.hex(), "frame_plaintext": pt.hex(),
-        "frame_ciphertext_tag": ct.hex(),
+        "frame_ciphertext_tag": ct.hex(), "frame_wire": wire.hex(),
     }
     for k, v in out.items():
         print(f"{k:22s} {v}")

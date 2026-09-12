@@ -71,15 +71,14 @@ public final class EngineSendController implements SendController {
         // Emit the wake beacon so nearby receivers whose process was killed get woken by
         // their system-held scan (and re-advertise presence so we can find them below).
         com.bridge.share.trigger.WakeBeacon.startAdvertise(appCtx);
-        // Present the NFC "sender" HCE card ONLY while the send sheet is open. The
-        // CredsHceService component is android:enabled="false" by default; enable it here so a
-        // device NEVER presents the sender card unless it's actively sending. (Two always-on
-        // cards made the NFC reader/card role a hardware coin-flip — the directional tap failure.)
-        setSenderCard(true);
+        // Present both halves of the NFC sender route ONLY while the send sheet is open: the
+        // private credentials AID and the separately-owned standard NDEF AID used by stock
+        // dispatch. The shared NDEF component keeps any prepared ClipDrop route underneath it.
         // Serve the NFC launch NDEF (URI + Android Application Record) over HCE while the send
         // sheet is open, so a receiver tapping this phone auto-launches our app and starts the
         // normal BLE receive (NFC-as-trigger). Real creds get layered in once hosting starts.
         com.bridge.share.trigger.CredsHceService.armTrigger();
+        setSenderCard(true);
         scanner = new PresenceScanner(appCtx);
         boolean ok = scanner.start((deviceAddress, alias, tapped) ->
                 main.post(() -> {
@@ -199,12 +198,10 @@ public final class EngineSendController implements SendController {
     }
 
     /**
-     * Present (enable) or hide (disable) the NFC HCE "sender" card by toggling the
-     * {@link com.bridge.share.trigger.CredsHceService} component. It is android:enabled="false"
-     * in the manifest, so a device presents the sender card ONLY between startScan (send sheet
-     * opened) and stop (send sheet closed). Without this, the always-on HCE card on both phones
-     * left the NFC reader/card role to hardware arbitration, so the intended sender frequently
-     * lost the card role and the tap never started a transfer.
+     * Present (enable) or hide (disable) the Bridge Share NFC sender route. The proprietary
+     * service remains isolated from the standard NDEF service, so a third-party NDEF AID conflict
+     * cannot disable the private reader-mode channel. SharedNdefHceService arbitrates stock NDEF
+     * content and restores a prepared ClipDrop route when this sender sheet closes.
      */
     private void setSenderCard(boolean on) {
         try {
@@ -219,6 +216,7 @@ public final class EngineSendController implements SendController {
         } catch (Exception e) {
             com.bridge.share.diag.DiagLog.d(TAG, "setSenderCard(" + on + ") failed: " + e);
         }
+        com.bridge.share.trigger.SharedNdefHceService.setBridgeActive(appCtx, on);
     }
 
     // ---- ShareRecord assembly from picked uris ----

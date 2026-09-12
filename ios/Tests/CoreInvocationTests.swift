@@ -65,6 +65,25 @@ final class CoreInvocationTests: XCTestCase {
         XCTAssertThrowsError(try valid.body(listenerPort: 0))
     }
 
+    func testParsesAndAuthenticatesReverseBootstrapEnvelope() throws {
+        let secret = Data(repeating: 0x5a, count: 32).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let inv = Invocation(url: url(base + "&bp=9090&ba=00112233445566778899aabbccddeeff&bt=\(secret)"))
+        XCTAssertEqual(inv?.reverseBootstrap?.port, 9090)
+        XCTAssertEqual(inv?.reverseBootstrap?.attempt.count, 16)
+        XCTAssertEqual(inv?.reverseBootstrap?.secret.count, 32)
+        let request = try XCTUnwrap(inv?.reverseBootstrap).makeRequest(host: "192.168.49.1")
+        let body = try request.body(listenerPort: 43210)
+        XCTAssertEqual(body.count, 54)
+        XCTAssertEqual(String(data: body.prefix(4), encoding: .utf8), "CDB0")
+        XCTAssertEqual(Array(body[20..<22]), [0xa8, 0xca])
+        XCTAssertEqual(body.map { String(format: "%02x", $0) }.joined(),
+                       "4344423000112233445566778899aabbccddeeffa8ca" +
+                       "7f3a1960066c23cc9d6c6a0b4d9ffa4209a6ec6c23fee2c4668e92ee13c63380")
+    }
+
     func testRouterStartsFreshWhenNoRun() {
         let inv = Invocation(url: url(base))!
         XCTAssertEqual(InvocationRouter.route(url: url(base), phase: .launched, current: nil), .start(inv))

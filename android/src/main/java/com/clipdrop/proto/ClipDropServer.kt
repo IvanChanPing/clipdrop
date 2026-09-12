@@ -1,11 +1,11 @@
 // ClipDropServer.kt — ClipDrop Android receiver core (PROTOCOL.md v0 listener)
 //
-// WHAT: a single blocking ServerSocket accept loop that runs one ClipDropSession per connection
+// WHAT: a single blocking ServerSocket accept loop that runs one SocketSession per connection
 // (single-threaded, mirroring reference_receiver.py's listen(1)). The listener SURVIVES a bad-code /
 // ERR session so the legitimate sender can always reconnect and retry (PROTOCOL.md). WHY: the
 // on-device TCP entry point the iPhone App Clip dials into after joining the hotspot; also the thing
 // the JVM interop test drives with tools/mimic_sender.py. `sessionFactory` returns a FRESH session
-// (fresh consent gate + sink) per connection. PURE KOTLIN (java.net). No Android imports so it runs
+// (receiver or one-shot sender) per connection. PURE KOTLIN (java.net). No Android imports so it runs
 // under JVM unit tests. STATUS: JVM-tested; on-device accept path UNVERIFIED (no phone here).
 package com.clipdrop.proto
 
@@ -17,7 +17,7 @@ import java.net.ServerSocket
 
 class ClipDropServer(
     private val port: Int,                       // 0 = ephemeral; the bound port is returned by start()
-    private val sessionFactory: () -> ClipDropSession,
+    private val sessionFactory: () -> SocketSession,
 ) {
     @Volatile private var running = false
     private var server: ServerSocket? = null

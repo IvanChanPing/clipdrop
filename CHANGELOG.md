@@ -1,8 +1,20 @@
 # Changelog
 
+- Adds Android-to-iPhone v0 streaming through direct and authenticated reverse sockets, routes App Clip receive mode, closes acknowledgment/atomicity/lifecycle gaps, freezes the v1 handshake transcript and record envelope, and makes production identity substitution complete. Host protocol/vector/XML/shell checks passed; Android/Xcode/device validation remains pending.
+
+## 2026-09-12 — Bidirectional ClipDrop source transport and v1 transcript
+- Implemented source-side protocol-v0 Android-to-iPhone receive sub-mode with Android Sharesheet entry, foreground-service/hotspot direct and authenticated reverse listeners, atomic one-shot offer claim, Android streaming sender, iOS pull-based/backpressured receive source, App Clip `mode=send` routing, and final-OK only after coordinator count/byte/atomic-commit validation.
+- Closed lifecycle/protocol/config gaps: central 10-second generation-checked teardown, protocol-v1 plaintext client-init, role binding, finished proofs, encrypted TCP record envelope, updated golden vectors, and `ios/configure.sh` replacement of real Team ID, bundle root, and production domain across iOS/App Group/AASA plus Android domain.
+- Verification boundary: `tools/test_protocol.py` PASS; `protocol_v1_vectors.py --check` PASS; XML parse PASS; shell syntax PASS; `git diff --check` clean. Android compilation was explicitly unauthorized; `xcodebuild` and `swiftc` are unavailable here; Android/JVM new sender test execution, Swift/Xcode compile, signed device/UI/NFC/hotspot transfer, and production AASA hosting remain unverified. Next action: run `./ios/configure.sh <TEAM_ID> <BUNDLE_ROOT> <DOMAIN>` after the real values are supplied.
+
 - Freeze protocol-v1 authenticated-encryption spec in docs/PROTOCOL.md (Suite 1: X25519 + HKDF-SHA256 + ChaCha20-Poly1305, counter nonces), superseding the TLS-PSK stub, and update docs/JOURNAL.md with session state and device-test/crypto findings
 
 - Add Android v0 hotspot receiver: ClipDropService (connectedDevice FGS with Accept/Decline consent), ClipDropHostController (LocalOnlyHotspot + code + server bring-up), and MediaStoreSink for atomic file publish.
+
+## 2026-09-12 — Receive path fails closed without transport or App Group storage
+- Production parent-app invocation receives no longer complete through a zero-file `FakeByteSource`. Unavailable real receive transport now uses `UnavailableByteSource`, which throws before any event, and `ReceiveCoordinator` rejects a missing `AppGroupStore` before consuming a source or reporting DONE.
+- Added tests for unavailable transport and missing App Group storage while preserving the existing fake-source success and truncation coverage.
+- Verification boundary: source/readback assertions PASS; protocol-v0 Python suite PASS; protocol-v1 golden vector check PASS; `verify_fixes` 13/13 PASS; `git diff --check` PASS. Swift/Xcode compile and tests were not run on this box; Android/APK compilation remains unauthorized. Real receive transport R3/D-NFC1, protocol-v1 byte-frozen transcript proof, real Apple/team/bundle/domain/AASA values, signed-device App Clip, Android callback, physical UI, and end-to-end transfer remain unverified.
 
 ## 2026-08-12 — iOS reverse-connection infrastructure and App Clip safety cleanup
 - Split connection establishment from `FileSender`; the coordinator now creates a fresh provider per attempt so cancellation and **Try again** cannot reuse a terminal listener.

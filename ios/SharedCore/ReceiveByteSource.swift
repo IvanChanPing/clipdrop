@@ -2,9 +2,9 @@
 //
 // WHAT: the transport-agnostic byte source the ReceiveCoordinator consumes. Its event stream is shaped
 // EXACTLY like PROTOCOL.md v0 (HELLO summary → per file: META then raw chunks → DONE) so the eventual real
-// transport (R3, gated on D-NFC1) drops in behind this same protocol without touching the coordinator, the
-// caps logic, the store, or the UI. WHY a protocol: R3 is GATED, so R2's coordinator is exercised now only
-// by `FakeByteSource` (below). STATUS: compile-UNVERIFIED (no Mac).
+// transport drops in behind this same protocol without touching the coordinator, store, or UI. Production
+// invocation routes use `NetworkReceiveByteSource`; tests/previews use `FakeByteSource`, and the explicit
+// unavailable source remains for fail-closed regression coverage. STATUS: compile-UNVERIFIED (no Mac).
 import Foundation
 
 /// One incoming file's declared metadata (PROTOCOL.md v0 META fields).
@@ -25,10 +25,29 @@ enum ReceiveEvent: Equatable {
     case done
 }
 
+@MainActor
 protocol ReceiveByteSource {
     /// Async stream of `ReceiveEvent`. Throwing/ending WITHOUT a `.done` means the transfer aborted
     /// (the coordinator discards any file in flight — no partial under a real name).
     func events() -> AsyncThrowingStream<ReceiveEvent, Error>
+}
+
+enum ReceiveByteSourceError: Error, Equatable {
+    case transportUnavailable
+}
+
+/**
+ A fail-closed test seam for proving an unavailable transport cannot report success.
+
+ It throws before yielding any protocol event, so an offer can never report success without real
+ bytes. The receive UI maps that abort to its existing visible Disconnected state.
+ */
+struct UnavailableByteSource: ReceiveByteSource {
+    func events() -> AsyncThrowingStream<ReceiveEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.finish(throwing: ReceiveByteSourceError.transportUnavailable)
+        }
+    }
 }
 
 /// FakeByteSource — an in-memory ReceiveByteSource for R2 testing/preview until the real transport (R3)

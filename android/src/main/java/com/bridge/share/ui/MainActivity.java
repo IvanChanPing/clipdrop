@@ -12,9 +12,9 @@ import android.widget.RadioGroup;
 import android.widget.TextView;
 
 /**
- * The single main page (opened directly), like oshare-port: one setting with
- * three states — Off / Always on / On for 10 minutes — controlling receive
- * visibility. Selecting a mode persists it and starts/stops {@link ReceiveService}.
+ * Launcher page for two deliberately separate receive paths: Bridge Share keeps its
+ * persisted Off / Always on / On for 10 minutes controls, while ClipDrop exposes a
+ * user-started iPhone App Clip host action. Each path calls only its own service.
  */
 public class MainActivity extends Activity {
 
@@ -104,6 +104,37 @@ public class MainActivity extends Activity {
         hint.setTextColor(Color.GRAY);
         hint.setPadding(0, dp(16), 0, 0);
         root.addView(hint);
+
+        /*
+         * Purpose/Invocation: the launcher page exposes the already-implemented App Clip host
+         * service through an explicit user tap.
+         * Contract: permission is checked before service start; denial stays on this page and
+         * re-opens the platform permission request. Bridge Share's receive mode is untouched.
+         * Visual: a gray section label followed by one standard Android button.
+         * Verification boundary: source/static checks cover wiring; device rendering and taps
+         * require a later authorized Android build.
+         */
+        TextView clipDropSubtitle = new TextView(this);
+        clipDropSubtitle.setText("Receive from iPhone App Clip");
+        clipDropSubtitle.setTextSize(15);
+        clipDropSubtitle.setTextColor(Color.GRAY);
+        clipDropSubtitle.setPadding(0, dp(28), 0, dp(8));
+        root.addView(clipDropSubtitle);
+
+        android.widget.Button startClipDrop = new android.widget.Button(this);
+        startClipDrop.setText("Start ClipDrop receiver");
+        startClipDrop.setOnClickListener(v -> {
+            if (!hasClipDropHostPermission()) {
+                android.widget.Toast.makeText(this,
+                        "Allow the requested nearby permission so ClipDrop can create its local hotspot",
+                        android.widget.Toast.LENGTH_LONG).show();
+                requestNeededPermissions();
+                return;
+            }
+            com.clipdrop.host.ClipDropService.Companion.start(this, Build.MODEL);
+        });
+        root.addView(startClipDrop, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         android.widget.Button preview = new android.widget.Button(this);
         preview.setText("Preview send sheet");
@@ -299,6 +330,15 @@ public class MainActivity extends Activity {
         if (!need.isEmpty()) {
             requestPermissions(need.toArray(new String[0]), 1001);
         }
+    }
+
+    /** Runtime permission required before LocalOnlyHotspot can host the App Clip session. */
+    private boolean hasClipDropHostPermission() {
+        String permission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? android.Manifest.permission.NEARBY_WIFI_DEVICES
+                : android.Manifest.permission.ACCESS_FINE_LOCATION;
+        return checkSelfPermission(permission)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
     @Override

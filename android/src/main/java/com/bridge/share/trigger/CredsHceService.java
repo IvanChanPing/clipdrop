@@ -16,7 +16,9 @@ import java.nio.charset.StandardCharsets;
  *   - the proprietary request-host APDU now fires a pluggable {@link HostTrigger}
  *     (set by the engine) instead of WoodsHostService.requestHostOnDemand.
  *
- * AID F04C53574F4F4453 (must match res/xml/apduservice + manifest).
+ * AID F04C53574F4F4453 (must match res/xml/apduservice + manifest). The standard
+ * NDEF application AID is deliberately owned by {@link SharedNdefHceService}; this
+ * service still exposes its Type-4 files after the proprietary AID is selected.
  */
 public final class CredsHceService extends HostApduService {
 
@@ -28,9 +30,6 @@ public final class CredsHceService extends HostApduService {
     public static void setHostTrigger(HostTrigger t) { sTrigger = t; }
 
     private static final byte[] AID = { (byte) 0xF0, 0x4C, 0x53, 0x57, 0x4F, 0x4F, 0x44, 0x53 };
-    /** Standard NDEF Type-4 Tag application AID — selected by a stock-dispatch reader. */
-    private static final byte[] NDEF_AID = { (byte) 0xD2, 0x76, 0x00, 0x00, (byte) 0x85, 0x01, 0x01 };
-
     private static final byte[] OK           = { (byte) 0x90, 0x00 };
     private static final byte[] FAIL         = { (byte) 0x6A, (byte) 0x82 };
     private static final byte[] WRONG_LENGTH = { (byte) 0x67, 0x00 };
@@ -93,10 +92,9 @@ public final class CredsHceService extends HostApduService {
                 StringBuilder aidHex = new StringBuilder();
                 for (int i = 5; i < apdu.length && i < 5 + lc; i++) aidHex.append(String.format("%02X", apdu[i] & 0xff));
                 boolean ours = selectMatches(apdu, AID);
-                boolean ndef = selectMatches(apdu, NDEF_AID);
                 com.bridge.share.diag.DiagLog.d(TAG, "SELECT AID req=" + aidHex
-                        + " ours=" + ours + " ndef=" + ndef);
-                if (ours || ndef) { selectedFile = null; return OK; }
+                        + " ours=" + ours);
+                if (ours) { selectedFile = null; return OK; }
                 return FAIL;
             }
             if (apdu[2] == 0x00 && apdu.length >= 7) {
@@ -177,6 +175,9 @@ public final class CredsHceService extends HostApduService {
     }
 
     private static byte[] buildEmptyNdef() { return buildNdefFile(new byte[0]); }
+
+    /** Snapshot consumed by the shared standard-NDEF service when Bridge Share is active. */
+    static byte[] snapshotNdefFile() { return sNdefFile.clone(); }
 
     private static byte[] buildUriRecord(String uri, boolean mb, boolean me) {
         byte[] uriBytes = uri.getBytes(StandardCharsets.UTF_8);

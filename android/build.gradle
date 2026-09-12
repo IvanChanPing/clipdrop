@@ -49,8 +49,9 @@ android {
         release {
             minifyEnabled false
             signingConfig signingConfigs.debug
-            // Ships OFF for release — RECEIVE is the flagship no-install flow.
-            buildConfigField "boolean", "ANDROID_SEND_ENABLED", "false"
+            // Both transfer directions are part of the requested product; physical-device release
+            // validation remains a separate gate and is not represented by disabling the source path.
+            buildConfigField "boolean", "ANDROID_SEND_ENABLED", "true"
         }
     }
 

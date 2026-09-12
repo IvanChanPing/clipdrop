@@ -7,8 +7,8 @@ import SwiftUI
 /// rule: once installed, the app must handle the same link or the tap flow breaks — and shows the O+ SEND
 /// screen (mode=recv, iPhone sends) or the RECEIVE screen (mode=send, iPhone receives). Both delivery routes
 /// (onOpenURL + onContinueUserActivity/NSUserActivityTypeBrowsingWeb) share one handler.
-/// STATUS: compile-UNVERIFIED (no Mac). Receive's real byte SOURCE is gated on R3 (D-NFC1); today it is a
-/// placeholder, so Accept completes with no real bytes (flagged in makeReceiveCoordinator).
+/// STATUS: compile-UNVERIFIED (no Mac). Receive uses the protocol-v0 direct client byte source;
+/// signed-device hotspot, storage, and transfer behavior remain UNVERIFIED.
 @main
 struct ParentApp: App {
     enum Route { case home, send(Invocation), receive(Invocation), invalid(String) }
@@ -49,8 +49,7 @@ struct ParentApp: App {
         }
     }
 
-    /// PLACEHOLDER receive coordinator: the offer summary comes from the URL, but the byte SOURCE is a stub
-    /// until R3 (real transport, gated on D-NFC1) — so Accept currently completes with no bytes.
+    /// The offer summary and direct Android endpoint come from the authenticated invocation URL.
     private static func makeReceiveCoordinator(_ inv: Invocation) -> ReceiveCoordinator {
         ReceiveCoordinator.forInvocation(inv)
     }

@@ -157,11 +157,9 @@ reader/invokee**, and Android can never detect an iPhone by NFC.
   Android app.
 - **If the Android is the RECEIVER:** nothing flips. Android = AP + TCP listener + PROTOCOL v0
   receiver; iPhone joins and sends. This is the already-frozen, already-spiked path.
-- **If the Android is the SENDER (iPhone receives): the Wi-Fi topology does NOT flip, but the TCP
-  roles must — and PROTOCOL v0 does not cover it.** v0 has the *receiver* listening
-  (`docs/PROTOCOL.md`, "Receiver algorithm"). With the iPhone receiving, either (i) the iPhone runs an
-  `NWListener` on the hotspot subnet and the Android dials out, or (ii) v0 gains a pull/OFFER verb.
-  **Both are protocol changes → user decision D-NFC1; do not implement silently.**
+- **If Android is the SENDER (iPhone receives), Wi-Fi and TCP roles stay fixed.** Per resolved D-OQ2,
+  Android remains hotspot/listener and iOS remains client; only data direction changes after HI/OK.
+  The frozen v0 receive sub-mode is specified in `docs/PROTOCOL.md` and implemented source-side.
 - **Hard blocker on "the iPhone receives into the App Clip":** an App Clip **cannot durably save the
   received files.** S1: PhotoKit and File Provider / File Provider UI *"provide no functionality at
   runtime"*, and clips *"can't access … Data from apps like Calendar, Contacts, Files, Health,
@@ -227,8 +225,8 @@ code path (shared `SharedCore`), and may skip the App Clip card entirely (univer
    (+ file count/size for the confirm sheet), HCE armed.
 2. **Tap 1** → universal link → full app opens in "incoming" state showing sender name + payload
    summary.
-3. **Tap 2** (or on-screen Accept) → app joins the hotspot and **listens**/or dials per D-NFC1 →
-   receives → saves to Photos/Files (full app has both).
+3. **Tap 2** (or on-screen Accept) → app joins the hotspot and dials Android per D-OQ2 → Android
+   pushes v0 bytes → the app saves to Photos/Files.
 
 ### 4. Android SENDS, iPhone receives — clip only
 Steps 1–3 as above, but the clip **cannot save**. The clip displays the received items and offers
@@ -333,10 +331,9 @@ Record for each of Route 1 / Route 2 / Route 3: does tap 2 fire while the clip i
 banner required; latency; does it fire from HCE as well as from a sticker.
 *Verify:* results table appended to `docs/DEVICE_TEST.md`; `docs/MAKE_OR_BREAK.md` updated.
 
-**Step 12 — Direction D-NFC1 (iPhone receives).** `[user]` decision, then `[on-box]`
-Only after Steps 10–11: choose (i) iOS `NWListener` + Android dials out, or (ii) PROTOCOL v1 pull
-verb. Requires unfreezing v0 — an explicit user decision. Ship nothing for combinations 3/4 until it
-is made; until then the Android **Send** button must be disabled with an honest explanation.
+**Step 12 — Direction D-NFC1 (iPhone receives).** `RESOLVED` / source implemented; `[CI]` + `[device]` pending
+Per D-OQ2, iOS dials Android in the installed-app branch; App Clip uses the authenticated reverse
+rendezvous required by TN3179. Both then run the v0 receive sub-mode with Android pushing bytes.
 
 **Step 13 — Production domain + AASA.** `[user]` + `[on-box]`
 Host one AASA with **both** `applinks` and `appclips` for `<domain>`; replace `example.com` /

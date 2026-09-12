@@ -1,18 +1,16 @@
 // ClipDropHostController.kt — ClipDrop Android host orchestration (Phase 2)
 //
-// WHAT: the on-device receiver brain for the make-or-break SEND flow (iPhone App Clip → Android).
+// WHAT: the on-device hotspot brain for both ClipDrop directions (iPhone→Android and Android→iPhone).
 // It (1) brings up a LocalOnlyHotspot, (2) reads its SSID/passphrase + gateway host IP, (3) mints a
-// one-time code, (4) starts a `ClipDropServer` (PROTOCOL.md v0 listener) bound to an ephemeral port
-// with a per-connection MediaStore sink + consent gate, and (5) builds the App Clip invocation URL
-// (shown as a QR / written to NFC) the iPhone scans to join + dial in. WHY: `ClipDropServer` +
-// `MediaStoreSink` + `InvocationUrl` existed as isolated pieces; this is the controller that wires
-// them into one lifecycle, matching the iOS `ClipSendCoordinator` outbound path that CI already
-// compiles. HOW IT FITS: owned by `ClipDropService` (the foreground service). Callbacks in `Listener`
+// one-time code, (4) starts the installed-app `ClipDropServer` plus an authenticated one-shot HTTP
+// bootstrap that makes Android dial the App Clip's listener, and (5) builds the invocation URL.
+// WHY: App Clips cannot initiate local-network connections; accepting Android's reverse TCP connection
+// is permitted, while the installed full app keeps its direct route. `ClipDropServer` +
+// `MediaStoreSink`/ClipDropSendSession + `InvocationUrl` are wired into one lifecycle. HOW IT FITS:
+// owned by `ClipDropService` (the foreground service). Callbacks in `Listener`
 // fire on the hotspot/session threads — the UI listener MUST re-post to main.
-// STATUS: compiles against android.jar; the actual LocalOnlyHotspot bring-up + TCP accept are
-// device-only (no radio here) — UNVERIFIED. NOTE: host-IP uses the framework LOHS gateway default,
-// which the reverse-TCP product plan (§14) replaces with interface qualification; acceptable for the
-// v0 hotspot SPIKE this controller serves.
+// STATUS: source/static checked; Android compilation was intentionally not run this turn. Actual
+// LocalOnlyHotspot + reverse TCP are device-UNVERIFIED. Host-IP still uses the framework LOHS fallback.
 package com.clipdrop.host
 
 import android.content.Context
@@ -22,10 +20,13 @@ import android.os.Handler
 import android.os.Looper
 import com.clipdrop.proto.ClipDropServer
 import com.clipdrop.proto.ClipDropSession
+import com.clipdrop.proto.ClipDropSendSession
 import com.clipdrop.proto.ConsentGate
 import com.clipdrop.proto.LatchConsentGate
 import com.clipdrop.proto.MediaStoreSink
 import com.clipdrop.proto.Meta
+import com.clipdrop.proto.OutgoingFile
+import java.util.concurrent.atomic.AtomicBoolean
 
 class ClipDropHostController(context: Context) {
     private val appCtx = context.applicationContext
@@ -34,6 +35,7 @@ class ClipDropHostController(context: Context) {
 
     private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
     private var server: ClipDropServer? = null
+    private var bootstrapServer: ReverseBootstrapServer? = null
     @Volatile private var started = false
 
     /** All callbacks may arrive off the main thread; a UI listener must re-post. */
@@ -42,9 +44,68 @@ class ClipDropHostController(context: Context) {
         /** A sender connected with the right code; call [LatchConsentGate.accept]/[decline] to resolve. */
         fun onConsentRequest(gate: LatchConsentGate, senderRemote: String) {}
         fun onFileDone(finalName: String) {}
+        fun onSendProgress(name: String, sent: Long, total: Long) {}
         fun onSessionResult(ok: Boolean, filesSaved: Int, error: String?) {}
         fun onError(message: String) {}
         fun onLog(line: String) {}
+    }
+
+    /**
+     * Host a prepared Android offer. iOS remains the TCP client in the installed-app path; the
+     * App Clip uses the authenticated reverse listener. Both listeners share one atomic claim so
+     * only one connection can consume the selected files.
+     */
+    fun startSending(deviceName: String, files: List<OutgoingFile>, listener: Listener) {
+        if (started) return
+        require(files.isNotEmpty()) { "no files selected" }
+        started = true
+        listener.onLog("startLocalOnlyHotspot for send…")
+        try {
+            wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
+                override fun onStarted(res: WifiManager.LocalOnlyHotspotReservation) {
+                    reservation = res
+                    try {
+                        val (ssid, pass) = readCreds(res)
+                        val host = gatewayIp()
+                        val code = InvocationUrl.newCode()
+                        val claimed = AtomicBoolean(false)
+                        fun session() = ClipDropSendSession(code, files, claimed,
+                            object : ClipDropSendSession.Events {
+                                override fun onProgress(name: String, sent: Long, total: Long) =
+                                    listener.onSendProgress(name, sent, total)
+                                override fun onResult(ok: Boolean, filesSent: Int, error: String?) =
+                                    listener.onSessionResult(ok, filesSent, error)
+                            })
+                        val srv = ClipDropServer(port = 0, sessionFactory = ::session)
+                        val port = srv.start()
+                        server = srv
+                        val (attempt, secret) = InvocationUrl.newBootstrapCredentials()
+                        val reverse = ReverseBootstrapServer(attempt, secret, ::session, listener::onError)
+                        val bootstrapPort = reverse.start()
+                        bootstrapServer = reverse
+                        val url = InvocationUrl.build(
+                            ssid, pass, host, port, code, deviceName, mode = "send",
+                            n = files.size, bytes = files.sumOf { it.size },
+                            bootstrapPort = bootstrapPort, bootstrapAttempt = attempt,
+                            bootstrapSecret = secret,
+                        )
+                        listener.onLog("send offer ready host=$host port=$port bootstrapPort=$bootstrapPort files=${files.size}")
+                        listener.onHotspotUp(url, ssid, code, port)
+                    } catch (t: Throwable) {
+                        listener.onError("send host setup failed: ${t.message}")
+                        stop()
+                    }
+                }
+                override fun onFailed(reason: Int) {
+                    started = false
+                    listener.onError("hotspot failed: ${reasonStr(reason)}")
+                }
+                override fun onStopped() { listener.onLog("hotspot stopped") }
+            }, main)
+        } catch (t: Throwable) {
+            started = false
+            listener.onError("startLocalOnlyHotspot threw: ${t.message}")
+        }
     }
 
     /** Bring up the hotspot + listener. Idempotent: a second call while running is a no-op. */
@@ -63,8 +124,22 @@ class ClipDropHostController(context: Context) {
                         val srv = ClipDropServer(port = 0, sessionFactory = { newSession(code, listener) })
                         val port = srv.start()
                         server = srv
-                        val url = InvocationUrl.build(ssid, pass, host, port, code, deviceName, mode = "recv")
-                        listener.onLog("hotspot up ssid=$ssid host=$host port=$port")
+                        val (attempt, secret) = InvocationUrl.newBootstrapCredentials()
+                        val reverse = ReverseBootstrapServer(
+                            attempt,
+                            secret,
+                            sessionFactory = { newSession(code, listener) },
+                            onError = listener::onError,
+                        )
+                        val bootstrapPort = reverse.start()
+                        bootstrapServer = reverse
+                        val url = InvocationUrl.build(
+                            ssid, pass, host, port, code, deviceName, mode = "recv",
+                            bootstrapPort = bootstrapPort,
+                            bootstrapAttempt = attempt,
+                            bootstrapSecret = secret,
+                        )
+                        listener.onLog("hotspot up ssid=$ssid host=$host port=$port bootstrapPort=$bootstrapPort")
                         listener.onHotspotUp(url, ssid, code, port)
                     } catch (t: Throwable) {
                         listener.onError("host setup failed: ${t.message}")
@@ -104,8 +179,10 @@ class ClipDropHostController(context: Context) {
     fun stop() {
         started = false
         try { server?.stop() } catch (_: Exception) {}
+        try { bootstrapServer?.stop() } catch (_: Exception) {}
         try { reservation?.close() } catch (_: Exception) {}
         server = null
+        bootstrapServer = null
         reservation = null
     }
 

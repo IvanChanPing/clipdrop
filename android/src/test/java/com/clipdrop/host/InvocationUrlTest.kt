@@ -54,4 +54,16 @@ class InvocationUrlTest {
             assertTrue(c.all { ch -> ch.isDigit() })
         }
     }
+
+    @Test fun reverseBootstrapFieldsArePresentAndHighEntropySized() {
+        val (attempt, secret) = InvocationUrl.newBootstrapCredentials()
+        val q = query(InvocationUrl.build(
+            "s", "p", "192.168.43.1", 9999, "000001", "d",
+            bootstrapPort = 8181, bootstrapAttempt = attempt, bootstrapSecret = secret,
+        ))
+        assertEquals("8181", q["bp"])
+        assertEquals(32, q["ba"]?.length)
+        assertEquals(16, q["ba"]?.chunked(2)?.size)
+        assertEquals(32, java.util.Base64.getUrlDecoder().decode(q["bt"]).size)
+    }
 }

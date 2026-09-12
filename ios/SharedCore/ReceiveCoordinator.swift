@@ -6,7 +6,8 @@
 // arrived, 255-byte sanitized names) so the iPhone is never the lax side, writes each file atomically via
 // `AppGroupStore` (temp→rename; a truncated file leaves NO real file), and EMITS `OShareReceiveScreenState`
 // so `OShareReceiveScreen` renders it. WHY here: same module as both targets; real transport (R3) is gated
-// on D-NFC1, so today it is exercised only by `FakeByteSource`. R6: every phase logs via DiagLog (endpoint
+// on D-NFC1. Invocation routes now use `NetworkReceiveByteSource`; tests and previews use
+// `FakeByteSource`. R6: every phase logs via DiagLog (endpoint
 // imelog/clipdrop-appclip), flushed at the end. STATUS: compile-UNVERIFIED (no Mac); behaviour proven only
 // by unit tests against a temp-dir store + FakeByteSource.
 import Foundation
@@ -30,6 +31,7 @@ final class ReceiveCoordinator: ObservableObject {
     private let source: ReceiveByteSource
     private let senderName: String
     private let totalBytes: Int64
+    private let offeredCount: Int
 
     private var committed: [ReceivedFileMeta] = []
     private var expectedCount: Int?
@@ -38,6 +40,7 @@ final class ReceiveCoordinator: ObservableObject {
     private var currentMeta: IncomingFileMeta?
     private var currentReceived: Int64 = 0
     private var doneSeen = false
+    private var doneValidated = false
     private var cancelRequested = false
 
     init(senderName: String, source: ReceiveByteSource, offer: OShareReceiveScreenState.Offer,
@@ -45,6 +48,7 @@ final class ReceiveCoordinator: ObservableObject {
         self.senderName = senderName; self.source = source
         self.store = store; self.sessionID = sessionID
         self.totalBytes = offer.totalBytes
+        self.offeredCount = offer.count
         // senderTile — the ONE incoming device, in the panel's "other" list; its transfer state is the ring.
         let tile = OShareDeviceTileState(id: "sender", name: senderName, glyphAsset: "icon_mobile")
         let panel = OSharePanelViewState(title: OShareStrings.iosAppName,
@@ -65,13 +69,18 @@ final class ReceiveCoordinator: ObservableObject {
         return ReceiveCoordinator(senderName: "Pixel 8", source: src, offer: offer)
     }
 
-    /// Build a receive coordinator from an invocation: offer summary from the URL, byte SOURCE a
-    /// placeholder until R3 (real transport). Shared by the clip chooser + the full app.
-    static func forInvocation(_ inv: Invocation) -> ReceiveCoordinator {
+    /// Build from a mode=send invocation. The full app dials Android directly; the App Clip injects
+    /// AppClipReverseConnector because Apple blocks App Clip local-network client sockets.
+    static func forInvocation(_ inv: Invocation,
+                              connectionProviderFactory: (() -> SendConnectionProvider)? = nil) -> ReceiveCoordinator {
         let offer = OShareReceiveScreenState.Offer(sender: inv.name, firstFile: "file",
                                                    count: inv.incomingCount ?? 0, totalBytes: inv.incomingBytes ?? 0)
+        let factory = connectionProviderFactory
+            ?? { OutboundSendConnectionProvider(host: inv.host, port: inv.port) }
         return ReceiveCoordinator(senderName: inv.name,
-                                  source: FakeByteSource(sender: inv.name, files: []), offer: offer)
+                                  source: NetworkReceiveByteSource(invocation: inv,
+                                                                   connectionProviderFactory: factory),
+                                  offer: offer)
     }
 
     // — user actions (wired from OShareReceiveScreen) —
@@ -80,12 +89,24 @@ final class ReceiveCoordinator: ObservableObject {
     func dismissCancel() { state.showCancelConfirm = false }
     func confirmCancel() { state.showCancelConfirm = false; cancelRequested = true; setTransfer(.canceling) }
 
-    /// Accept the offer and consume the byte source to completion (or failure).
+    /// Accept the offer and consume the byte source to completion (or failure). Missing storage is
+    /// a checked precondition, not a transfer attempt: no source event is consumed and success is impossible.
     func accept() async {
         state.offer = nil
         setTransfer(.connecting)
         DiagLog.log("receive accepted total=\(totalBytes)")
-        do { try store?.createSession(sessionID) } catch { DiagLog.log("session dir failed \(error)") }
+        guard let store else {
+            setTransfer(.disconnected)
+            DiagLog.log("receive unavailable: App Group container is not provisioned")
+            DiagLog.flush()
+            return
+        }
+        do { try store.createSession(sessionID) } catch {
+            setTransfer(.disconnected)
+            DiagLog.log("session dir failed \(error)")
+            DiagLog.flush()
+            return
+        }
         defer {
             writer?.discard(); writer = nil
             setTransfer(doneSeen ? .done : (cancelRequested ? .canceled : .disconnected))
@@ -94,6 +115,8 @@ final class ReceiveCoordinator: ObservableObject {
         }
         do {
             for try await ev in source.events() { try handle(ev) }
+            doneSeen = doneValidated
+            if doneSeen { setTransfer(.done) }
         } catch {
             DiagLog.log("receive error \(error)")
         }
@@ -106,6 +129,7 @@ final class ReceiveCoordinator: ObservableObject {
         case .fileStart(let m):
             if cancelRequested { throw ReceiveError.cancelled }
             guard m.count > 0, m.count <= Self.maxFiles else { throw ReceiveError.badCount }
+            if offeredCount > 0 { guard m.count == offeredCount else { throw ReceiveError.badCount } }
             if let c = expectedCount { guard c == m.count else { throw ReceiveError.badCount } }
             else { expectedCount = m.count }
             guard m.size >= 0, m.size <= Self.maxFileSize else { throw ReceiveError.badSize }
@@ -133,8 +157,9 @@ final class ReceiveCoordinator: ObservableObject {
             updateProgress()
         case .done:
             guard committed.count == (expectedCount ?? committed.count) else { throw ReceiveError.doneCountMismatch }
-            doneSeen = true
-            setTransfer(.done)
+            if offeredCount > 0 { guard committed.count == offeredCount else { throw ReceiveError.doneCountMismatch } }
+            if totalBytes > 0 { guard receivedBytes == totalBytes else { throw ReceiveError.truncated } }
+            doneValidated = true
         }
     }
 

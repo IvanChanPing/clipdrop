@@ -1,9 +1,10 @@
 import Foundation
+import CryptoKit
 
 /// Which side sends, chosen on the ANDROID side and encoded in the invocation URL's `mode`
 /// (see docs/DECISIONS.md D-OQ2 / docs/NFC_FLOW_ROADMAP.md §B). The iPhone never picks a role — it
-/// obeys the URL. In BOTH modes the iPhone is the TCP client that dials `host:port` (the Android
-/// hotspot gateway, whose IP is always known); only the post-handshake data direction differs.
+/// obeys the URL. The installed app may dial `host:port`; the App Clip accepts Android's reverse
+/// connection because App Clips cannot initiate local-network operations.
 enum ShareMode: String, Hashable {
     case recv   // Android RECEIVES, iPhone SENDS — the flagship no-install flow (today's behaviour)
     case send   // Android SENDS, iPhone RECEIVES — iPhone reads bytes after HELLO (receive sub-mode)
@@ -27,6 +28,9 @@ struct Invocation: Equatable, Hashable {
     let incomingCount: Int?
     /// Incoming total bytes for the receive confirm sheet (mode=send); nil if absent/unparseable.
     let incomingBytes: Int64?
+    /// App-Clip-only reverse rendezvous credentials. The normal installed app ignores these and
+    /// keeps using the direct `host:port` connection.
+    let reverseBootstrap: ReverseBootstrapParameters?
 
     init?(url: URL) {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -43,5 +47,81 @@ struct Invocation: Equatable, Hashable {
         self.mode = ShareMode(rawValue: v("mode") ?? "") ?? .recv
         self.incomingCount = v("n").flatMap { Int($0) }
         self.incomingBytes = v("bytes").flatMap { Int64($0) }
+        self.reverseBootstrap = ReverseBootstrapParameters(
+            port: v("bp").flatMap(UInt16.init),
+            attemptHex: v("ba"),
+            secretBase64URL: v("bt")
+        )
     }
+}
+
+/// ReverseBootstrapParameters — authenticated, one-shot rendezvous data carried by the App Clip URL.
+/// Purpose: lets the App Clip ask Android to dial its incoming `NWListener`, avoiding the forbidden
+/// App-Clip outbound local-network socket while leaving the installed-app route unchanged.
+/// Invocation: parsed from `bp` (HTTP port), `ba` (16-byte attempt ID), and `bt` (32-byte secret).
+/// Contract: `makeRequest` emits `CDB0 || attempt || listenerPort || HMAC-SHA256`; Android validates
+/// the exact bytes and atomic one-use before dialing. Fresh per-session credentials avoid clock coupling.
+/// Verification: encoding/parser tests are host-testable; signed App Clip + hotspot behavior is
+/// device-UNVERIFIED.
+struct ReverseBootstrapParameters: Equatable, Hashable {
+    let port: UInt16
+    let attempt: Data
+    let secret: Data
+
+    init?(port: UInt16?, attemptHex: String?, secretBase64URL: String?) {
+        guard let port, port != 0,
+              let attemptHex, let attempt = Data(hex: attemptHex), attempt.count == 16,
+              let secretBase64URL,
+              let secret = Data(base64URL: secretBase64URL), secret.count == 32 else { return nil }
+        self.port = port
+        self.attempt = attempt
+        self.secret = secret
+    }
+
+    func makeRequest(host: String) throws -> ReverseBootstrapRequest {
+        var components = URLComponents()
+        components.scheme = "http"
+        components.host = host
+        components.port = Int(port)
+        components.path = "/clipdrop/v0/bootstrap"
+        guard let url = components.url else { throw ReverseBootstrapRequest.ValidationError.invalidCandidate }
+        return try ReverseBootstrapRequest(candidates: [url], expectedPath: components.path) { listenerPort in
+            var authenticated = Data("CDB0".utf8)
+            authenticated.append(attempt)
+            authenticated.appendUInt16BE(listenerPort)
+            authenticated.append(contentsOf: HMAC<SHA256>.authenticationCode(
+                for: authenticated,
+                using: SymmetricKey(data: secret)
+            ))
+            return authenticated
+        }
+    }
+}
+
+private extension Data {
+    init?(hex: String) {
+        guard hex.count.isMultiple(of: 2), hex.allSatisfy({ $0.isHexDigit }) else { return nil }
+        self.init()
+        reserveCapacity(hex.count / 2)
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            append(byte)
+            index = next
+        }
+    }
+
+    init?(base64URL: String) {
+        guard base64URL.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else { return nil }
+        var encoded = base64URL.replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
+        self.init(base64Encoded: encoded)
+    }
+
+    mutating func appendUInt16BE(_ value: UInt16) {
+        append(UInt8(value >> 8)); append(UInt8(value & 0xff))
+    }
+
 }

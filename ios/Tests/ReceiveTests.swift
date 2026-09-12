@@ -2,7 +2,8 @@
 //
 // WHAT: verifies AppGroupStore (name sanitizer, atomic commit, manifest round-trip) and the
 // ReceiveCoordinator caps/atomicity (FakeByteSource: two files + a truncated third → exactly two committed,
-// no partial under a real name). Uses a temp dir standing in for the App-Group container. Run via xcodebuild.
+// no partial under a real name), unavailable-transport fail-closed behavior, and missing-App-Group rejection.
+// Uses a temp dir standing in for the App-Group container. Run via xcodebuild.
 import XCTest
 @testable import ClipDrop
 
@@ -78,5 +79,37 @@ final class ReceiveCoordinatorTests: XCTestCase {
         await coord.accept()
         XCTAssertEqual(store.existingNames(session: "S2"), ["a.jpg", "b.jpg"])
         XCTAssertEqual(coord.state.transfer, .done)
+    }
+
+    @MainActor func testUnavailableTransportNeverReportsDone() async {
+        let store = tempStore()
+        let offer = OShareReceiveScreenState.Offer(sender: "Pixel", firstFile: "a.jpg",
+                                                   count: 1, totalBytes: 3)
+        let coord = ReceiveCoordinator(senderName: "Pixel", source: UnavailableByteSource(),
+                                       offer: offer, store: store, sessionID: "S3")
+        await coord.accept()
+        XCTAssertEqual(coord.state.transfer, .disconnected)
+        XCTAssertTrue(store.existingNames(session: "S3").isEmpty)
+    }
+
+    @MainActor func testMissingAppGroupNeverConsumesOrReportsDone() async {
+        let src = FakeByteSource(sender: "Pixel", files: [file("a.jpg", 0, 1, [1, 2, 3])])
+        let offer = OShareReceiveScreenState.Offer(sender: "Pixel", firstFile: "a.jpg",
+                                                   count: 1, totalBytes: 3)
+        let coord = ReceiveCoordinator(senderName: "Pixel", source: src, offer: offer,
+                                       store: nil, sessionID: "S4")
+        await coord.accept()
+        XCTAssertEqual(coord.state.transfer, .disconnected)
+    }
+
+    @MainActor func testDoneMustMatchInvocationOfferSummary() async {
+        let store = tempStore()
+        let src = FakeByteSource(sender: "Pixel", files: [file("a.jpg", 0, 1, [1, 2, 3])])
+        let offer = OShareReceiveScreenState.Offer(sender: "Pixel", firstFile: "a.jpg",
+                                                   count: 2, totalBytes: 3)
+        let coord = ReceiveCoordinator(senderName: "Pixel", source: src, offer: offer,
+                                       store: store, sessionID: "S5")
+        await coord.accept()
+        XCTAssertEqual(coord.state.transfer, .disconnected)
     }
 }

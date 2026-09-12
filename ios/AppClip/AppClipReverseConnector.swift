@@ -6,6 +6,8 @@ import WebKit
 /// It opens one non-Bonjour listener, asks WebKit to POST the opaque authenticated bootstrap body,
 /// waits for both Android's HTTP 202 and one accepted connection, then hands that unstarted connection
 /// to `FileSender`. Every timeout/cancel/failure tears down the listener, WebKit load, and pending socket.
+/// Only a socket whose remote IP matches an authenticated bootstrap candidate may win the race; other
+/// inbound sockets are cancelled and do not displace Android's callback.
 /// Status: source/static checked only; the signed App Clip listener + WebKit combination is device-UNVERIFIED.
 @MainActor
 final class AppClipReverseConnector: SendConnectionProvider {
@@ -34,6 +36,7 @@ final class AppClipReverseConnector: SendConnectionProvider {
 
     private let request: ReverseBootstrapRequest
     private let timeout: TimeInterval
+    private let expectedRemoteHosts: [NWEndpoint.Host]
     private let webKitClient = WebKitBootstrapClient()
     private var listener: NWListener?
     private var acceptedConnection: NWConnection?
@@ -45,6 +48,7 @@ final class AppClipReverseConnector: SendConnectionProvider {
     init(request: ReverseBootstrapRequest, timeout: TimeInterval = 25) {
         self.request = request
         self.timeout = timeout
+        self.expectedRemoteHosts = request.candidates.compactMap { $0.host }.map(NWEndpoint.Host.init)
     }
 
     func acquire() async throws -> NWConnection {
@@ -74,12 +78,17 @@ final class AppClipReverseConnector: SendConnectionProvider {
             parameters.requiredInterfaceType = .wifi
             parameters.prohibitedInterfaceTypes = [.cellular]
             let listener = try NWListener(using: parameters, on: .any)
-            listener.newConnectionLimit = 1
+            listener.newConnectionLimit = 8
             self.listener = listener
 
             listener.newConnectionHandler = { [weak self] connection in
                 Task { @MainActor in
                     guard let self else { connection.cancel(); return }
+                    guard case .hostPort(let remoteHost, _) = connection.endpoint,
+                          self.expectedRemoteHosts.contains(remoteHost) else {
+                        connection.cancel()
+                        return
+                    }
                     guard !self.finished, self.acceptedConnection == nil else {
                         connection.cancel()
                         return

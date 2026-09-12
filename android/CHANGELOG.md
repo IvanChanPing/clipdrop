@@ -16,6 +16,55 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-09-12] Bidirectional ClipDrop source transport and v1 transcript
+Added the Android side of source-mode ClipDrop receive/send plumbing: Sharesheet entry, foreground-service receiver setup, hotspot direct listener, authenticated reverse listener, atomic one-shot offer claim, and streaming sender. The iOS/App Clip side now routes `mode=send`, pulls bytes with backpressure through `NetworkReceiveByteSource`, and accepts final OK only after coordinator count/byte/atomic-commit validation. The same batch closes central 10-second generation-checked teardown, freezes protocol-v1 plaintext client-init/role binding/finished proofs/encrypted TCP record envelope with golden vectors, and expands `ios/configure.sh` so real Team ID, bundle root, and production domain replace iOS/App Group/AASA and Android domain placeholders together.
+
+Verification boundary: `tools/test_protocol.py` PASS; `protocol_v1_vectors.py --check` PASS; XML parse PASS; shell syntax PASS; `git diff --check` clean. Android compilation was explicitly unauthorized; Android/JVM new sender test execution, Swift/Xcode compile, signed device/UI/NFC/hotspot transfer, and production AASA hosting remain unverified. Shipping remains blocked on real Apple Team ID, bundle root, and production domain, followed by `./ios/configure.sh <TEAM_ID> <BUNDLE_ROOT> <DOMAIN>` and authorized device/build validation.
+
+## [2026-09-12] Collision-isolated ClipDrop NFC and closed-UI tile flow
+Separated the private Bridge Share credentials AID from the standard NFC Forum NDEF AID into two
+`HostApduService` components because Android routes same-category AID groups all-or-none. The shared
+standard-NDEF service is disabled at rest, publishes ClipDrop's dynamic App Clip URL only after the
+hotspot/listeners are ready, and keeps Bridge Share's existing stock-dispatch payload available only
+while its send sheet is active. The ClipDrop Quick Settings tile now toggles the foreground receiver,
+so after the one-time nearby-Wi-Fi permission the app UI does not open for normal receive setup. The
+one-shot URL is retired at authenticated consent, and the completed/failed state remains visible for
+10 seconds before the unchanged receiver session stops; the next receive needs one new tile tap.
+
+Both HCE services remain `CATEGORY_OTHER`; no wallet role or foreground HCE preference is requested.
+The standard AID registration is session-scoped to minimize collisions with unrelated NDEF-emulation
+apps. Host/static verification covers XML parsing, unique AID ownership, caller wiring, NDEF byte
+structure, source documentation, and diff whitespace. Android compilation, physical NFC/App Clip use,
+and shipping Apple IDs/domain/AASA remain unverified.
+
+## [2026-09-12] Android ClipDrop receiver entrypoints
+Added product entrypoints for the existing ClipDrop Android receiver service. `MainActivity` now exposes a
+permission-gated Start ClipDrop receiver button, and a separate `ClipDropTileService` provides a one-tap
+Quick Settings action that opens `MainActivity` when hotspot permission is absent. The existing Bridge Share
+mode controls, `ReceiveTileService`, `ReceivePrefs`, and `ReceiveService` calls remain separate.
+
+Verification boundary: manifest and strings XML parse PASS; manifest service/action/binding permission/icon
+assertions PASS; exact caller/isolation assertions PASS; permission fallback and API 34 `PendingIntent`
+guard assertions PASS; source documentation assertions PASS; `git diff --check` PASS. Android/APK
+compilation and real Android launcher/QS tile taps were not run; foreground notification, App Clip transfer
+path, and real Apple IDs/domain/AASA values remain unverified.
+
+## [2026-09-12] Reverse App Clip local rendezvous source wiring
+The App Clip send path now uses the existing reverse connector/WebKit design instead of relying on
+App Clip-origin outbound local-network access. Android starts an authenticated one-shot HTTP
+bootstrap, includes `bp`/`ba`/`bt` in the invocation URL, consumes the bootstrap envelope once, and
+connects back to the iOS listener. The App Clip sends a 54-byte
+`CDB0 || attempt(16) || listenerPort(u16be) || HMAC-SHA256` envelope from a nonpersistent
+`WKWebView`, accepts only the authenticated candidate IP, and redacts secret-bearing URLs in error
+paths. Fresh attempt/secret values are used per session; there is no clock dependency. The installed
+full-app outbound path remains preserved.
+
+Verification boundary: protocol-v0 Python suite PASS; protocol-v1 vector check PASS;
+`verify_fixes` 13/13 PASS; reverse-bootstrap static/contract checks 7/7 PASS; plist parse 4/4 PASS;
+`git diff --check` PASS. Android/APK compilation, Xcode compilation, signed-device UI, and physical
+hotspot/App Clip transfer were not run. Shipping still requires real Apple team/bundle/domain/AASA
+values plus a signed physical iPhone test against the Android hotspot.
+
 - Add in-app Shizuku radio path (IRadioShell AIDL, RadioShellService, ShizukuRadio) with BridgeRadioCoordinator forking Shizuku-first and falling back to the helper client
 
 ## [2026-07-10] In-app Shizuku Wi-Fi/Bluetooth toggle (ported from superdrop)

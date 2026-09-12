@@ -1,11 +1,15 @@
 import SwiftUI
 
-/// App Clip entry point. iOS delivers the invocation URL via an NSUserActivity
-/// of type NSUserActivityTypeBrowsingWeb (the universal link the card opened) or via
-/// onOpenURL; both routes share one handler. Mac-build-UNVERIFIED.
+/// App Clip entry point.
+/// Purpose: validates the universal-link invocation and supplies the authenticated reverse provider.
+/// Invocation: NSUserActivityTypeBrowsingWeb or onOpenURL; both routes share `handle`.
+/// Contract: mode=recv opens the picker/sender and mode=send opens the receive offer; both inject the
+/// same authenticated reverse provider. Missing credentials fail closed before hotspot/socket action;
+/// repeated identical invocations preserve the active run; diagnostics redact password and secret.
+/// Verification: parser/static tests only; signed-device App Clip flow is UNVERIFIED.
 enum LaunchState {
     case waiting                   // no URL yet
-    case launched(Invocation)      // parsed OK
+    case launched(Invocation, ReverseBootstrapRequest) // parsed + authenticated reverse route ready
     case noActivity                // timeout: no URL ever arrived
     case parseFailed(String)       // URL arrived but didn't parse (details, pass redacted)
 }
@@ -18,14 +22,22 @@ struct ClipApp: App {
         WindowGroup {
             Group {
                 switch launch {
-                case .launched(let inv):
+                case .launched(let inv, let request):
                     // The clip's Send/Receive chooser (ClipHomeView): Send opens the photo picker, Receive
                     // starts the receive flow. Small on purpose (user steer 2026-08-04, not the full O+ app).
                     // .id(inv) rebuilds ClipHomeView — and therefore its @StateObject
                     // ClipSendCoordinator — when a DIFFERENT invocation arrives. Without it SwiftUI
                     // kept the view identity and the coordinator stayed bound to the FIRST QR's
                     // host/ssid/code, so a second scan silently sent to the old peer (fable #6).
-                    ClipHomeView(invocation: inv).id(inv)
+                    if inv.mode == .send {
+                        ReceiveRootView(coordinator: ReceiveCoordinator.forInvocation(inv) {
+                            AppClipReverseConnector(request: request)
+                        }).id(inv)
+                    } else {
+                        ClipHomeView(invocation: inv) {
+                            AppClipReverseConnector(request: request)
+                        }.id(inv)
+                    }
                 case .waiting:
                     WaitingView()
                 case .noActivity:
@@ -57,20 +69,22 @@ struct ClipApp: App {
         }
     }
 
-    /// Single handler for both invocation routes; parse failures surface with `pass` redacted.
+    /// Single handler for both invocation routes; parse failures surface with `pass` and `bt` redacted.
     private func handle(_ url: URL) {
-        if let inv = Invocation(url: url) {
+        if let inv = Invocation(url: url),
+           let bootstrap = inv.reverseBootstrap,
+           let request = try? bootstrap.makeRequest(host: inv.host) {
             DiagLog.log("invocation parsed mode=\(inv.mode.rawValue) receiver-name-present=\(!inv.name.isEmpty)")
             // A REPEAT of the same link (iOS re-delivers the universal link on every tap/scan) must
             // NOT reset state — that would tear down an in-flight send. Only a genuinely different
             // invocation re-launches. NOTE: full InvocationRouter phase routing (ready → commitGo,
             // transferring → ignore) is still NOT wired into the clip — the clip has no TapSession
             // yet; this only removes the destructive case. (fable #6, partial.)
-            if case .launched(let cur) = launch, cur == inv {
+            if case .launched(let cur, _) = launch, cur == inv {
                 DiagLog.log("invocation repeat ignored (same link, run already active)")
                 return
             }
-            launch = .launched(inv)
+            launch = .launched(inv, request)
         } else {
             let detail = Self.parseFailureDetail(url)
             DiagLog.log("invocation parse-failed \(detail)")
@@ -79,16 +93,18 @@ struct ClipApp: App {
         }
     }
 
-    /// Which required key is missing/invalid, plus the URL with the hotspot password replaced.
+    /// Which required key is missing/invalid, plus the URL with password and bootstrap secret replaced.
     static func parseFailureDetail(_ url: URL) -> String {
         guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             return "unparseable URL"
         }
         let items = c.queryItems ?? []
         func has(_ k: String) -> Bool { items.contains { $0.name == k && $0.value != nil } }
-        let missing = ["ssid", "pass", "host", "port", "code"].first { !has($0) }
+        let missing = ["ssid", "pass", "host", "port", "code", "bp", "ba", "bt"].first { !has($0) }
             ?? "port (must be 1-65535)"
-        c.queryItems = items.map { $0.name == "pass" ? URLQueryItem(name: "pass", value: "•••") : $0 }
+        c.queryItems = items.map {
+            ($0.name == "pass" || $0.name == "bt") ? URLQueryItem(name: $0.name, value: "•••") : $0
+        }
         return "missing/invalid: \(missing)\n\(c.url?.absoluteString ?? url.absoluteString)"
     }
 }

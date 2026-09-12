@@ -20,7 +20,7 @@ class ClipDropSession(
     private val sink: FileSink,
     private val consent: ConsentGate,
     private val events: Events = NoopEvents,
-) {
+) : SocketSession {
     /** All callbacks run ON THE SESSION THREAD; a UI listener must hop to the main thread itself. */
     interface Events {
         fun onHello(remote: String) {}
@@ -33,7 +33,7 @@ class ClipDropSession(
 
     /** Serve one connection. @return true iff the HELLO was rejected (bad code) — mirrors the
      *  Python reference so a caller can tally reject attempts. */
-    fun handle(inp: InputStream, out: OutputStream, remote: String): Boolean {
+    override fun handle(inp: InputStream, out: OutputStream, remote: String): Boolean {
         val hello = FrameIO.readFrame(inp)
         val expected = (ClipDropProtocol.HELLO_PREFIX + expectedCode).toByteArray(Charsets.UTF_8)
         if (!MessageDigest.isEqual(hello, expected)) {   // length-safe, best-effort constant time

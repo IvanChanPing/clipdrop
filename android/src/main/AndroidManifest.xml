@@ -56,8 +56,9 @@
         android:theme="@android:style/Theme.Material.Light">
 
         <activity
-            android:name=".ui.MainActivity"
-            android:exported="true">
+            android:name=".ui.BridgeShareLauncherActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -88,6 +89,25 @@
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- ClipDrop v0 receive sub-mode: a distinct Sharesheet target that prepares the Android
+             hotspot/NFC offer while the existing Bridge Share target remains unchanged. -->
+        <activity
+            android:name="com.clipdrop.host.ClipDropShareActivity"
+            android:exported="true"
+            android:label="Bridge Share to iPhone"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -161,6 +181,23 @@
                 android:resource="@xml/apduservice" />
         </service>
 
+        <!-- Single owner of the standard NFC Forum NDEF AID inside this APK. It is separate
+             from the proprietary credentials service because Android routes an AID group as
+             all-or-none. Session code enables it only after a ClipDrop invocation URL is ready
+             or while Bridge Share's send sheet is actively presenting its stock-dispatch tag. -->
+        <service
+            android:name=".trigger.SharedNdefHceService"
+            android:exported="true"
+            android:enabled="false"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/shared_ndef_apduservice" />
+        </service>
+
         <!-- Hosts the receive island in a TYPE_ACCESSIBILITY_OVERLAY so the pill is tappable on
              top of the status bar / over the camera (a normal overlay can't be). Declaration
              matches a verified-working accessibility-overlay example. Optional: the receive
@@ -196,5 +233,17 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <!-- Separate from Bridge Share's three-state tile: this action only arms the
+             App Clip-compatible LocalOnlyHotspot receiver. -->
+        <service
+            android:name="com.clipdrop.host.ClipDropTileService"
+            android:exported="true"
+            android:icon="@android:drawable/stat_sys_upload"
+            android:label="@string/clipdrop_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

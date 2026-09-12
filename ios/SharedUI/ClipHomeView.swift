@@ -17,9 +17,17 @@ struct ClipHomeView: View {
     private enum Dest: Int, Identifiable { case picker, sending; var id: Int { rawValue } }
     @State private var dest: Dest?
 
-    init(invocation: Invocation) {
+    /// Purpose: injects the App Clip's reverse provider without making SharedUI depend on AppClip-only code.
+    /// Invocation: `ClipApp` supplies `AppClipReverseConnector`; previews/full-app callers may omit it.
+    /// Contract: the closure is retained by the coordinator and invoked only after hotspot join.
+    /// Verification: dependency wiring is covered by source tests; signed-device path is UNVERIFIED.
+    init(invocation: Invocation, connectionProviderFactory: (() -> SendConnectionProvider)? = nil) {
         self.invocation = invocation
-        _coord = StateObject(wrappedValue: ClipSendCoordinator(invocation: invocation, offersInstall: true))
+        _coord = StateObject(wrappedValue: ClipSendCoordinator(
+            invocation: invocation,
+            offersInstall: true,
+            connectionProviderFactory: connectionProviderFactory
+        ))
     }
 
     var body: some View {

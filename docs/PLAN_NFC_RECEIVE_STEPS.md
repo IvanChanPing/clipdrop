@@ -203,12 +203,9 @@ so re-measure after R4/R5 land in the clip target).
 
 ## PART B — iPhone RECEIVE via the App-Group handoff (ROADMAP constraint 7)
 
-**Structural fact that orders this whole part:** *how the bytes reach the iPhone* is gated on
-**D-NFC1** (`docs/NFC_FLOW_ROADMAP.md` §A Q4: iPhone-receives flips the TCP roles — iOS
-`NWListener` + Android dials out, or a v1 pull verb; both are declared protocol changes and
-need an explicit user decision; v0 stays frozen). Everything EXCEPT the wire transport —
-container plumbing, preview UI, install-to-keep, full-app import — is buildable now against an
-injected-bytes fake and is sequenced first.
+**Resolved ordering fact:** D-NFC1 is settled by `docs/DECISIONS.md` D-OQ2. Android keeps the hotspot
+and listener, iOS keeps the client role, and `mode=send` reverses only the post-HI data direction.
+The installed app dials directly; the App Clip uses the authenticated reverse rendezvous.
 
 ### R1. `AppGroupStore` — the shared container contract `[on-box]` `[CI]`
 - **Files:** create `ios/SharedCore/AppGroupStore.swift`; create `docs/APP_GROUP_HANDOFF.md`.
@@ -237,15 +234,14 @@ injected-bytes fake and is sequenced first.
 - **Verify:** unit test with a `FakeByteSource` streaming two files + a truncated third →
   exactly two committed, no partial under a real name.
 
-### R3. Wire transport — **GATED, build nothing until D-NFC1** `[user]`, then `[on-box]` `[CI]` `[device]`
-- **Files (option i):** `ios/SharedCore/FileReceiverListener.swift` (`NWListener` on the
-  hotspot subnet implementing the v0 receiver algorithm, PROTOCOL.md :79-97) + Android-side
-  dial-out sender. **Files (option ii):** protocol v1 work — Phase 11 territory.
-- **What:** D-NFC1 decision first (NFC §C Step 12). Until then the Android **Send** button
-  stays disabled (N6) and R2's coordinator is exercised only by the fake source.
-- **Verify:** post-decision: loopback test of the chosen listener against
-  `tools/mimic_sender.py` (option i keeps the v0 frames byte-identical, so the existing
-  Python sender is the test vector).
+### R3. Wire transport — D-NFC1 resolved; source implemented `[on-box]`, `[CI]`/`[device]` pending
+- **Files:** `ios/SharedCore/NetworkReceiveByteSource.swift`, Android
+  `ClipDropSendSession.kt` + the existing direct/reverse listeners and foreground host service.
+- **What:** per D-OQ2, iOS is always the connection initiator and Android always hosts the hotspot.
+  In `mode=send`, Android pushes the unchanged v0 META/raw/DONE stream after HI/OK. The installed app
+  dials directly; the App Clip receives Android's authenticated reverse connection.
+- **Verify:** source/static checks now; JVM sender loopback, Xcode compile, signed App Clip, NFC,
+  hotspot, and physical byte transfer remain explicit follow-up gates.
 
 ### R4. Clip receive-preview screen `[on-box]` `[CI]` `[Mac]` `[device]`
 - **Files:** create `ios/AppClip/AppClipReceiveScreen.swift`; edit the router (N2) to route
@@ -313,10 +309,9 @@ this box.
    O+ decompile (`res/values*/strings.xml`) for one (N4); if none exists, you must approve
    either a specific O+ string repurposed or a one-line addition — inventing it silently is
    forbidden by constraint 1.
-2. **OQ2 — D-NFC1 (iPhone-receives wire direction).** Option (i) iOS `NWListener` + Android
-   dials out (v0 frames unchanged, only the TCP connect direction flips) vs option (ii) v1
-   pull verb (unfreezes v0). R3/N6-Send are blocked on this. My recommendation: option (i) —
-   it keeps every v0 byte and the Python test vectors intact.
+2. **OQ2 — RESOLVED as D-OQ2.** iOS is the TCP client in both directions; Android pushes the
+   v0 receive sub-mode after HI/OK. The App Clip's platform restriction is handled by the existing
+   authenticated reverse rendezvous, without changing application framing.
 3. **OQ3 — Route-2 portal check.** 5-minute check in the Developer portal: is *NFC Tag
    Reading* offerable on the clip's App ID? (NFC §C Step 3; do not build `SecondTapReader`
    before this.)
