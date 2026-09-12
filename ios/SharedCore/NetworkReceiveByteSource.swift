@@ -16,15 +16,34 @@ struct NetworkReceiveByteSource: ReceiveByteSource {
     func events() -> AsyncThrowingStream<ReceiveEvent, Error> {
         let run = V0ReceiveRun(invocation: invocation, provider: connectionProviderFactory())
         return AsyncThrowingStream(unfolding: {
-            try await run.nextEvent()
-        }, onCancel: {
-            Task { @MainActor in run.cancel() }
+            try await withTaskCancellationHandler {
+                try await run.nextEvent()
+            } onCancel: {
+                Task { @MainActor in run.cancel() }
+            }
         })
     }
 }
 
 enum NetworkReceiveError: Error {
     case connection(String), oversizedControl, rejected(String), malformedMetadata, unsupportedSize
+}
+
+/// Purpose: serialize terminal `NWConnection` state callbacks for the async connection-start bridge.
+/// Invocation: `V0ReceiveRun.start(_:)` submits every ready, failed, or cancelled callback here.
+/// Contract: the first terminal callback owns the continuation; later callbacks are ignored under `NSLock`.
+/// Verification: Xcode 16.4 CI compilation and runtime connection transitions remain to be exercised.
+private final class ConnectionStartGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var didResume = false
+
+    func resumeOnce(_ body: () -> Void) {
+        lock.lock()
+        guard !didResume else { lock.unlock(); return }
+        didResume = true
+        lock.unlock()
+        body()
+    }
 }
 
 private struct V0WireMeta: Decodable {
@@ -128,13 +147,15 @@ private final class V0ReceiveRun {
 
     private static func start(_ connection: NWConnection) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            var resumed = false
+            let gate = ConnectionStartGate()
             connection.stateUpdateHandler = { state in
-                guard !resumed else { return }
                 switch state {
-                case .ready: resumed = true; continuation.resume()
-                case .failed(let error): resumed = true; continuation.resume(throwing: error)
-                case .cancelled: resumed = true; continuation.resume(throwing: NetworkReceiveError.connection("cancelled"))
+                case .ready: gate.resumeOnce { continuation.resume() }
+                case .failed(let error): gate.resumeOnce { continuation.resume(throwing: error) }
+                case .cancelled:
+                    gate.resumeOnce {
+                        continuation.resume(throwing: NetworkReceiveError.connection("cancelled"))
+                    }
                 default: break
                 }
             }

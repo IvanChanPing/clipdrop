@@ -1,5 +1,22 @@
 # Changelog
 
+- Fixes Xcode 16.4 Swift compilation for `NetworkReceiveByteSource`: cancellation now uses `withTaskCancellationHandler`, and `NWConnection` start callbacks are guarded by a lock-backed one-shot continuation gate. Host `git diff --check` passed; GitHub rerun remains pending.
+
+- Fixes Xcode 16.4 Swift compilation for NetworkReceiveByteSource by moving cancellation into withTaskCancellationHandler and guarding NWConnection start callbacks with a lock-backed one-shot continuation gate. Host git diff --check passed; GitHub rerun remains pending.
+
+## 2026-09-12 — Xcode 16.4 stream cancellation compatibility
+- Updated `NetworkReceiveByteSource.events()` to remove the unsupported `AsyncThrowingStream(unfolding:onCancel:)` call and preserve cancellation through `withTaskCancellationHandler`.
+- Added `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once under a lock.
+- Verification boundary: host `git diff --check` PASS. GitHub rerun, Swift/Xcode compile, runtime connection transitions, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
+
+- Adds the Bridge Share Android launcher UI: launcher icon opens a translucent Send/Receive card, Send uses Android's document picker and existing sender path, Receive permission-gates and starts the existing receiver path, and diagnostics move behind non-exported `MainActivity`. Static checks passed; Android compile/APK/device/UI/NFC validation remains pending.
+
+## 2026-09-12 — Bridge Share Android launcher UI
+- Added `BridgeShareLauncherActivity` as the launcher surface: a compact Bridge Share-styled translucent bottom card with only Send and Receive, leaving developer diagnostics out of the launcher path.
+- Send uses `ACTION_OPEN_DOCUMENT`, handles single and multiple selections, no-op cancel/empty selections, URI deduplication, and the existing max-file limit before calling `ClipDropService.startSending`. Receive requests the needed nearby-Wi-Fi/location permission and then calls the existing `ClipDropService.start` path. Startup failures display user-facing errors.
+- Retained `MainActivity` as an internal non-exported diagnostics/control surface. App, tile, and sharesheet branding now present as Bridge Share and were swept into existing HEAD `98f53d6` by a prior finalize.
+- Verification boundary: static checks 17/17 PASS; `git diff --check` PASS. Android compilation, APK build, physical device launcher UI, document picker, transfer, and NFC/App Clip testing were not authorized or run.
+
 - Adds Android-to-iPhone v0 streaming through direct and authenticated reverse sockets, routes App Clip receive mode, closes acknowledgment/atomicity/lifecycle gaps, freezes the v1 handshake transcript and record envelope, and makes production identity substitution complete. Host protocol/vector/XML/shell checks passed; Android/Xcode/device validation remains pending.
 
 ## 2026-09-12 — Bidirectional ClipDrop source transport and v1 transcript

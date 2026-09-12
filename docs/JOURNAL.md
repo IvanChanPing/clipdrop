@@ -1,18 +1,26 @@
 # ClipDrop — Task Journal
 
 <!--HK:NOW-->
-> **NOW (2026-09-12 17:11):** source-side protocol-v0 Android-to-iPhone receive sub-mode implemented with Android Sharesheet entry, foreground-service/hotspot direct and authenticated reverse listeners, atomic one-shot offer claim, Android streaming sender, iOS pull/backpressured receive source, App Clip mode=send routing, final-OK gated by coordinator count/bytes/atomic commit, central 10-second generation-checked teardown, protocol-v1 plaintext client-init/role binding/finished proofs/encrypted TCP record envelope/golden vectors, and complete production identity substitution script. Verified: tools/test_protocol.py PASS; protocol_v1_vectors.py --check PASS; XML parse PASS; shell syntax PASS; git diff --check clean. Unverified: Android compilation/JVM sender tests, Swift/Xcode compile, signed device/UI/NFC/hotspot transfer. Blocked on real Apple Team ID, bundle root, and production domain/AASA hosting.  ·  **NEXT:** Obtain the real Apple Team ID, bundle root, and production domain; run ios/configure.sh with all three, then run authorized Android tests/build plus Xcode/signing and physical two-device App Clip transfer.
+> **NOW (2026-09-12 17:20):** GitHub macos-15/Xcode 16.4 CI run 34707618545 failed compiling `ios/SharedCore/NetworkReceiveByteSource.swift` because Xcode 16.4's `AsyncThrowingStream(unfolding:)` has no `onCancel` parameter. Source now wraps `run.nextEvent()` in `withTaskCancellationHandler` and uses a lock-backed `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once. Verified: host `git diff --check` PASS. Unverified: GitHub rerun, Swift/Xcode compile, runtime connection transitions, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer.  ·  **NEXT:** finalize this Swift CI-compatibility fix, rerun GitHub CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android/Xcode/device validation.
 <!--/HK:NOW-->
 
-## CURRENT STATE / NEXT STEP  (updated 2026-09-12 end bookkeeping UTC)
+## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:20 UTC)
 
-- **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and its verification boundary.
-- **DONE / VERIFIED:** Source-side protocol-v0 Android-to-iPhone receive sub-mode is implemented with Android Sharesheet entry, foreground-service/hotspot direct and authenticated reverse listeners, atomic one-shot offer claim, Android streaming sender, iOS pull-based/backpressured `NetworkReceiveByteSource`, App Clip `mode=send` routing, and final-OK gated by coordinator count/bytes/atomic-commit validation.
-- **DONE / VERIFIED:** Central teardown is generation-checked and delayed by the project floor of 10 seconds. Protocol-v1 now has plaintext client-init, role binding, finished proofs, encrypted TCP record envelope, and updated golden vectors. `ios/configure.sh` now requires and replaces real Team ID, bundle root, and production domain across iOS, App Group, AASA, and Android domain values.
-- **DONE / VERIFIED:** Handoff verification reported `tools/test_protocol.py` PASS, `protocol_v1_vectors.py --check` PASS, XML parse PASS, shell syntax PASS, and `git diff --check` clean.
-- **IN PROGRESS / NOT RUN:** Android compilation was explicitly unauthorized. `xcodebuild` and `swiftc` are unavailable here. Android/JVM new sender test execution, Swift/Xcode compile, signed device/UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
-- **NEXT STEP:** Obtain the real Apple Team ID, bundle root, and production domain; run `ios/configure.sh` with all three, then run authorized Android tests/build plus Xcode/signing and physical two-device App Clip transfer.
-- **KEY PATHS:** Android transport: `android/src/main/java/com/clipdrop/host/`, `android/src/main/java/com/clipdrop/proto/`. iOS receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`, `android/CHANGELOG.md`, `/root/.codex/memories/project_clipdrop_reverse_rendezvous_2026_09_12.md`.
+- **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and repair the current Swift CI compatibility failure without widening scope.
+- **DONE / VERIFIED:** GitHub macos-15/Xcode 16.4 CI run 34707618545 failed compiling `ios/SharedCore/NetworkReceiveByteSource.swift` because Xcode 16.4's `AsyncThrowingStream(unfolding:)` initializer has no `onCancel` parameter.
+- **DONE / VERIFIED:** `NetworkReceiveByteSource.events()` now wraps `run.nextEvent()` in `withTaskCancellationHandler`, and `V0ReceiveRun.start(_:)` now uses lock-backed `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once.
+- **DONE / VERIFIED:** Host `git diff --check` passed after the Swift compatibility edit.
+- **IN PROGRESS / NOT RUN:** GitHub CI rerun is pending until finalize. Swift/Xcode compile, runtime connection transitions, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
+- **NEXT STEP:** Finalize the Swift CI-compatibility fix, rerun GitHub CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android/Xcode/device validation.
+- **KEY PATHS:** Swift CI fix: `ios/SharedCore/NetworkReceiveByteSource.swift`. Broader receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`, `/root/.codex/memories/project_clipdrop_reverse_rendezvous_2026_09_12.md`.
+
+### 2026-09-12 17:20 — Xcode 16.4 stream cancellation CI fix
+
+- **VERIFIED (GitHub CI handoff):** macos-15/Xcode 16.4 CI run 34707618545 failed compiling `ios/SharedCore/NetworkReceiveByteSource.swift` because Xcode 16.4's `AsyncThrowingStream(unfolding:)` initializer has no `onCancel` parameter.
+- **VERIFIED (source diff):** `NetworkReceiveByteSource.events()` now keeps cancellation behavior by wrapping `run.nextEvent()` in `withTaskCancellationHandler`.
+- **VERIFIED (source diff):** `V0ReceiveRun.start(_:)` now uses lock-backed `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once instead of mutating a captured `var`.
+- **VERIFIED (host):** `git diff --check` passed after the Swift compatibility edit.
+- **NOT RUN / OPEN:** GitHub rerun remains pending until finalize. Swift/Xcode compile, runtime connection transitions, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
 
 ### 2026-09-12 — Receive path fails closed when transport or storage is unavailable
 
