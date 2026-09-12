@@ -1,10 +1,10 @@
 # ClipDrop — Task Journal
 
 <!--HK:NOW-->
-> **NOW (2026-09-12 17:49):** GitHub run 34708903795 succeeded with 26 tests/0 failures and 14 screenshots; the Node 20 warning was removed, but launch/orientation warnings remained because XcodeGen rewrites every `info.path` plist and `ios/project.yml` previously had no `info.properties`, also discarding the App Clip's checked-in `NSAppTransportSecurity`/`NSAppClip` metadata. Current fix puts complete Parent/AppClip/Spike generated plist contracts in `ios/project.yml` and adds a post-generation PlistBuddy assertion in `.github/workflows/ios-build.yml`. Verified: local YAML workflow contract validation PASS and `git diff --check` PASS. Pending: new GitHub Xcode CI.  ·  **NEXT:** rerun GitHub Xcode CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
+> **NOW (2026-09-12 18:03):** GitHub Xcode run 34709451268 succeeded at head `32ff387de6547ba0bdedefd1e76a671e504e9cbb`: generated metadata assertion passed and printed empty `UILaunchScreen` dictionaries, four orientations for Parent/AppClip, App Clip `NSAllowsLocalNetworking=true`, and both `NSAppClip` prompt flags `false`; unsigned App Clip build, unsigned parent plus embedded clip build, 26 tests/0 failures, and 14 screenshot upload passed. Handoff reports 14 screenshot payload hashes were byte-identical to the prior visually inspected set. Node20, launch configuration, and interface-orientation warnings are gone; only informational Xcode AppIntents metadata-skip lines remain, with no AppIntents source usage found.  ·  **NEXT:** continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
 <!--/HK:NOW-->
 
-## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:49 UTC)
+## CURRENT STATE / NEXT STEP  (updated 2026-09-12 18:03 UTC)
 
 - **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and prepare the next Xcode CI rerun with current GitHub Actions majors plus explicit iOS launch/orientation metadata.
 - **DONE / VERIFIED:** GitHub macos-15/Xcode 16.4 CI run 34707618545 failed compiling `ios/SharedCore/NetworkReceiveByteSource.swift` because Xcode 16.4's `AsyncThrowingStream(unfolding:)` initializer has no `onCancel` parameter.
@@ -17,9 +17,21 @@
 - **DONE / VERIFIED (handoff discovery):** The Node 20 warning was removed, but launch/orientation warnings remained because XcodeGen rewrites every `info.path` plist and `ios/project.yml` previously had no `info.properties`, also discarding the App Clip's checked-in `NSAppTransportSecurity`/`NSAppClip` metadata.
 - **DONE / VERIFIED:** `ios/project.yml` now owns complete generated plist contracts for Parent, AppClip, and ClipDropSpike; `.github/workflows/ios-build.yml` now asserts generated `UILaunchScreen`, all four orientations, App Clip local networking, and disabled App Clip ephemeral/location prompts immediately after XcodeGen.
 - **DONE / VERIFIED:** Local YAML workflow contract validation passed and `git diff --check` passed.
-- **IN PROGRESS / NOT RUN:** New GitHub Xcode CI rerun is pending. Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
-- **NEXT STEP:** Rerun GitHub Xcode CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
+- **DONE / VERIFIED:** GitHub Xcode run 34709451268 succeeded at head `32ff387de6547ba0bdedefd1e76a671e504e9cbb`; the generated metadata assertion printed empty `UILaunchScreen` dictionaries, four orientations for Parent/AppClip, App Clip `NSAllowsLocalNetworking=true`, and both `NSAppClip` prompt flags `false`.
+- **DONE / VERIFIED:** Run 34709451268 passed unsigned App Clip build, unsigned parent plus embedded clip build, 26 tests/0 failures, and 14 screenshot upload. Handoff reports the 14 screenshot payload hashes were byte-identical to the prior visually inspected set.
+- **DONE / VERIFIED:** Node20, launch configuration, and interface-orientation warnings are gone. Only informational Xcode AppIntents metadata-skip lines remain; repo grep found no AppIntents source usage, and the handoff records no supported Apple build-setting opt-out was found, so no unused AppIntents framework was added.
+- **IN PROGRESS / NOT RUN:** Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
+- **NEXT STEP:** Continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
 - **KEY PATHS:** Generated plist contract and CI assertion: `ios/project.yml`, `.github/workflows/ios-build.yml`. Swift CI fixes: `ios/SharedCore/NetworkReceiveByteSource.swift`, `ios/AppClip/AppClipReverseConnector.swift`. Broader receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`.
+
+### 2026-09-12 18:03 — Final generated-metadata Xcode CI boundary
+
+- **VERIFIED (GitHub):** Xcode run 34709451268 succeeded at head `32ff387de6547ba0bdedefd1e76a671e504e9cbb`.
+- **VERIFIED (GitHub log):** The generated metadata assertion passed and printed empty `UILaunchScreen` dictionaries, four orientations for Parent/AppClip, App Clip `NSAllowsLocalNetworking=true`, and both `NSAppClip` prompt flags `false`.
+- **VERIFIED (GitHub log):** Unsigned App Clip build, unsigned parent plus embedded clip build, simulator suite 26 tests/0 failures, and 14 screenshot upload passed.
+- **VERIFIED (handoff):** The 14 screenshot payload hashes were byte-identical to the prior visually inspected set.
+- **VERIFIED (GitHub log and source grep):** Node20, launch configuration, and interface-orientation warnings are gone. Only informational Xcode AppIntents metadata-skip lines remain; no AppIntents source usage was found, and the handoff records no supported Apple build-setting opt-out was found, so no unused framework was added.
+- **NOT RUN / OPEN:** Android build remained prohibited/not run. Signed-device App Clip invocation, real Android-to-iPhone NFC/hotspot transfer, and production AASA remain unverified.
 
 ### 2026-09-12 17:49 — XcodeGen-generated plist contract and CI assertion
 
