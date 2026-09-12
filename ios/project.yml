@@ -28,12 +28,22 @@ targets:
         excludes: ["**/*.md"]
     info:
       path: Parent/Info.plist
+      # Purpose: Canonical generated launch and resize metadata; XcodeGen rewrites the plist at generation.
+      # Invocation: `xcodegen generate` before every Xcode build.
+      # Contract: The parent launches without a storyboard and supports every multitasking orientation.
+      # Verification: ios-build.yml asserts these generated keys before compiling.
+      properties:
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     entitlements:
       path: Parent/Parent.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:
       - target: ClipDropClip
         embed: true                 # xcodegen embeds app-clip deps into $(CONTENTS_FOLDER_PATH)/AppClips
@@ -49,12 +59,28 @@ targets:
         excludes: ["**/*.md"]
     info:
       path: AppClip/Info.plist
+      # Purpose: Canonical generated App Clip, local-network, launch, and resize metadata.
+      # Invocation: `xcodegen generate` before the App Clip or standalone spike is built.
+      # Contract: Local HTTP bootstrap stays narrowly allowed; ephemeral prompts stay disabled;
+      #   launch is storyboard-free; all multitasking orientations remain supported.
+      # Verification: ios-build.yml asserts these generated keys before compiling.
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSAppClip:
+          NSAppClipRequestEphemeralUserNotification: false
+          NSAppClipRequestLocationConfirmation: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     entitlements:
       path: AppClip/AppClip.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Clip
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:
       - package: Lottie
   ClipDropSpike:                    # standalone spike — Local Experience testing without the parent
@@ -68,12 +94,24 @@ targets:
         excludes: ["**/*.md"]
     info:
       path: AppClip/Info.plist
+      # Keep the shared generated plist identical when this standalone target owns generation.
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSAppClip:
+          NSAppClipRequestEphemeralUserNotification: false
+          NSAppClipRequestLocationConfirmation: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
     entitlements:
       path: AppClip/AppClipSpike.entitlements
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Spike
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
     dependencies:
       - package: Lottie
   ClipDropTests:                    # unit tests for SharedCore/SharedUI pure logic (D-OQ5)

@@ -1,5 +1,15 @@
 # Changelog
 
+- Moves iOS launch/orientation and App Clip metadata into XcodeGen ownership after GitHub run 34708903795 proved the Node 24 action refresh was green but XcodeGen-generated plists still lost the checked-in launch/orientation and App Clip keys. `ios/project.yml` now defines complete Parent/AppClip/Spike generated plist contracts, and CI asserts them with PlistBuddy after generation. Local YAML contract validation and `git diff --check` passed; new GitHub Xcode CI is pending.
+
+- Preserves generated iOS plist metadata under XcodeGen: complete Parent/AppClip/Spike info.properties now carry UILaunchScreen, all four orientations, and App Clip local-network/prompt metadata, with workflow PlistBuddy assertions after generation. GitHub run 34708903795 succeeded with 26 tests, 0 failures, and 14 screenshots while revealing why checked-in plist edits were discarded. Local YAML contract validation and git diff --check passed; new GitHub Xcode CI is pending.
+
+## 2026-09-12 — XcodeGen plist contract assertions
+- Recorded GitHub run 34708903795: `actions/checkout@v6` and `actions/upload-artifact@v6` ran successfully, 26 tests passed with 0 failures, and 14 screenshots uploaded; the prior Node 20 action warning was removed.
+- Moved generated Parent, AppClip, and ClipDropSpike plist metadata into `ios/project.yml`, including `UILaunchScreen`, all four `UISupportedInterfaceOrientations`, App Clip local-network allowance, and disabled App Clip ephemeral/location prompts where applicable.
+- Added a post-XcodeGen PlistBuddy assertion step in `.github/workflows/ios-build.yml` so CI fails before build if generated plist metadata is missing again.
+- Verification boundary: local YAML workflow contract validation PASS; `git diff --check` PASS. New GitHub Xcode CI remains pending; device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
+
 - Refreshes the iOS CI workflow for GitHub Actions Node 24 by moving checkout to `actions/checkout@v6` and screenshot upload to `actions/upload-artifact@v6`, and adds native `UILaunchScreen` plus all four supported orientations to the parent app and App Clip Info plists. Python `plistlib` parsed both plists and `git diff --check` passed; GitHub Xcode CI rerun is pending.
 
 - Refreshes the iOS CI workflow for GitHub Actions Node 24 by moving checkout to actions/checkout@v6 and screenshot upload to actions/upload-artifact@v6, and adds native UILaunchScreen plus all four supported orientations to the parent app and App Clip Info plists. Python plistlib parsed both plists and git diff --check passed; GitHub Xcode CI rerun is pending.

@@ -16,6 +16,18 @@ jobs:
         run: brew install xcodegen
       - name: Generate Xcode project
         run: cd ios && xcodegen generate
+      - name: Verify generated app metadata
+        run: |
+          cd ios
+          for plist in Parent/Info.plist AppClip/Info.plist; do
+            /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$plist"
+            for index in 0 1 2 3; do
+              /usr/libexec/PlistBuddy -c "Print :UISupportedInterfaceOrientations:$index" "$plist"
+            done
+          done
+          /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsLocalNetworking' AppClip/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :NSAppClip:NSAppClipRequestEphemeralUserNotification' AppClip/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :NSAppClip:NSAppClipRequestLocationConfirmation' AppClip/Info.plist
       - name: Build App Clip (unsigned)
         run: >
           cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDropClip

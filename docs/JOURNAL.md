@@ -1,10 +1,10 @@
 # ClipDrop — Task Journal
 
 <!--HK:NOW-->
-> **NOW (2026-09-12 17:38):** GitHub Actions iOS workflow now uses Node 24-compatible action majors (`actions/checkout@v6`, `actions/upload-artifact@v6`). Parent app and App Clip plists now declare native `UILaunchScreen` plus all four `UISupportedInterfaceOrientations`. Verified: Python `plistlib` parsed both plists and confirmed `UILaunchScreen` plus Portrait, PortraitUpsideDown, LandscapeLeft, and LandscapeRight; `git diff --check` passed. Pending: GitHub Xcode CI rerun. Unverified/not authorized: device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, and Android compile.  ·  **NEXT:** rerun GitHub Xcode CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
+> **NOW (2026-09-12 17:49):** GitHub run 34708903795 succeeded with 26 tests/0 failures and 14 screenshots; the Node 20 warning was removed, but launch/orientation warnings remained because XcodeGen rewrites every `info.path` plist and `ios/project.yml` previously had no `info.properties`, also discarding the App Clip's checked-in `NSAppTransportSecurity`/`NSAppClip` metadata. Current fix puts complete Parent/AppClip/Spike generated plist contracts in `ios/project.yml` and adds a post-generation PlistBuddy assertion in `.github/workflows/ios-build.yml`. Verified: local YAML workflow contract validation PASS and `git diff --check` PASS. Pending: new GitHub Xcode CI.  ·  **NEXT:** rerun GitHub Xcode CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
 <!--/HK:NOW-->
 
-## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:38 UTC)
+## CURRENT STATE / NEXT STEP  (updated 2026-09-12 17:49 UTC)
 
 - **GOAL:** Preserve the completed bidirectional ClipDrop source transport/protocol-v1 transcript work and prepare the next Xcode CI rerun with current GitHub Actions majors plus explicit iOS launch/orientation metadata.
 - **DONE / VERIFIED:** GitHub macos-15/Xcode 16.4 CI run 34707618545 failed compiling `ios/SharedCore/NetworkReceiveByteSource.swift` because Xcode 16.4's `AsyncThrowingStream(unfolding:)` initializer has no `onCancel` parameter.
@@ -13,11 +13,22 @@
 - **DONE / VERIFIED:** `AppClipReverseConnector` now disambiguates host conversion with `request.candidates.compactMap { $0.host }.map { NWEndpoint.Host($0) }`; host `git diff --check` passed and caller/owner review found no signature or behavior change.
 - **DONE / VERIFIED:** GitHub run 34708337801 succeeded at commit `dcdcef6319b28e3d91b2f70da3591823affff62c`; live run metadata/logs show XcodeGen, unsigned App Clip build, unsigned parent app plus embedded clip build, simulator suite 26 tests/0 failures, xcresult extraction, and 14 screenshot artifact upload all completed successfully.
 - **DONE / VERIFIED (main handoff):** All 14 screenshots were downloaded and visually inspected; the new send/receive states rendered with legible controls and no observed clipping.
-- **DONE / VERIFIED:** `.github/workflows/ios-build.yml` now uses `actions/checkout@v6` and `actions/upload-artifact@v6`; `ios/Parent/Info.plist` and `ios/AppClip/Info.plist` now declare native `UILaunchScreen` plus Portrait, PortraitUpsideDown, LandscapeLeft, and LandscapeRight.
-- **DONE / VERIFIED:** Python `plistlib` parsed both plists and confirmed `UILaunchScreen` plus all four orientations; `git diff --check` passed.
-- **IN PROGRESS / NOT RUN:** GitHub Xcode CI rerun is pending. Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
+- **DONE / VERIFIED:** GitHub run 34708903795 succeeded with `actions/checkout@v6` and `actions/upload-artifact@v6`; live metadata/logs show 26 tests/0 failures and 14 screenshot files uploaded.
+- **DONE / VERIFIED (handoff discovery):** The Node 20 warning was removed, but launch/orientation warnings remained because XcodeGen rewrites every `info.path` plist and `ios/project.yml` previously had no `info.properties`, also discarding the App Clip's checked-in `NSAppTransportSecurity`/`NSAppClip` metadata.
+- **DONE / VERIFIED:** `ios/project.yml` now owns complete generated plist contracts for Parent, AppClip, and ClipDropSpike; `.github/workflows/ios-build.yml` now asserts generated `UILaunchScreen`, all four orientations, App Clip local networking, and disabled App Clip ephemeral/location prompts immediately after XcodeGen.
+- **DONE / VERIFIED:** Local YAML workflow contract validation passed and `git diff --check` passed.
+- **IN PROGRESS / NOT RUN:** New GitHub Xcode CI rerun is pending. Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
 - **NEXT STEP:** Rerun GitHub Xcode CI, then continue with real Apple Team ID, bundle root, production domain/AASA, authorized Android compile, and signed physical App Clip/hotspot/NFC transfer validation.
-- **KEY PATHS:** Workflow/plist refresh: `.github/workflows/ios-build.yml`, `ios/Parent/Info.plist`, `ios/AppClip/Info.plist`. Swift CI fixes: `ios/SharedCore/NetworkReceiveByteSource.swift`, `ios/AppClip/AppClipReverseConnector.swift`. Broader receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`.
+- **KEY PATHS:** Generated plist contract and CI assertion: `ios/project.yml`, `.github/workflows/ios-build.yml`. Swift CI fixes: `ios/SharedCore/NetworkReceiveByteSource.swift`, `ios/AppClip/AppClipReverseConnector.swift`. Broader receive/route: `ios/AppClip/`, `ios/SharedCore/`, `ios/SharedUI/ClipHomeView.swift`. Protocol/config: `docs/PROTOCOL.md`, `tools/protocol_v1_vectors.py`, `ios/configure.sh`. Bookkeeping: `docs/JOURNAL.md`, `CHANGELOG.md`.
+
+### 2026-09-12 17:49 — XcodeGen-generated plist contract and CI assertion
+
+- **VERIFIED (GitHub):** Run 34708903795 succeeded with 26 tests/0 failures and 14 screenshot files uploaded; `actions/checkout@v6` and `actions/upload-artifact@v6` ran successfully, removing the prior Node 20 action warning.
+- **VERIFIED (handoff discovery):** Launch/orientation warnings remained because XcodeGen rewrites every `info.path` plist and `ios/project.yml` previously had no `info.properties`, also discarding the App Clip's checked-in `NSAppTransportSecurity`/`NSAppClip` metadata.
+- **VERIFIED (source diff):** `ios/project.yml` now defines complete generated plist contracts for Parent, AppClip, and ClipDropSpike, including launch screen, all four orientations, App Clip local networking, and disabled App Clip ephemeral/location prompts where applicable.
+- **VERIFIED (source diff):** `.github/workflows/ios-build.yml` now runs post-generation PlistBuddy assertions for the generated launch/orientation keys plus App Clip local-network and App Clip prompt metadata before building.
+- **VERIFIED (host):** Local YAML workflow contract validation passed and `git diff --check` passed.
+- **NOT RUN / OPEN:** New GitHub Xcode CI rerun is pending. Device-signed App Clip invocation, real Android-to-iPhone transfer, hotspot/NFC, Android compile, and production AASA hosting remain unverified/not authorized.
 
 ### 2026-09-12 17:38 — Node 24 action refresh and iOS launch/orientation metadata
 
