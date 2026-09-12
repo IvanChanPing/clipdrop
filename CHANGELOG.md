@@ -1,13 +1,16 @@
 # Changelog
 
-- Fixes Xcode 16.4 Swift compilation for `NetworkReceiveByteSource`: cancellation now uses `withTaskCancellationHandler`, and `NWConnection` start callbacks are guarded by a lock-backed one-shot continuation gate. Host `git diff --check` passed; GitHub rerun remains pending.
+- Fixes the next Xcode 16.4 Swift CI issue: run 34708033784 confirmed the `NetworkReceiveByteSource` cancellation/gate fix compiled, then failed on ambiguous reverse-connector host conversion; `AppClipReverseConnector` now uses an explicit `NWEndpoint.Host($0)` closure. Host `git diff --check` passed; next GitHub rerun remains pending.
 
-- Fixes Xcode 16.4 Swift compilation for NetworkReceiveByteSource by moving cancellation into withTaskCancellationHandler and guarding NWConnection start callbacks with a lock-backed one-shot continuation gate. Host git diff --check passed; GitHub rerun remains pending.
+- Fixes Xcode 16.4 Swift compilation follow-up: the NetworkReceiveByteSource cancellation/gate fix compiled in run 34708033784, which then exposed ambiguous reverse-connector host conversion; AppClipReverseConnector now uses an explicit NWEndpoint.Host closure. Host git diff --check passed; next GitHub rerun remains pending.
+
+- Disambiguates AppClipReverseConnector host conversion for Xcode 16.4 after GitHub run 34708033784 confirmed the prior NetworkReceiveByteSource fix compiled and then failed on ambiguous init; the source now maps candidate hosts with an explicit NWEndpoint.Host closure. Host git diff --check passed; next GitHub rerun remains pending.
 
 ## 2026-09-12 — Xcode 16.4 stream cancellation compatibility
 - Updated `NetworkReceiveByteSource.events()` to remove the unsupported `AsyncThrowingStream(unfolding:onCancel:)` call and preserve cancellation through `withTaskCancellationHandler`.
 - Added `ConnectionStartGate` so `@Sendable` `NWConnection` state callbacks resume the checked continuation at most once under a lock.
-- Verification boundary: host `git diff --check` PASS. GitHub rerun, Swift/Xcode compile, runtime connection transitions, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
+- Follow-up CI run 34708033784 confirmed the cancellation/gate fix compiled, then failed at `ios/AppClip/AppClipReverseConnector.swift:51` with Xcode 16.4 `ambiguous use of init`; `AppClipReverseConnector` now uses `request.candidates.compactMap { $0.host }.map { NWEndpoint.Host($0) }` with no signature or behavior change found by caller/owner review.
+- Verification boundary: host `git diff --check` PASS. Next GitHub rerun, runtime reverse-connector host matching, Android compilation/JVM sender tests, signed UI/NFC/hotspot transfer, and production AASA hosting remain unverified.
 
 - Adds the Bridge Share Android launcher UI: launcher icon opens a translucent Send/Receive card, Send uses Android's document picker and existing sender path, Receive permission-gates and starts the existing receiver path, and diagnostics move behind non-exported `MainActivity`. Static checks passed; Android compile/APK/device/UI/NFC validation remains pending.
 

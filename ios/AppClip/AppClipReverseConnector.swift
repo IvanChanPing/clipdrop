@@ -48,7 +48,7 @@ final class AppClipReverseConnector: SendConnectionProvider {
     init(request: ReverseBootstrapRequest, timeout: TimeInterval = 25) {
         self.request = request
         self.timeout = timeout
-        self.expectedRemoteHosts = request.candidates.compactMap { $0.host }.map(NWEndpoint.Host.init)
+        self.expectedRemoteHosts = request.candidates.compactMap { $0.host }.map { NWEndpoint.Host($0) }
     }
 
     func acquire() async throws -> NWConnection {
