@@ -39,8 +39,11 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-    entitlements:
-      path: Parent/Parent.entitlements
+    entitlements:                   # XcodeGen REWRITES this file from `properties` on every generate (spec: "all
+      path: Parent/Parent.entitlements  # properties must be provided"); keys live here, not in the .entitlements file
+      properties:
+        com.apple.developer.associated-domains: [applinks:example.com]
+        com.apple.security.application-groups: [group.com.example.clipdrop]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop
@@ -76,8 +79,13 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-    entitlements:
-      path: AppClip/AppClip.entitlements
+    entitlements:                   # generated from `properties` (see ClipDrop target); without them the clip was
+      path: AppClip/AppClip.entitlements  # built with NO parent id and the Simulator refused to install it (run 47919460162)
+      properties:
+        com.apple.developer.parent-application-identifiers: ["$(AppIdentifierPrefix)com.example.clipdrop"]
+        com.apple.developer.networking.HotspotConfiguration: true
+        com.apple.developer.associated-domains: [appclips:example.com]
+        com.apple.security.application-groups: [group.com.example.clipdrop]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Clip
@@ -107,8 +115,10 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-    entitlements:
+    entitlements:                   # generated from `properties`; standalone spike = hotspot only (no parent id)
       path: AppClip/AppClipSpike.entitlements
+      properties:
+        com.apple.developer.networking.HotspotConfiguration: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Spike
