@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/appclip-sim-transfer]
-    paths: ['ios/**', 'tools/fake_android_peer.py', '.github/workflows/clip-sim-transfer.yml']
+    paths: ['ios/**', 'tools/fake_android_peer.py', 'tools/reference_receiver.py', '.github/workflows/clip-sim-transfer.yml']
 jobs:
   sim:
     runs-on: macos-15
@@ -46,37 +46,38 @@ jobs:
           xcodebuild build-for-testing -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd $SIGN 2>&1 | tee ../out/build.log | tail -40
           grep -q "TEST BUILD SUCCEEDED" ../out/build.log
-      - name: SEND — iPhone clip to fake Android
+      # Every scenario = fake Android behaviour + the clip-side test + the outcome the test must assert.
+      # Names are from the iPhone's side: send-* = iPhone sends (peer --mode recv), recv-* = iPhone receives.
+      # The link's pass/bt are masked in the log; no `set -x` so the link never appears on a traced line.
+      - name: Scenarios (iPhone clip vs fake Android)
         run: |
-          python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode recv --out out/android-received \
-            --url-file out/send-url.txt --result out/send-result.json --timeout 300 > out/fake-android-send.log 2>&1 &
-          echo $! > out/peer.pid
-          for i in $(seq 1 50); do [ -s out/send-url.txt ] && break; sleep 0.2; done
-          cd ios
-          TEST_RUNNER_CLIPDROP_SIM_URL="$(cat ../out/send-url.txt)" xcodebuild test-without-building \
-            -project ClipDrop.xcodeproj -scheme ClipDropClipSim -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath ../dd -resultBundlePath ../out/send.xcresult \
-            -only-testing:ClipDropClipUITests/ClipSimTransferUITests/testSendToFakeAndroid $SIGN \
-            > ../out/send-test.log 2>&1 || echo "SEND TEST FAILED"
-          grep -E "SIMX|error:|Test Case" ../out/send-test.log | cut -c1-600 || true
-          kill "$(cat ../out/peer.pid)" 2>/dev/null || true
-          cat ../out/send-result.json || true
-      - name: RECEIVE — fake Android to iPhone clip
-        if: always()
-        run: |
-          python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode send --send-files out/to-iphone/* \
-            --url-file out/recv-url.txt --result out/recv-result.json --timeout 300 > out/fake-android-recv.log 2>&1 &
-          echo $! > out/peer.pid
-          for i in $(seq 1 50); do [ -s out/recv-url.txt ] && break; sleep 0.2; done
-          cd ios
-          TEST_RUNNER_CLIPDROP_SIM_URL="$(cat ../out/recv-url.txt)" xcodebuild test-without-building \
-            -project ClipDrop.xcodeproj -scheme ClipDropClipSim -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath ../dd -resultBundlePath ../out/recv.xcresult \
-            -only-testing:ClipDropClipUITests/ClipSimTransferUITests/testReceiveFromFakeAndroid $SIGN \
-            > ../out/recv-test.log 2>&1 || echo "RECEIVE TEST FAILED"
-          grep -E "SIMX|error:|Test Case" ../out/recv-test.log | cut -c1-600 || true
-          kill "$(cat ../out/peer.pid)" 2>/dev/null || true
-          cat ../out/recv-result.json || true
+          set +e   # a failing scenario must be recorded, not abort the step; Verify outcomes is the gate
+          : > out/scenarios.txt
+          scen() {  # name peer-mode behaviour test expect
+            local name=$1 mode=$2 beh=$3 test=$4 expect=$5 extra=()
+            [ "$mode" = send ] && extra=(--send-files out/to-iphone/*)
+            python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode "$mode" --behavior "$beh" \
+              --out "out/$name-android-received" "${extra[@]}" --url-file "out/$name-url.txt" \
+              --result "out/$name-result.json" --timeout 300 > "out/$name-peer.log" 2>&1 &
+            local pid=$!
+            for i in $(seq 1 50); do [ -s "out/$name-url.txt" ] && break; sleep 0.2; done
+            python3 -c 'import sys,urllib.parse as u; q=dict(u.parse_qsl(u.urlsplit(open(sys.argv[1]).read()).query)); print("::add-mask::"+q["bt"]); print("::add-mask::"+q["pass"])' "out/$name-url.txt"
+            (cd ios && TEST_RUNNER_CLIPDROP_SIM_URL="$(cat "../out/$name-url.txt")" TEST_RUNNER_EXPECT="$expect" \
+              xcodebuild test-without-building -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd \
+              -resultBundlePath "../out/$name.xcresult" \
+              -only-testing:"ClipDropClipUITests/ClipSimTransferUITests/$test" $SIGN > "../out/$name-test.log" 2>&1)
+            local rc=$?
+            kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+            echo "$name rc=$rc expect=$expect" | tee -a out/scenarios.txt
+            grep -E "SIMX|error:|Test Case" "out/$name-test.log" | cut -c1-400 || true
+          }
+          scen send-ok        recv normal  testSendToFakeAndroid      done
+          scen recv-ok        send normal  testReceiveFromFakeAndroid done
+          scen send-declined  recv decline testSendToFakeAndroid      failed
+          scen send-badcode   recv badcode testSendToFakeAndroid      failed
+          scen send-badauth   recv badauth testSendToFakeAndroid      failed
+          scen recv-drop      send drop    testReceiveFromFakeAndroid failed
       - name: Check files on both sides
         if: always()
         run: |
@@ -84,13 +85,53 @@ jobs:
             echo "== seeded photos (sha256)"; shasum -a 256 out/seed/*.png || true
             echo "== photo library DCIM (sha256)"
             find ~/Library/Developer/CoreSimulator/Devices/$UDID/data/Media/DCIM -type f -exec shasum -a 256 {} \; 2>/dev/null | head -40
-            echo "== fake Android received (sha256)"; find out/android-received -type f -exec shasum -a 256 {} \; || true
             echo "== sent to iPhone (sha256)"; shasum -a 256 out/to-iphone/* || true
             echo "== clip App Group inbox (sha256)"
             G=$(xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>&1); echo "$G"
             P=$(echo "$G" | grep -m1 "group.com.example.clipdrop" | awk '{print $2}')
             [ -n "$P" ] && find "$P" -type f -exec shasum -a 256 {} \; || echo "no group container path"
           } | tee out/checks.log
+      # The gate: every scenario's test passed AND the bytes on each side match. Fails the run otherwise.
+      - name: Verify outcomes
+        if: always()
+        run: |
+          G=$(xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>/dev/null | grep -m1 "group.com.example.clipdrop" | awk '{print $2}')
+          python3 - "$G" <<'EOF' | tee out/verdict.txt
+          import hashlib, json, os, sys
+          group = sys.argv[1] if len(sys.argv) > 1 else ""
+          def sha(p):
+              return hashlib.sha256(open(p, "rb").read()).hexdigest()
+          def res(n):
+              try: return json.load(open(f"out/{n}-result.json"))
+              except Exception as e: return {"error": f"no result: {e}"}
+          rcs = dict(l.split()[0:2] for l in open("out/scenarios.txt")) if os.path.exists("out/scenarios.txt") else {}
+          seeds = {sha(os.path.join("out/seed", f)) for f in os.listdir("out/seed")}
+          inbox = set()
+          if group and os.path.isdir(group):
+              for root, _, files in os.walk(group):
+                  inbox |= {sha(os.path.join(root, f)) for f in files}
+          fails = []
+          def check(cond, msg):
+              print(("PASS " if cond else "FAIL ") + msg)
+              if not cond: fails.append(msg)
+          for n in ["send-ok", "recv-ok", "send-declined", "send-badcode", "send-badauth", "recv-drop"]:
+              check(rcs.get(n) == "rc=0", f"{n}: clip-side test asserted the expected outcome ({rcs.get(n)})")
+          s = (res("send-ok").get("session") or {})
+          got = [f["sha256"] for f in s.get("received", [])]
+          check(len(got) == 2 and all(h in seeds for h in got), f"send-ok: Android got 2 files, each byte-identical to a seeded photo ({len(got)})")
+          r = (res("recv-ok").get("session") or {})
+          sent = [f["sha256"] for f in r.get("sent", [])]
+          check(r.get("final_reply") == "OK" and sent and all(h in inbox for h in sent), f"recv-ok: clip said OK and all {len(sent)} sent files are in the App Group inbox")
+          for n, want in [("send-declined", "declined"), ("send-badcode", "badcode")]:
+              d = res(n).get("session") or {}
+              check(d.get("rejected_hello") is True and not d.get("received"), f"{n}: Android refused ({want}) and received nothing")
+          b = res("send-badauth")
+          check(b.get("session") is None and all(q.get("status") == 403 for q in b.get("requests", [])) and b.get("requests"), "send-badauth: every bootstrap got 403, no session")
+          dr = res("recv-drop").get("session") or {}
+          check("dropped_after" in dr, "recv-drop: Android dropped mid-file")
+          print(f"VERDICT {'FAIL' if fails else 'PASS'} ({len(fails)} failed)")
+          sys.exit(1 if fails else 0)
+          EOF
       - name: Post logs to box
         if: always()
         run: |

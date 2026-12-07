@@ -16,6 +16,7 @@ Simulator photo library (stdlib only, no PIL).
 STATUS: written 2026-12-07; first exercised by the clip-sim-transfer workflow.
 """
 import argparse
+import signal
 import base64
 import hashlib
 import hmac
@@ -110,10 +111,19 @@ def authenticate(body: bytes, attempt: bytes, secret: bytes):
 
 
 # ---------------------------------------------------------------- v0 sessions
-def session_android_receives(sock: socket.socket, code: str, out_dir: str) -> dict:
-    """mode=recv: iPhone sends. reference_receiver.handle owns HELLO/META/raw/DONE validation."""
+def session_android_receives(sock: socket.socket, code: str, out_dir: str,
+                             behavior: str = "normal", consent_delay: float = 2.0) -> dict:
+    """mode=recv: iPhone sends. reference_receiver.handle owns HELLO/META/raw/DONE validation.
+    Like the real Android, the HELLO OK waits for the recipient's consent (consent_delay seconds);
+    behavior=decline answers ERR:declined instead (PROTOCOL.md consent gate)."""
     before = set(os.listdir(out_dir)) if os.path.isdir(out_dir) else set()
-    rejected = rr.handle(sock, code, out_dir, False)
+
+    def consent() -> bool:
+        log(f"waiting {consent_delay}s for recipient consent (behavior={behavior})")
+        time.sleep(consent_delay)
+        return behavior != "decline"
+
+    rejected = rr.handle(sock, code, out_dir, False, consent=consent)
     files = []
     for name in sorted(set(os.listdir(out_dir)) - before):
         p = os.path.join(out_dir, name)
@@ -122,8 +132,9 @@ def session_android_receives(sock: socket.socket, code: str, out_dir: str) -> di
     return {"rejected_hello": rejected, "received": files}
 
 
-def session_android_sends(sock: socket.socket, code: str, paths: list) -> dict:
-    """mode=send: iPhone receives. PROTOCOL.md 'Receive sub-mode (mode=send, normative)'."""
+def session_android_sends(sock: socket.socket, code: str, paths: list, behavior: str = "normal") -> dict:
+    """mode=send: iPhone receives. PROTOCOL.md 'Receive sub-mode (mode=send, normative)'.
+    behavior=drop sends half of the first file and closes, like an Android dropping mid-transfer."""
     sock.settimeout(60)
     hello = rr.recv_frame(sock)
     log(f"HELLO {hello!r}")
@@ -139,6 +150,10 @@ def session_android_sends(sock: socket.socket, code: str, paths: list) -> dict:
         meta = {"v": 0, "name": os.path.basename(p), "mime": mime, "size": len(data),
                 "index": i, "count": len(paths)}
         rr.send_frame(sock, json.dumps(meta).encode())
+        if behavior == "drop":
+            sock.sendall(data[: len(data) // 2])
+            log(f"DROP after {len(data) // 2}/{len(data)}B of {meta['name']}")
+            return {"hello": "ok", "dropped_after": len(data) // 2, "dropped_file": meta["name"]}
         sock.sendall(data)
         sent.append({"name": meta["name"], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         log(f"sent {meta['name']} {len(data)}B")
@@ -165,6 +180,13 @@ def cmd_serve(args) -> None:
         q["n"] = str(len(send_paths))
         q["bytes"] = str(sum(os.path.getsize(p) for p in send_paths))
     url = "https://clipdrop.example/s?" + urllib.parse.urlencode(q)
+    # behavior=badauth: the link carries one secret but the server checks another -> every POST is 403.
+    if args.behavior == "badauth":
+        secret = secrets.token_bytes(32)
+    # behavior=badcode: the link carries args.code but the receiver expects a different code.
+    check_code = "999999" if args.behavior == "badcode" else args.code
+    # SIGTERM from the workflow must still write the result JSON (finally block below).
+    signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(SystemExit(0)))
     with open(args.url_file, "w") as f:
         f.write(url)
     log(f"bootstrap listening {args.ip}:{bp} mode={args.mode} (url written; secret not logged)")
@@ -215,9 +237,10 @@ def cmd_serve(args) -> None:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             try:
                 if args.mode == "recv":
-                    result["session"] = session_android_receives(sock, args.code, args.out)
+                    result["session"] = session_android_receives(sock, check_code, args.out,
+                                                                 args.behavior, args.consent_delay)
                 else:
-                    result["session"] = session_android_sends(sock, args.code, send_paths)
+                    result["session"] = session_android_sends(sock, check_code, send_paths, args.behavior)
             finally:
                 sock.close()
             break
@@ -248,6 +271,11 @@ def main() -> None:
     sv.add_argument("--url-file", required=True)
     sv.add_argument("--result", required=True)
     sv.add_argument("--timeout", type=float, default=300)
+    sv.add_argument("--behavior", default="normal", choices=["normal", "decline", "badcode", "badauth", "drop"],
+                    help="normal | decline (recv: ERR:declined) | badcode (ERR:badcode) | "
+                         "badauth (bootstrap always 403) | drop (send: close mid-file)")
+    sv.add_argument("--consent-delay", type=float, default=2.0,
+                    help="seconds the Android 'recipient' takes to accept before the HELLO OK")
     args = ap.parse_args()
     if args.cmd == "make-pngs":
         cmd_make_pngs(args)

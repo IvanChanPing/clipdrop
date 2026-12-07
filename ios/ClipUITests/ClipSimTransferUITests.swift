@@ -29,7 +29,7 @@ final class ClipSimTransferUITests: XCTestCase {
             let alert = source.alerts.firstMatch
             guard alert.exists else { continue }
             log.append("ALERT '\(alert.label)' buttons=\(alert.buttons.allElementsBoundByIndex.map { $0.label })")
-            for name in ["Allow Full Access", "Allow", "OK", "Continue"] where alert.buttons[name].exists {
+            for name in ["Allow Full Access", "Allow", "Join", "OK", "Continue"] where alert.buttons[name].exists {
                 alert.buttons[name].tap()
                 log.append("TAPPED_ALERT '\(name)'")
                 return
@@ -64,12 +64,29 @@ final class ClipSimTransferUITests: XCTestCase {
         return el.exists
     }
 
+    /// "done" (default) or "failed" — what the workflow scenario expects this run to end in.
+    private var expectFailure: Bool { ProcessInfo.processInfo.environment["EXPECT"] == "failed" }
+
+    /// Launch through Apple's own debug route first (_XCAppClipURL → the system delivers the link as a
+    /// browsing-web user activity). If the clip shows its "No invocation received" screen, that route did
+    /// not deliver here, so relaunch with the Simulator-only CLIPDROP_SIM_URL hook. The route used is logged.
     private func launchClip() -> XCUIApplication {
         let app = XCUIApplication()
-        let url = ProcessInfo.processInfo.environment["CLIPDROP_SIM_URL"]
-        log.append("sim-url-present=\(url != nil)")
-        if let url { app.launchEnvironment["CLIPDROP_SIM_URL"] = url }
+        guard let url = ProcessInfo.processInfo.environment["CLIPDROP_SIM_URL"] else {
+            XCTFail("no CLIPDROP_SIM_URL"); return app
+        }
+        app.launchEnvironment["_XCAppClipURL"] = url
         app.launch()
+        let noLink = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'No invocation received'")).firstMatch
+        if noLink.waitForExistence(timeout: 8) {
+            log.append("invocation-route=custom (_XCAppClipURL not delivered)")
+            app.terminate()
+            app.launchEnvironment.removeValue(forKey: "_XCAppClipURL")
+            app.launchEnvironment["CLIPDROP_SIM_URL"] = url
+            app.launch()
+        } else {
+            log.append("invocation-route=_XCAppClipURL")
+        }
         return app
     }
 
@@ -109,7 +126,11 @@ final class ClipSimTransferUITests: XCTestCase {
         log.append("send-end done=\(done.exists) tryAgain=\(retry.exists)")
         shot("send-06-end")
         dumpLabels(app, "send-end")
-        XCTAssertTrue(done.exists, "send never reached Done")
+        if expectFailure {
+            XCTAssertTrue(retry.exists && !done.exists, "expected the send to fail (Try again), got done=\(done.exists)")
+        } else {
+            XCTAssertTrue(done.exists, "send never reached Done")
+        }
     }
 
     func testReceiveFromFakeAndroid() {
@@ -117,22 +138,29 @@ final class ClipSimTransferUITests: XCTestCase {
         let app = launchClip()
         let accept = app.buttons["Accept"]
         guard waitFor(accept, 30, app) else {
-            shot("recv-00-no-offer"); dumpLabels(app, "no-offer"); return
+            shot("recv-00-no-offer"); dumpLabels(app, "no-offer"); XCTFail("no receive offer"); return
         }
         shot("recv-01-offer")
         dumpLabels(app, "offer")
         accept.tap()
         log.append("tapped Accept")
+        // The receive tile ends on "100% received" (OShareTransferState.done) or "Disconnected".
+        let received = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '100% received'")).firstMatch
+        let failed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Disconnected'")).firstMatch
         let end = Date().addingTimeInterval(120)
         var shots = 0
-        while Date() < end {
+        while Date() < end && !received.exists && !failed.exists {
             handleAlerts(app)
             sleep(3)
             if shots < 4 { shots += 1; shot("recv-02-progress-\(shots)") }
-            if app.buttons["Done"].exists || app.buttons["Got it"].exists { break }
         }
-        log.append("recv-end done=\(app.buttons["Done"].exists) gotIt=\(app.buttons["Got it"].exists)")
+        log.append("recv-end received=\(received.exists) disconnected=\(failed.exists)")
         shot("recv-03-end")
         dumpLabels(app, "recv-end")
+        if expectFailure {
+            XCTAssertTrue(failed.exists && !received.exists, "expected the receive to fail (Disconnected)")
+        } else {
+            XCTAssertTrue(received.exists, "receive never reached 100% received")
+        }
     }
 }

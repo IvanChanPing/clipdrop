@@ -88,8 +88,11 @@ def unique_path(out_dir: str, name: str) -> tuple[str, str]:
         i += 1
 
 
-def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: bool) -> bool:
-    """Serve one connection. Returns True iff the HELLO was rejected (bad code)."""
+def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: bool,
+           consent=None) -> bool:
+    """Serve one connection. Returns True iff the HELLO was rejected (bad code or declined).
+    consent: optional callable run AFTER a valid code and BEFORE the HELLO OK (PROTOCOL.md consent gate);
+    returning False sends ERR:declined. None keeps the old immediate-OK behaviour for existing callers."""
     conn.settimeout(30)  # a stalled peer must not hang the single-threaded accept loop forever
     hello = recv_frame(conn)
     print(f"[recv] HELLO {hello!r}", file=sys.stderr)
@@ -97,6 +100,10 @@ def handle(conn: socket.socket, expected_code: str, out_dir: str, reject_code: b
     if not ok:
         send_frame(conn, b"ERR:badcode")
         print("[recv] rejected HELLO -> ERR:badcode", file=sys.stderr)
+        return True
+    if consent is not None and not consent():
+        send_frame(conn, b"ERR:declined")
+        print("[recv] recipient declined -> ERR:declined", file=sys.stderr)
         return True
     send_frame(conn, b"OK")
 

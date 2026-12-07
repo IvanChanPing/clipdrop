@@ -41,7 +41,7 @@ jobs:
           test ${PIPESTATUS[0]} -eq 0
       - name: Remote session
         run: |
-          set -x
+          # no set -x here: the invocation links (hotspot pass + bootstrap key) must never be traced into the log
           python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode recv --out out/android-received \
             --url-file out/send-url.txt --result out/send-result.json --timeout 5400 > out/fake-android-send.log 2>&1 & P1=$!
           python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode send --send-files out/to-iphone/* \
