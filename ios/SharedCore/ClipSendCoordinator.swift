@@ -234,6 +234,9 @@ final class ClipSendCoordinator: ObservableObject {
             try await s.finish()
             DiagLog.log("done ok sent=\(staged.count) skipped=\(skipped)")
             succeeded = true
+            // Show the ring at 100% for a moment before the completed screen (it used to jump 99 → tick).
+            setTile(.done)
+            try? await Task.sleep(nanoseconds: 600_000_000)
         } catch {
             DiagLog.log("done err cancelled=\(cancelRequested) \(error.localizedDescription)")
             setTile(cancelRequested ? .canceled : .disconnected)

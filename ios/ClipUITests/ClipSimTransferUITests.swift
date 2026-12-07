@@ -1,8 +1,8 @@
 // ClipSimTransferUITests.swift — drives the REAL ClipDrop App Clip in the Simulator against
 // tools/fake_android_peer.py (the stand-in Android phone), via .github/workflows/clip-sim-transfer.yml.
 //
-// WHAT: testSendToFakeAndroid — "Choose files" → system photo picker → pick 2 photos → "Add" →
-//       radar → tap "Fake Android" → wait for "Done" / "Try again".
+// WHAT: testSendToFakeAndroid — picker opens by itself ("Choose files" fallback) → pick 2 photos →
+//       "Add" → transfer page → wait for "Done" (fails if it never appears).
 //       testReceiveFromFakeAndroid — offer dialog → "Accept" → wait for the transfer to end.
 // HOW THE LINK ARRIVES: the workflow sets TEST_RUNNER_CLIPDROP_SIM_URL; xcodebuild strips the prefix,
 // and this test forwards it to the clip as CLIPDROP_SIM_URL (ClipApp's Simulator-only hook).
@@ -76,15 +76,17 @@ final class ClipSimTransferUITests: XCTestCase {
     func testSendToFakeAndroid() {
         continueAfterFailure = true
         let app = launchClip()
-        let choose = app.buttons["Choose files"]
-        guard waitFor(choose, 30, app) else {
-            shot("send-00-no-home"); dumpLabels(app, "no-home"); return
-        }
-        shot("send-01-home")
-        choose.tap()
-        sleep(4)
-        shot("send-02-picker")
+        // The picker now opens by itself; "Choose files" is only a fallback if it didn't.
         let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
+        let choose = app.buttons["Choose files"]
+        if !waitFor(photos.firstMatch, 20, app) {
+            log.append("picker did not auto-open")
+            guard waitFor(choose, 10, app) else {
+                shot("send-00-no-home"); dumpLabels(app, "no-home"); XCTFail("no picker and no home"); return
+            }
+            choose.tap(); sleep(4)
+        }
+        shot("send-02-picker")
         log.append("picker-photo-count=\(photos.count)")
         if photos.count == 0 { dumpLabels(app, "picker") }
         let picks = min(2, photos.count)
@@ -96,14 +98,7 @@ final class ClipSimTransferUITests: XCTestCase {
         let add = app.buttons["Add"]
         if waitFor(add, 5, app) { add.tap(); log.append("tapped Add") } else { dumpLabels(app, "no-add") }
 
-        let peer = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Fake Android'")).firstMatch
-        guard waitFor(peer, 20, app) else {
-            shot("send-04-no-radar"); dumpLabels(app, "no-radar"); return
-        }
-        shot("send-04-radar")
-        peer.tap()
-        log.append("tapped peer")
-
+        // No radar step any more: Add goes straight to the transfer page.
         let done = app.buttons["Done"], retry = app.buttons["Try again"]
         let end = Date().addingTimeInterval(150)
         var shots = 0
@@ -114,6 +109,7 @@ final class ClipSimTransferUITests: XCTestCase {
         log.append("send-end done=\(done.exists) tryAgain=\(retry.exists)")
         shot("send-06-end")
         dumpLabels(app, "send-end")
+        XCTAssertTrue(done.exists, "send never reached Done")
     }
 
     func testReceiveFromFakeAndroid() {

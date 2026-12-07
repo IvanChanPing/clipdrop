@@ -14,8 +14,14 @@ struct ClipHomeView: View {
     @State private var photoPicks: [PhotosPickerItem] = []
     @State private var showPhotos = false
 
-    private enum Dest: Int, Identifiable { case picker, sending; var id: Int { rawValue } }
+    // ONE full-screen page (user steer 2026-12-07): picks → transfer directly. No radar step — the
+    // invocation link already names the one Android, and swapping two covers flashed this screen.
+    private enum Dest: Int, Identifiable { case sending; var id: Int { rawValue } }
     @State private var dest: Dest?
+    /// The photo picker opens by itself the first time the clip lands here (user steer 2026-12-07).
+    @State private var autoOpened = false
+    /// "Keep sending" — reopen the picker once the transfer page has fully closed.
+    @State private var reopenPicker = false
 
     /// Purpose: injects the App Clip's reverse provider without making SharedUI depend on AppClip-only code.
     /// Invocation: `ClipApp` supplies `AppClipReverseConnector`; previews/full-app callers may omit it.
@@ -51,26 +57,26 @@ struct ClipHomeView: View {
         // Present + start the send only AFTER the picker fully dismisses (showPhotos→false), to avoid the
         // present-while-dismissing SwiftUI flake; firing on showPhotos also re-triggers when the SAME items
         // are re-picked (onChange(photoPicks) would not) — fable review 2026-08-04.
-        // After the picker dismisses with picks, go to the O+ RECIPIENT PICKER (radar) — the send only
-        // starts once a device is tapped there (matches the real O+ "Send files" flow).
+        // After the picker dismisses with picks ("Add"), go straight to the transfer page and start the
+        // send to the Android named in the link — the radar recipient picker was removed (2026-12-07).
         .onChange(of: showPhotos) { presenting in
             guard !presenting, !photoPicks.isEmpty else { return }
             coord.picked(photoPicks)
-            dest = .picker
+            dest = .sending
+            Task { await coord.startSending() }
         }
-        .fullScreenCover(item: $dest) { d in
-            switch d {
-            case .picker:
-                // radarPicker — concentric-ring device picker; the clip knows ONE peer (from the
-                // invocation URL) until real discovery lands, so it renders that single device.
-                OShareRadarPicker(localName: "iPhone",
-                                  peers: [RadarPeer(id: "peer", name: invocation.name, short: "device")],
-                                  onBack: dismissSending,
-                                  onSelect: { _ in dest = .sending; Task { await coord.startSending() } })
-            case .sending:
-                ClipSendingHost(coord: coord, peerName: invocation.name, onClose: dismissSending,
-                                onKeepSending: { dest = .picker })
-            }
+        // Opens the picker as soon as the clip is on screen (.task runs after appear, so the
+        // presentation isn't dropped). Cancelling the picker leaves "Choose files" as the fallback.
+        .task {
+            guard !autoOpened else { return }
+            autoOpened = true
+            showPhotos = true
+        }
+        .fullScreenCover(item: $dest, onDismiss: {
+            if reopenPicker { reopenPicker = false; showPhotos = true }
+        }) { _ in
+            ClipSendingHost(coord: coord, peerName: invocation.name, onClose: dismissSending,
+                            onKeepSending: { reopenPicker = true; dismissSending() })
         }
     }
 

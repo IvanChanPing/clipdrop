@@ -43,7 +43,10 @@ struct ClipSendingView: View {
             // ring transforms into the check on completion — crossfade (tween, not a physics spec).
             ZStack {
                 switch state.phase {
-                case .done:   completed.transition(.opacity)
+                // completed fades in only AFTER the ring has faded out (no 99/tick overlap).
+                case .done:   completed.transition(.asymmetric(
+                                  insertion: .opacity.animation(.easeInOut(duration: 0.25).delay(0.25)),
+                                  removal: .opacity))
                 case .failed: failed.transition(.opacity)
                 default:
                     // O+ order: waiting-to-accept (consent) → connecting (hotspot) → progress ring.
@@ -54,7 +57,9 @@ struct ClipSendingView: View {
                         OSharePeerLinkView(phase: .connecting, localName: localName, peerName: peerName)
                             .transition(.opacity)
                     } else {
-                        progress.transition(.opacity)
+                        progress.transition(.asymmetric(
+                            insertion: .opacity,
+                            removal: .opacity.animation(.easeInOut(duration: 0.25))))
                     }
                 }
             }
