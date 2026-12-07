@@ -1,0 +1,96 @@
+# ClipProbe — measures what an iOS App Clip is actually allowed to do, on a GitHub macOS Simulator.
+# ProbeHost (normal app = control) embeds ProbeClip (real App Clip type). Both run the SAME checks
+# (Shared/Probe.swift); each has a UI test that drives the app, taps system alerts, opens the share
+# sheet and taps "Save Image". Results: PROBE_UI lines in the xcodebuild log, xcresult screenshots,
+# and an auto-upload to https://204-168-163-118.sslip.io/imelog/clipdrop-probe.
+# Signing: simulator ad-hoc ("-"), no Apple team needed.
+name: ClipProbe
+options:
+  bundleIdPrefix: com.example.clipprobe
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    SWIFT_VERSION: "5.0"
+targets:
+  ProbeHost:
+    type: application
+    platform: iOS
+    sources: [Host, Shared]
+    info:
+      path: Host/Info.plist
+      properties:
+        CFBundleDisplayName: ProbeHost
+        UILaunchScreen: {}
+        NSPhotoLibraryAddUsageDescription: Probe saves a test image.
+        NSPhotoLibraryUsageDescription: Probe counts photos.
+    entitlements:
+      path: Host/Host.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.example.clipprobe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.clipprobe
+    dependencies:
+      - target: ProbeClip
+        embed: true
+  ProbeClip:
+    type: application.on-demand-install-capable
+    platform: iOS
+    sources: [Clip, Shared]
+    info:
+      path: Clip/Info.plist
+      properties:
+        CFBundleDisplayName: ProbeClip
+        UILaunchScreen: {}
+        NSPhotoLibraryAddUsageDescription: Probe saves a test image.
+        NSPhotoLibraryUsageDescription: Probe counts photos.
+        NSAppClip:
+          NSAppClipRequestEphemeralUserNotification: false
+          NSAppClipRequestLocationConfirmation: false
+    entitlements:
+      path: Clip/Clip.entitlements
+      properties:
+        com.apple.developer.parent-application-identifiers: ["$(AppIdentifierPrefix)com.example.clipprobe"]
+        com.apple.security.application-groups: [group.com.example.clipprobe]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.clipprobe.Clip
+  ProbeClipUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: ProbeClip
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.clipprobe.ClipUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ProbeClip
+  ProbeHostUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: ProbeHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.clipprobe.HostUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ProbeHost
+schemes:
+  ProbeClip:
+    build:
+      targets:
+        ProbeClip: all
+    test:
+      targets: [ProbeClipUITests]
+  ProbeHost:
+    build:
+      targets:
+        ProbeHost: all
+    test:
+      targets: [ProbeHostUITests]

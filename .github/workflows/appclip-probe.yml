@@ -1,0 +1,71 @@
+# App Clip restriction probe on a GitHub macOS Simulator (probe/README.md). No Apple account needed.
+# Runs ProbeClip (App Clip) then ProbeHost (normal app, control); prints PROBE_UI result lines,
+# dumps the embedded entitlements, and uploads logs + screenshots as the "probe" artifact.
+name: appclip-probe
+on:
+  workflow_dispatch:
+  push:
+    paths: ['probe/**', '.github/workflows/appclip-probe.yml']
+jobs:
+  probe:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install xcodegen
+        run: brew install xcodegen
+      - name: Generate project
+        run: cd probe && xcodegen generate
+      - name: Boot simulator
+        run: |
+          xcodebuild -version
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}" | head -1)
+          if [ -z "$UDID" ]; then
+            UDID=$(xcrun simctl list devices available | grep iPhone | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}" | head -1)
+          fi
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+      - name: Run probes (clip, then host control)
+        run: |
+          cd probe
+          for s in ProbeClip ProbeHost; do
+            echo "::group::$s (ad-hoc signed)"
+            if ! xcodebuild test -project ClipProbe.xcodeproj -scheme "$s" \
+                 -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$s.xcresult" \
+                 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM="" 2>&1 | tee "$s.log"; then
+              echo "SIGNED_MODE_FAILED $s" | tee -a "$s.log"
+              rm -rf "$s.xcresult"
+              xcodebuild test -project ClipProbe.xcodeproj -scheme "$s" \
+                -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$s.xcresult" \
+                CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$s-unsigned.log" || echo "UNSIGNED_MODE_FAILED $s"
+            fi
+            echo "::endgroup::"
+          done
+      - name: Evidence
+        if: always()
+        run: |
+          cd probe
+          echo "=== PROBE_UI lines"; grep -h "PROBE_UI\|_MODE_FAILED" *.log || true
+          echo "=== build errors"; grep -h " error: " *.log | sort -u | head -40 || true
+          echo "=== entitlements of built apps"
+          find ~/Library/Developer/Xcode/DerivedData -maxdepth 8 -type d -name "Probe*.app" -path "*iphonesimulator*" | while read -r a; do
+            echo "== $a"; codesign -d --entitlements - "$a" 2>&1 | head -30
+          done
+          echo "=== installed apps"; xcrun simctl listapps "$UDID" | grep -B2 -A14 clipprobe || true
+      - name: Extract screenshots
+        if: always()
+        run: |
+          brew install chargepoint/xcparse/xcparse
+          cd probe
+          for r in *.xcresult; do xcparse attachments "$r" "../out/${r%.xcresult}" || true; done
+          cp *.log ../out/ 2>/dev/null || true
+          ls -R ../out || true
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: probe
+          path: out
+          if-no-files-found: warn
