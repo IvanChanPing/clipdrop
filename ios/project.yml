@@ -148,6 +148,10 @@ schemes:
         - ClipDropTests
     run:
       config: Debug
+  ClipDropClip:                     # ios-build.yml builds this by name; explicit because ClipDropClipSim now owns the target
+    build:
+      targets:
+        ClipDropClip: all
   ClipDropClipSim:                  # clip-sim-transfer.yml: the App Clip + its Simulator UI test
     build:
       targets:
