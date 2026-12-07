@@ -31,16 +31,29 @@ public struct OShareLottieView: UIViewRepresentable {
         self.loopMode = loopMode
     }
 
-    public func makeUIView(context: Context) -> LottieAnimationView {
+    // Returns a plain container with the animation pinned to its edges, so SwiftUI's .frame sizes the
+    // container and the animation scales into it. Returning LottieAnimationView directly let its intrinsic
+    // (authored) size leak into layout: the 20pt tile tick drew ~60pt wide (live Sim run 47921414831).
+    public func makeUIView(context: Context) -> UIView {
         let view = LottieAnimationView()
         view.animation = LottieAnimation.named(name)
         view.contentMode = .scaleAspectFit
         view.loopMode = loopMode
         view.play()
-        return view
+        let container = UIView(frame: .zero)
+        container.clipsToBounds = true
+        view.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.topAnchor.constraint(equalTo: container.topAnchor),
+            view.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+            view.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+        ])
+        return container
     }
 
-    public func updateUIView(_ uiView: LottieAnimationView, context: Context) {
-        uiView.loopMode = loopMode
+    public func updateUIView(_ uiView: UIView, context: Context) {
+        (uiView.subviews.first as? LottieAnimationView)?.loopMode = loopMode
     }
 }

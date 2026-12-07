@@ -51,7 +51,7 @@ final class ReceiveCoordinator: ObservableObject {
         self.offeredCount = offer.count
         // senderTile — the ONE incoming device, in the panel's "other" list; its transfer state is the ring.
         let tile = OShareDeviceTileState(id: "sender", name: senderName, glyphAsset: "icon_mobile")
-        let panel = OSharePanelViewState(title: OShareStrings.iosAppName,
+        let panel = OSharePanelViewState(title: OShareStrings.panelTitle,
                                          localDeviceName: "iPhone", localDeviceModel: "iPhone",
                                          panel: .deviceList(my: [], other: [tile]))
         state = OShareReceiveScreenState(panel: panel, offer: offer, transfer: .idle)

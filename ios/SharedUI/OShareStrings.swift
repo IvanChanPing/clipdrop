@@ -50,6 +50,9 @@ public enum OShareStrings {
     // — iPhone flow —
     /// `ios_app_name`
     public static let iosAppName = "O+ Connect"
+    /// panelTitle — the clip's own send/receive panel title (user choice 2026-12-07: "ClipDrop" wording,
+    /// O+ panel layout kept). iosAppName above stays the verbatim decompile record.
+    public static let panelTitle = "ClipDrop"
     /// `ios_intro_title`
     public static let introTitle = "Share with iPhone"
     /// `ios_intro_content`

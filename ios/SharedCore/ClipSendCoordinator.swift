@@ -46,9 +46,9 @@ final class ClipSendCoordinator: ObservableObject {
             ?? { OutboundSendConnectionProvider(host: invocation.host, port: invocation.port) }
         // receiverTile — the ONE Android receiver in the panel's device list; its transfer state is the ring.
         let tile = OShareDeviceTileState(id: "android", name: invocation.name, glyphAsset: "icon_mobile")
-        // title placeholder: O+ has no "send to Android" title string; iosAppName stands in (branding TODO).
+        // title: OShareStrings.panelTitle ("ClipDrop", user choice 2026-12-07).
         // localDevice: UIDevice.name is empty inside a clip (memory), so a generic label is used.
-        let panel = OSharePanelViewState(title: OShareStrings.iosAppName,
+        let panel = OSharePanelViewState(title: OShareStrings.panelTitle,
                                          localDeviceName: "iPhone", localDeviceModel: "iPhone",
                                          panel: .deviceList(my: [tile], other: []))
         state = OShareSendScreenState(panel: panel, phase: .launched)
