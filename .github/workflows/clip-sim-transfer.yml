@@ -133,6 +133,7 @@ jobs:
       # The gate: every scenario's test passed AND the bytes on each side match. Fails the run otherwise.
       - name: Verify outcomes
         if: always()
+        shell: bash   # = -eo pipefail; the default bash -e lets `| tee` hide the gate's exit 1 (bd0fd12 passed with VERDICT FAIL)
         run: |
           G=$(xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>/dev/null | grep -m1 "group.com.example.clipdrop" | awk '{print $2}')
           M=~/Library/Developer/CoreSimulator/Devices/$UDID/data/Media
