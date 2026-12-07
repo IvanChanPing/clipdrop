@@ -1,0 +1,100 @@
+# Live remote-control session of the REAL ClipDrop App Clip (no scripted flow) with two fake Android peers.
+# The whole Simulator screen is recorded (out/session.mp4); a live JPEG goes to the box every ~2 s (cllive-*);
+# every action comes from the box command file (trackers/static/simclip.txt) and is answered with clrc-<seq>.jpg/.txt.
+# Pattern from iosmaps-rea-macos sim-safari-remote.yml.
+name: clip-sim-remote
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/appclip-sim-transfer]
+    paths: ['.github/workflows/clip-sim-remote.yml', 'ios/ClipUITests/ClipRemoteTests.swift']
+jobs:
+  sim:
+    runs-on: macos-15
+    timeout-minutes: 100
+    env:
+      PEER_IP: 192.168.49.1
+      LOG_URL: https://204-168-163-118.sslip.io/imelog/clipdrop-simrc
+      SIGN: CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+    steps:
+      - uses: actions/checkout@v6
+      - name: Simulator, photos, fake hotspot address, build
+        run: |
+          set -x
+          mkdir -p out
+          brew install xcodegen
+          (cd ios && xcodegen generate)
+          sudo ifconfig lo0 alias "$PEER_IP" up && ifconfig lo0 | grep "$PEER_IP"
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}" | head -1)
+          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep iPhone | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}" | head -1)
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          python3 tools/fake_android_peer.py make-pngs out/seed 3 | tee out/seed.log
+          xcrun simctl addmedia "$UDID" out/seed/*.png
+          python3 tools/fake_android_peer.py make-pngs out/to-iphone 2 --prefix from_android_ | tee -a out/seed.log
+          head -c 300000 /dev/urandom > out/to-iphone/from_android_blob.bin
+          cd ios && xcodebuild build-for-testing -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd $SIGN 2>&1 | tail -40 | tee ../out/build.log
+          test ${PIPESTATUS[0]} -eq 0
+      - name: Remote session
+        run: |
+          set -x
+          python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode recv --out out/android-received \
+            --url-file out/send-url.txt --result out/send-result.json --timeout 5400 > out/fake-android-send.log 2>&1 & P1=$!
+          python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode send --send-files out/to-iphone/* \
+            --url-file out/recv-url.txt --result out/recv-result.json --timeout 5400 > out/fake-android-recv.log 2>&1 & P2=$!
+          for i in $(seq 1 50); do [ -s out/send-url.txt ] && [ -s out/recv-url.txt ] && break; sleep 0.2; done
+          open -a Simulator || true
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force out/session.mp4 & REC=$!
+          python3 -c 'import time; print("%.3f" % time.time())' > out/rec_start_epoch.txt
+          ( i=0; while kill -0 $REC 2>/dev/null; do i=$((i+1)); n=$(printf %04d $i)
+              xcrun simctl io "$UDID" screenshot --type=jpeg /tmp/live.jpg >/dev/null 2>&1 \
+                && curl -s -m 10 -o /dev/null -F "file=@/tmp/live.jpg;filename=cllive-$n.jpg" https://204-168-163-118.sslip.io/vol-upload/upload
+              sleep 2; done ) & LIVE=$!
+          : > out/test-remote.log; ITER=0
+          while [ $SECONDS -lt 5400 ]; do
+            ITER=$((ITER+1)); RESUME=$(grep -oE "CLEV [0-9.]+ CMD [0-9]+" out/test-remote.log | awk '{print $4}' | tail -1)
+            echo "=== remote test run $ITER resume_after=${RESUME:-none}" | tee -a out/test-remote.log
+            (cd ios && TEST_RUNNER_CL_RESUME_AFTER="$RESUME" \
+              TEST_RUNNER_CLIPDROP_SEND_URL="$(cat ../out/send-url.txt)" TEST_RUNNER_CLIPDROP_RECV_URL="$(cat ../out/recv-url.txt)" \
+              xcodebuild test-without-building -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd -resultBundlePath ../out/remote-$ITER.xcresult \
+              -only-testing:ClipDropClipUITests/ClipRemoteTests/testRemote $SIGN) \
+              2>&1 | tee -a out/test-remote.log | grep -E "CLEV|error|Test Case|passed|failed" || true
+            rm -rf out/remote-$ITER.xcresult
+            grep -qE "CLEV [0-9.]+ RC [0-9]+ quit" out/test-remote.log && break
+          done
+          kill -INT $REC; wait $REC || true
+          kill $LIVE $P1 $P2 2>/dev/null || true
+          grep -o "CLEV .*" out/test-remote.log > out/probe.log || true
+          ls -la out
+      - name: Check files on both sides
+        if: always()
+        run: |
+          {
+            echo "== seeded photos"; shasum -a 256 out/seed/*.png || true
+            echo "== fake Android received"; find out/android-received -type f -exec shasum -a 256 {} \; || true
+            echo "== sent to iPhone"; shasum -a 256 out/to-iphone/* || true
+            echo "== clip App Group inbox"
+            G=$(xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>&1); echo "$G"
+            P=$(echo "$G" | grep -m1 "group.com.example.clipdrop" | awk '{print $2}')
+            [ -n "$P" ] && find "$P" -type f -exec shasum -a 256 {} \; || echo "no group container path"
+          } | tee out/checks.log
+          for f in out/*.log out/*.json; do
+            [ -f "$f" ] || continue
+            head -c 100000 "$f" | curl -s -m 20 -o /dev/null -w "$f %{http_code}\n" -X POST \
+              -H "X-Device: gh-mac-simrc" --data-binary @- "$LOG_URL-$(basename "$f")" || true
+          done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: clip-sim-remote
+          path: |
+            out/*.log
+            out/*.json
+            out/*.mp4
+            out/rec_start_epoch.txt
+          retention-days: 7
