@@ -106,7 +106,8 @@ final class Probe: ObservableObject {
         }
     }
 
-    static func describe(_ error: Error) -> String {
+    /// Pure formatter (touches no Probe state) → nonisolated so the UIKit save callback can call it.
+    nonisolated static func describe(_ error: Error) -> String {
         let ns = error as NSError
         return "\(ns.domain) \(ns.code) \(ns.localizedDescription)"
     }
