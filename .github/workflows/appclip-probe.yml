@@ -58,6 +58,7 @@ jobs:
         if: always()
         run: |
           brew install chargepoint/xcparse/xcparse
+          mkdir -p out
           cd probe
           for r in *.xcresult; do xcparse attachments "$r" "../out/${r%.xcresult}" || true; done
           cp *.log ../out/ 2>/dev/null || true

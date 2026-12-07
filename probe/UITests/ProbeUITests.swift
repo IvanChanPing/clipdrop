@@ -6,7 +6,10 @@ import XCTest
 
 final class ProbeUITests: XCTestCase {
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-    private var log: [String] = []
+    /// Every line is printed the moment it is recorded, so a later failure cannot lose earlier results.
+    private var log: [String] = [] {
+        didSet { if let last = log.last, log.count > oldValue.count { print("PROBE_UI \(last)") } }
+    }
 
     private func handleAlerts(_ app: XCUIApplication) {
         for source in [springboard, app] {
@@ -46,10 +49,20 @@ final class ProbeUITests: XCTestCase {
         app.buttons["share-image"].tap()
         sleep(4)
         shot("02-share-sheet")
-        let buttonLabels = app.descendants(matching: .button).allElementsBoundByIndex.map { $0.label }
-        let cellLabels = app.descendants(matching: .cell).allElementsBoundByIndex.map { $0.label }
-        log.append("SHEET_BUTTONS \(buttonLabels)")
-        log.append("SHEET_CELLS \(cellLabels)")
+        // One consistent snapshot of the whole tree (per-index queries raced the animating sheet).
+        do {
+            var labels: [String] = []
+            func walk(_ node: XCUIElementSnapshot) {
+                if [.button, .cell, .staticText].contains(node.elementType), !node.label.isEmpty {
+                    labels.append("\(node.elementType.rawValue):\(node.label)")
+                }
+                node.children.forEach(walk)
+            }
+            walk(try app.snapshot())
+            log.append("SHEET_LABELS \(labels)")
+        } catch {
+            log.append("SHEET_SNAPSHOT_ERROR \(error)")
+        }
 
         let saveNames = ["Save Image", "Save to Photos"]
         if let name = saveNames.first(where: { app.buttons[$0].exists || app.cells[$0].exists }) {
@@ -69,7 +82,6 @@ final class ProbeUITests: XCTestCase {
         log.append("SHARE_DONE \(app.staticTexts["share-done"].exists ? app.staticTexts["share-done"].label : "none")")
         log.append("RESULTS_FINAL\n" + app.staticTexts["results"].label)
 
-        for line in log { print("PROBE_UI \(line)") }
         let text = XCTAttachment(string: log.joined(separator: "\n"))
         text.name = "probe-log"
         text.lifetime = .keepAlways
