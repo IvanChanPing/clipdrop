@@ -57,6 +57,15 @@ struct ClipApp: App {
             }
             .onOpenURL { url in handle(url) }
             .task {
+                #if targetEnvironment(simulator)
+                // SIM-ONLY (clip-sim-transfer.yml): the Simulator has no App Clip card / Local Experience,
+                // so the UI test passes the invocation link in CLIPDROP_SIM_URL; it goes through `handle`
+                // exactly like a real universal link.
+                if let raw = ProcessInfo.processInfo.environment["CLIPDROP_SIM_URL"], let url = URL(string: raw) {
+                    DiagLog.log("SIM invocation via CLIPDROP_SIM_URL")
+                    handle(url)
+                }
+                #endif
                 // Retry any prior attempt's persisted diagnostics while the pre-hotspot internet route exists.
                 DiagLog.flush()
                 try? await Task.sleep(nanoseconds: 5_000_000_000)

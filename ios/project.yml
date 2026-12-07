@@ -126,6 +126,18 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Tests
         GENERATE_INFOPLIST_FILE: YES
+  ClipDropClipUITests:              # Simulator UI test: real clip send/receive vs tools/fake_android_peer.py
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: ClipUITests
+    dependencies:
+      - target: ClipDropClip
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.ClipUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ClipDropClip
 schemes:
   ClipDrop:                         # `xcodebuild test -scheme ClipDrop` builds the app + runs ClipDropTests
     build:
@@ -136,3 +148,10 @@ schemes:
         - ClipDropTests
     run:
       config: Debug
+  ClipDropClipSim:                  # clip-sim-transfer.yml: the App Clip + its Simulator UI test
+    build:
+      targets:
+        ClipDropClip: all
+    test:
+      targets:
+        - ClipDropClipUITests

@@ -75,7 +75,13 @@ final class AppClipReverseConnector: SendConnectionProvider {
 
         do {
             let parameters = NWParameters.tcp
+            #if targetEnvironment(simulator)
+            // SIM-ONLY (clip-sim-transfer.yml): the Simulator has no Wi-Fi interface; the fake Android
+            // (tools/fake_android_peer.py) dials back over the Mac's 192.168.49.1 loopback alias.
+            DiagLog.log("SIM listener without wifi-only interface requirement")
+            #else
             parameters.requiredInterfaceType = .wifi
+            #endif
             parameters.prohibitedInterfaceTypes = [.cellular]
             let listener = try NWListener(using: parameters, on: .any)
             listener.newConnectionLimit = 8
