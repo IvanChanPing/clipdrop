@@ -179,7 +179,7 @@ def cmd_serve(args) -> None:
     if args.mode == "send":
         q["n"] = str(len(send_paths))
         q["bytes"] = str(sum(os.path.getsize(p) for p in send_paths))
-    url = "https://clipdrop.example/s?" + urllib.parse.urlencode(q)
+    url = "https://clipdrop.example/s?" + urllib.parse.urlencode(q, quote_via=urllib.parse.quote)  # %20 like the app's InvocationUrl.enc
     # behavior=badauth: the link carries one secret but the server checks another -> every POST is 403.
     if args.behavior == "badauth":
         secret = secrets.token_bytes(32)

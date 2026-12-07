@@ -105,6 +105,7 @@ final class ClipSimTransferUITests: XCTestCase {
         }
         shot("send-02-picker")
         log.append("picker-photo-count=\(photos.count)")
+        log.append("picker-photo-labels=\(photos.allElementsBoundByIndex.map { $0.label })")
         if photos.count == 0 { dumpLabels(app, "picker") }
         let picks = min(2, photos.count)
         for i in 0..<picks {          // newest (our seeded PNGs) are last in the grid

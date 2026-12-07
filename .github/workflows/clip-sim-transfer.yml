@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [claude/appclip-sim-transfer]
-    paths: ['ios/**', 'tools/fake_android_peer.py', 'tools/reference_receiver.py', '.github/workflows/clip-sim-transfer.yml']
+    paths: ['ios/**', 'tools/fake_android_peer.py', 'tools/reference_receiver.py', 'tools/simpeer/**', 'android/src/main/java/com/clipdrop/proto/**', 'android/src/main/java/com/clipdrop/host/**', '.github/workflows/clip-sim-transfer.yml']
 jobs:
   sim:
     runs-on: macos-15
@@ -46,6 +46,14 @@ jobs:
           xcodebuild build-for-testing -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd $SIGN 2>&1 | tee ../out/build.log | tail -40
           grep -q "TEST BUILD SUCCEEDED" ../out/build.log
+      # The REAL Android protocol code (app's proto/* + InvocationUrl + ReverseBootstrapServer) as a JVM peer.
+      - name: Build real Android peer (Kotlin)
+        run: |
+          curl -sSL -o /tmp/kc.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.21/kotlin-compiler-2.1.21.zip
+          unzip -qo /tmp/kc.zip -d /tmp
+          curl -sSL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          java -version
+          KOTLINC=/tmp/kotlinc/bin/kotlinc tools/simpeer/build.sh /tmp/json.jar /tmp/simpeer.jar
       # Every scenario = fake Android behaviour + the clip-side test + the outcome the test must assert.
       # Names are from the iPhone's side: send-* = iPhone sends (peer --mode recv), recv-* = iPhone receives.
       # The link's pass/bt are masked in the log; no `set -x` so the link never appears on a traced line.
@@ -72,12 +80,43 @@ jobs:
             echo "$name rc=$rc expect=$expect" | tee -a out/scenarios.txt
             grep -E "SIMX|error:|Test Case" "out/$name-test.log" | cut -c1-400 || true
           }
+          # Same, but the peer is the real Android Kotlin code (rscen); result JSON is SimPeerHarness's shape.
+          rscen() {  # name peer-mode behaviour test expect
+            local name=$1 mode=$2 beh=$3 test=$4 expect=$5
+            SIM_MODE=$mode SIM_BEHAVIOR=$beh SIM_HOST="$PEER_IP" SIM_NAME="Real Android" SIM_OUT="out/$name-android-received" \
+              SIM_SEND_FILES="$(ls out/to-iphone/* | paste -sd: -)" SIM_URL_FILE="out/$name-url.txt" \
+              SIM_RESULT="out/$name-result.json" SIM_TIMEOUT=300 SIM_CONSENT_DELAY_MS=2000 \
+              java -cp /tmp/simpeer.jar:/tmp/json.jar com.clipdrop.sim.SimPeerHarnessKt > "out/$name-peer.log" 2>&1 &
+            local pid=$!
+            for i in $(seq 1 100); do [ -s "out/$name-url.txt" ] && break; sleep 0.2; done
+            python3 -c 'import sys,urllib.parse as u; q=dict(u.parse_qsl(u.urlsplit(open(sys.argv[1]).read()).query)); print("::add-mask::"+q["bt"]); print("::add-mask::"+q["pass"])' "out/$name-url.txt"
+            (cd ios && TEST_RUNNER_CLIPDROP_SIM_URL="$(cat "../out/$name-url.txt")" TEST_RUNNER_EXPECT="$expect" \
+              xcodebuild test-without-building -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd \
+              -resultBundlePath "../out/$name.xcresult" \
+              -only-testing:"ClipDropClipUITests/ClipSimTransferUITests/$test" $SIGN > "../out/$name-test.log" 2>&1)
+            local rc=$?
+            for i in $(seq 1 50); do [ -s "out/$name-result.json" ] && break; sleep 0.2; done
+            kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+            echo "$name rc=$rc expect=$expect" | tee -a out/scenarios.txt
+            grep -E "SIMX|error:|Test Case" "out/$name-test.log" | cut -c1-400 || true
+          }
           scen send-ok        recv normal  testSendToFakeAndroid      done
           scen recv-ok        send normal  testReceiveFromFakeAndroid done
           scen send-declined  recv decline testSendToFakeAndroid      failed
           scen send-badcode   recv badcode testSendToFakeAndroid      failed
           scen send-badauth   recv badauth testSendToFakeAndroid      failed
           scen recv-drop      send drop    testReceiveFromFakeAndroid failed
+          rscen real-send-ok       recv normal  testSendToFakeAndroid      done
+          rscen real-recv-ok       send normal  testReceiveFromFakeAndroid done
+          rscen real-send-declined recv decline testSendToFakeAndroid      failed
+      # The clip's own DiagLog lines (NSLog "ClipDrop ...") incl. the real NEHotspotConfiguration.apply outcome.
+      - name: Clip system log
+        if: always()
+        run: |
+          xcrun simctl spawn "$UDID" log show --last 60m --style compact \
+            --predicate 'eventMessage CONTAINS "ClipDrop "' > out/clip-syslog.log 2>&1 || true
+          grep -E "NEHotspotConfiguration|invocation" out/clip-syslog.log | cut -c1-300 | head -20 || true
       - name: Check files on both sides
         if: always()
         run: |
@@ -96,7 +135,8 @@ jobs:
         if: always()
         run: |
           G=$(xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>/dev/null | grep -m1 "group.com.example.clipdrop" | awk '{print $2}')
-          python3 - "$G" <<'EOF' | tee out/verdict.txt
+          M=~/Library/Developer/CoreSimulator/Devices/$UDID/data/Media
+          python3 - "$G" "$M" <<'EOF' | tee out/verdict.txt
           import hashlib, json, os, sys
           group = sys.argv[1] if len(sys.argv) > 1 else ""
           def sha(p):
@@ -106,6 +146,15 @@ jobs:
               except Exception as e: return {"error": f"no result: {e}"}
           rcs = dict(l.split()[0:2] for l in open("out/scenarios.txt")) if os.path.exists("out/scenarios.txt") else {}
           seeds = {sha(os.path.join("out/seed", f)) for f in os.listdir("out/seed")}
+          # Every original in the Simulator photo library (built-in samples + our seeds): the picker may offer either.
+          library = set(seeds)
+          media = sys.argv[2] if len(sys.argv) > 2 else ""
+          if media and os.path.isdir(media):
+              for root, _, files in os.walk(media):
+                  for f in files:
+                      p = os.path.join(root, f)
+                      if os.path.isfile(p) and os.path.getsize(p) > 1000: library.add(sha(p))
+          print(f"library originals hashed: {len(library)}")
           inbox = set()
           if group and os.path.isdir(group):
               for root, _, files in os.walk(group):
@@ -114,11 +163,12 @@ jobs:
           def check(cond, msg):
               print(("PASS " if cond else "FAIL ") + msg)
               if not cond: fails.append(msg)
-          for n in ["send-ok", "recv-ok", "send-declined", "send-badcode", "send-badauth", "recv-drop"]:
+          for n in ["send-ok", "recv-ok", "send-declined", "send-badcode", "send-badauth", "recv-drop",
+                    "real-send-ok", "real-recv-ok", "real-send-declined"]:
               check(rcs.get(n) == "rc=0", f"{n}: clip-side test asserted the expected outcome ({rcs.get(n)})")
           s = (res("send-ok").get("session") or {})
           got = [f["sha256"] for f in s.get("received", [])]
-          check(len(got) == 2 and all(h in seeds for h in got), f"send-ok: Android got 2 files, each byte-identical to a seeded photo ({len(got)})")
+          check(len(got) == 2 and all(h in library for h in got), f"send-ok: Android got 2 files, each byte-identical to a photo-library original ({len(got)}, {sum(h in seeds for h in got)} were our seeds)")
           r = (res("recv-ok").get("session") or {})
           sent = [f["sha256"] for f in r.get("sent", [])]
           check(r.get("final_reply") == "OK" and sent and all(h in inbox for h in sent), f"recv-ok: clip said OK and all {len(sent)} sent files are in the App Group inbox")
@@ -129,6 +179,13 @@ jobs:
           check(b.get("session") is None and all(q.get("status") == 403 for q in b.get("requests", [])) and b.get("requests"), "send-badauth: every bootstrap got 403, no session")
           dr = res("recv-drop").get("session") or {}
           check("dropped_after" in dr, "recv-drop: Android dropped mid-file")
+          # Real Android Kotlin peer (SimPeerHarness result JSON: ok/files/error/received/sent).
+          rs = res("real-send-ok"); rgot = [f["sha256"] for f in rs.get("received", [])]
+          check(rs.get("ok") is True and len(rgot) == 2 and all(h in library for h in rgot), f"real-send-ok: real Android code saved 2 photo-library originals ({len(rgot)})")
+          rr = res("real-recv-ok"); rsent = [f["sha256"] for f in rr.get("sent", [])]
+          check(rr.get("ok") is True and rsent and all(h in inbox for h in rsent), f"real-recv-ok: real Android code sent {len(rsent)} files, all in the App Group inbox")
+          rd = res("real-send-declined")
+          check(rd.get("ok") is False and rd.get("error") == "declined" and not rd.get("received"), f"real-send-declined: real Android code declined ({rd.get('error')}) and saved nothing")
           print(f"VERDICT {'FAIL' if fails else 'PASS'} ({len(fails)} failed)")
           sys.exit(1 if fails else 0)
           EOF
