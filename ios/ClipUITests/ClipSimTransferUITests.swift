@@ -150,6 +150,39 @@ final class ClipSimTransferUITests: XCTestCase {
         }
     }
 
+    /// PROBE (user 2026-12-08): accept, leave the clip mid-receive (Home), stay away BG_SECONDS, come back,
+    /// and record what survived. No pass/fail on the outcome: the workflow reads the clip log and the fake
+    /// Android's result to see whether the same connection carried on or broke.
+    func testReceiveBackgroundMidway() {
+        continueAfterFailure = true
+        let app = launchClip()
+        let accept = app.buttons["Accept"]
+        guard waitFor(accept, 30, app) else {
+            shot("bg-00-no-offer"); dumpLabels(app, "no-offer"); XCTFail("no receive offer"); return
+        }
+        accept.tap()
+        log.append("tapped Accept")
+        sleep(4)
+        shot("bg-01-before-home")
+        dumpLabels(app, "before-home")
+        let away = UInt32(ProcessInfo.processInfo.environment["BG_SECONDS"] ?? "") ?? 10
+        XCUIDevice.shared.press(.home)
+        log.append("pressed Home at \(Date()); away \(away)s; app.state=\(app.state.rawValue)")
+        sleep(away)
+        log.append("before return app.state=\(app.state.rawValue)")
+        app.activate()
+        log.append("returned at \(Date()); app.state=\(app.state.rawValue)")
+        shot("bg-02-after-return")
+        dumpLabels(app, "after-return")
+        let received = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '100% received'")).firstMatch
+        let failed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Disconnected'")).firstMatch
+        let end = Date().addingTimeInterval(120)
+        while Date() < end && !received.exists && !failed.exists { handleAlerts(app); sleep(2) }
+        log.append("bg-end received=\(received.exists) disconnected=\(failed.exists)")
+        shot("bg-03-end")
+        dumpLabels(app, "bg-end")
+    }
+
     func testReceiveFromFakeAndroid() {
         continueAfterFailure = true
         let app = launchClip()

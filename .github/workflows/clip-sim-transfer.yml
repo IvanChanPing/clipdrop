@@ -70,7 +70,7 @@ jobs:
           snap() { local g; g=$(grp); if [ -n "$g" ] && [ -d "$g/Inbox" ]; then ls -1 "$g/Inbox" > "out/$1.txt"; else : > "out/$1.txt"; fi; }
           cliplog() { xcrun simctl spawn "$UDID" log show --start "$2" --style compact --predicate 'eventMessage CONTAINS "ClipDrop "' > "out/$1-clip.log" 2>&1 || true; }
           scen() {  # name peer-mode behaviour test expect [offer-style]
-            local name=$1 mode=$2 beh=$3 test=$4 expect=$5 style=${6:-} extra=()
+            local name=$1 mode=$2 beh=$3 test=$4 expect=$5 style=${6:-} away=${7:-} extra=()
             [ "$mode" = send ] && extra=(--send-files out/to-iphone/*)
             python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode "$mode" --behavior "$beh" \
               --out "out/$name-android-received" "${extra[@]}" --url-file "out/$name-url.txt" \
@@ -80,7 +80,7 @@ jobs:
             python3 -c 'import sys,urllib.parse as u; q=dict(u.parse_qsl(u.urlsplit(open(sys.argv[1]).read()).query)); print("::add-mask::"+q["bt"]); print("::add-mask::"+q["pass"])' "out/$name-url.txt"
             local t0; t0=$(date '+%Y-%m-%d %H:%M:%S'); snap "$name-inbox-before"
             (cd ios && TEST_RUNNER_CLIPDROP_SIM_URL="$(cat "../out/$name-url.txt")" TEST_RUNNER_EXPECT="$expect" \
-              TEST_RUNNER_OFFER_STYLE="$style" \
+              TEST_RUNNER_OFFER_STYLE="$style" TEST_RUNNER_BG_SECONDS="$away" \
               xcodebuild test-without-building -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd \
               -resultBundlePath "../out/$name.xcresult" \
@@ -123,6 +123,9 @@ jobs:
           scen recv-nodone    send nodone  testReceiveFromFakeAndroid failed
           scen recv-sheet     send normal  testReceiveFromFakeAndroid done   sheet
           scen recv-banner    send normal  testReceiveFromFakeAndroid done   banner
+          # Background probes (no pass/fail): leave the clip mid-receive for 5 s / 30 s, then come back.
+          scen recv-bg5       send slow    testReceiveBackgroundMidway probe  ""  5
+          scen recv-bg30      send slow    testReceiveBackgroundMidway probe  ""  30
           rscen real-send-ok       recv normal  testSendToFakeAndroid      done
           rscen real-recv-ok       send normal  testReceiveFromFakeAndroid done
           rscen real-send-declined recv decline testSendToFakeAndroid      failed
@@ -234,6 +237,9 @@ jobs:
           check(nd.get("withheld_done") is True and "final_reply" not in nd, "recv-nodone: Android withheld DONE and got no final OK")
           rd = res("real-send-declined")
           check(rd.get("ok") is False and rd.get("error") == "declined" and not rd.get("received"), f"real-send-declined: real Android code declined ({rd.get('error')}) and saved nothing")
+          # PROBES: informational only (what survives leaving the clip mid-receive).
+          for n in ["recv-bg5", "recv-bg30"]:
+              print("PROBE", n, json.dumps(res(n))[:1500])
           print(f"VERDICT {'FAIL' if fails else 'PASS'} ({len(fails)} failed)")
           sys.exit(1 if fails else 0)
           EOF

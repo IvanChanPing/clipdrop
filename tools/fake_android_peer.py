@@ -154,7 +154,16 @@ def session_android_sends(sock: socket.socket, code: str, paths: list, behavior:
             sock.sendall(data[: len(data) // 2])
             log(f"DROP after {len(data) // 2}/{len(data)}B of {meta['name']}")
             return {"hello": "ok", "dropped_after": len(data) // 2, "dropped_file": meta["name"]}
-        sock.sendall(data)
+        if behavior == "slow":
+            # Trickle 8 KiB every 0.4 s (~20 KB/s) so the clip can be sent to the background mid-file
+            # (background/resume probe, user 2026-12-08). A blocked send past the 60 s socket timeout
+            # raises and lands in result["error"].
+            for off in range(0, len(data), 8192):
+                sock.sendall(data[off:off + 8192])
+                time.sleep(0.4)
+            log(f"slow-sent {meta['name']} {len(data)}B")
+        else:
+            sock.sendall(data)
         sent.append({"name": meta["name"], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         log(f"sent {meta['name']} {len(data)}B")
     if behavior == "nodone":
@@ -275,10 +284,10 @@ def main() -> None:
     sv.add_argument("--url-file", required=True)
     sv.add_argument("--result", required=True)
     sv.add_argument("--timeout", type=float, default=300)
-    sv.add_argument("--behavior", default="normal", choices=["normal", "decline", "badcode", "badauth", "drop", "nodone"],
+    sv.add_argument("--behavior", default="normal", choices=["normal", "decline", "badcode", "badauth", "drop", "nodone", "slow"],
                     help="normal | decline (recv: ERR:declined) | badcode (ERR:badcode) | "
                          "badauth (bootstrap always 403) | drop (send: close mid-file) | "
-                         "nodone (send: all bytes, then close without DONE)")
+                         "nodone (send: all bytes, then close without DONE) | slow (send: ~20 KB/s trickle)")
     sv.add_argument("--consent-delay", type=float, default=2.0,
                     help="seconds the Android 'recipient' takes to accept before the HELLO OK")
     args = ap.parse_args()
