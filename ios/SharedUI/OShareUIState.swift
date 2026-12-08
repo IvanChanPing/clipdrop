@@ -112,10 +112,14 @@ public struct OShareSendScreenState: Equatable {
     /// No free-form status line exists: the receiver tile's OShareTransferState (§4) carries all status copy.
     public var waitingForSecondTap: Bool
     public var showInstallOffer: Bool    // clip-only, post-success
+    /// True once the Android accepted this invocation's one-time bootstrap (ReverseBootstrapServer stops
+    /// after one use): any further send needs a fresh tap/scan, so Try again / Keep sending are hidden.
+    public var needsNewTap: Bool
     public init(panel: OSharePanelViewState, pickedCount: Int = 0, phase: SendPhase = .launched,
-                waitingForSecondTap: Bool = false, showInstallOffer: Bool = false) {
+                waitingForSecondTap: Bool = false, showInstallOffer: Bool = false, needsNewTap: Bool = false) {
         self.panel = panel; self.pickedCount = pickedCount; self.phase = phase
         self.waitingForSecondTap = waitingForSecondTap; self.showInstallOffer = showInstallOffer
+        self.needsNewTap = needsNewTap
     }
 }
 

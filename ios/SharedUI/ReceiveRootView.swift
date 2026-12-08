@@ -19,26 +19,21 @@ struct ReceiveRootView: View {
         self.onClose = onClose
     }
 
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            screen
-            // backChevron — plain dark "<" in a 44pt tap target, top-left; declines the offer (so the
-            // sender is told, rather than left hanging) and closes the receive cover.
-            Button(action: { coord.decline(); onClose() }) {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(OShareColor.shareAppText)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.leading, 8)
-        }
+    var body: some View { screen }
+
+    /// The panel title bar's own "<" is the ONE back arrow (a second overlaid chevron used to sit on top
+    /// of it, wired to nothing useful). Offer showing → decline; transfer running → ask to cancel
+    /// (same confirm as the Cancel button); finished → close.
+    private func back() {
+        if coord.state.offer != nil { coord.decline(); onClose() }
+        else if coord.isActive { coord.requestCancel() }
+        else { onClose() }
     }
 
     private var screen: some View {
         OShareReceiveScreen(state: coord.state,
-                            onAccept: { Task { await coord.accept() } },
+                            onBack: back,
+                            onAccept: { coord.startAccept() },
                             onDecline: { coord.decline() },
                             onRequestCancel: { coord.requestCancel() },
                             onConfirmCancel: { coord.confirmCancel() },

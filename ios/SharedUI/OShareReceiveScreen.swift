@@ -36,7 +36,8 @@ public struct OShareReceiveScreen: View {
         ZStack {
             OSharePanelSheet {
                 OShareSharePanel(state: state.panel, onBack: onBack)
-                if state.offer == nil, state.transfer != .idle {
+                // Only while a transfer is under way — not after Done / Canceled / Disconnected.
+                if state.offer == nil, [.pending, .connecting].contains(state.transfer) || isReceiving {
                     // cancelReceiveButton — plain O+ button shown during an accepted transfer.
                     OShareButton(OShareStrings.cancel, kind: .plain, action: onRequestCancel)
                         .padding(.horizontal, OShareDim.tipsContainerMargin)
@@ -59,6 +60,8 @@ public struct OShareReceiveScreen: View {
         }
     }
 
+    private var isReceiving: Bool { if case .receiving = state.transfer { return true }; return false }
+
     // offerDialog — the O+ receive-ack COUI alert dialog: receive.xml 164² thumbnail + receive_ack_message
     // + Decline/Accept, centered on a 22pt coui_color_surface.
     private func offerDialog(_ offer: OShareReceiveScreenState.Offer) -> some View {
@@ -73,7 +76,8 @@ public struct OShareReceiveScreen: View {
                             .foregroundColor(OShareColor.helpUsage))
                 .padding(.bottom, OShareDim.receiveThumbMarginBottom)
             // offerMessage — receive_ack_message_one, coui_alert_dialog_content_text_color.
-            Text(OShareStrings.formatted(OShareStrings.receiveAckMessageOne,
+            Text(OShareStrings.formatted(offer.firstFile.isEmpty ? OShareStrings.receiveAckMessageNoName
+                                                                 : OShareStrings.receiveAckMessageOne,
                                          offer.sender, offer.firstFile,
                                          "\(offer.count)", "\(offer.count)"))
                 .font(OShareFont.panelSubtitle)

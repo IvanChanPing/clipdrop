@@ -121,6 +121,11 @@ public enum OShareStrings {
     public static let clipPhotosSelected = "%1$s selected"
     /// clip_try_again — COINED: retry a failed/cancelled send; O+ has no equivalent. Flagged.
     public static let clipTryAgain = "Try again"
+    /// clip_tap_again — COINED: the link's one-time code is used up; a new send needs a new tap. Flagged.
+    public static let clipTapAgain = "Tap the phones together again to send more."
+    /// receive_ack_message, no first-file name — COINED: the invocation link carries only count + bytes,
+    /// the first file's name arrives after Accept. %1$s sender, %3$s count. Flagged.
+    public static let receiveAckMessageNoName = "\"%1$s\" would like to send you %3$s files"
     /// `ios_click_to_qr`
     public static let scanToDownload = "Scan to download"
     /// `ios_intro_detail_new_title1`

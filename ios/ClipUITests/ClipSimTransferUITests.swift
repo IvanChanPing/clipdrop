@@ -122,19 +122,23 @@ final class ClipSimTransferUITests: XCTestCase {
 
         // No radar step any more: Add goes straight to the transfer page.
         let done = app.buttons["Done"], retry = app.buttons["Try again"]
+        // After the Android used the link's one-time code, a failure shows this hint + "Got it" instead of Try again.
+        let tapAgain = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Tap the phones together again'")).firstMatch
         let end = Date().addingTimeInterval(150)
         var shots = 0
-        while Date() < end && !done.exists && !retry.exists {
+        while Date() < end && !done.exists && !retry.exists && !tapAgain.exists {
             handleAlerts(app)
             if shots < 3 { sleep(3); shots += 1; shot("send-05-progress-\(shots)") } else { sleep(2) }
         }
-        log.append("send-end done=\(done.exists) tryAgain=\(retry.exists)")
+        log.append("send-end done=\(done.exists) tryAgain=\(retry.exists) tapAgain=\(tapAgain.exists)")
         shot("send-06-end")
         dumpLabels(app, "send-end")
         if expectFailure {
-            XCTAssertTrue(retry.exists && !done.exists, "expected the send to fail (Try again), got done=\(done.exists)")
+            XCTAssertTrue((retry.exists || tapAgain.exists) && !done.exists, "expected the send to fail (Try again / tap again), got done=\(done.exists)")
         } else {
             XCTAssertTrue(done.exists, "send never reached Done")
+            // The one-time code is spent after a send, so "Keep sending" must not be offered.
+            XCTAssertFalse(app.buttons["Keep sending"].exists, "Keep sending shown after the link was used")
         }
     }
 

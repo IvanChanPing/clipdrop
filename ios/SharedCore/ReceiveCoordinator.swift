@@ -73,7 +73,9 @@ final class ReceiveCoordinator: ObservableObject {
     /// AppClipReverseConnector because Apple blocks App Clip local-network client sockets.
     static func forInvocation(_ inv: Invocation,
                               connectionProviderFactory: (() -> SendConnectionProvider)? = nil) -> ReceiveCoordinator {
-        let offer = OShareReceiveScreenState.Offer(sender: inv.name, firstFile: "file",
+        // firstFile "" = unknown: the link carries only count + bytes; names arrive after Accept, so the
+        // dialog uses the no-name wording instead of a "file" placeholder.
+        let offer = OShareReceiveScreenState.Offer(sender: inv.name, firstFile: "",
                                                    count: inv.incomingCount ?? 0, totalBytes: inv.incomingBytes ?? 0)
         let factory = connectionProviderFactory
             ?? { OutboundSendConnectionProvider(host: inv.host, port: inv.port) }
@@ -87,7 +89,23 @@ final class ReceiveCoordinator: ObservableObject {
     func decline() { DiagLog.log("receive declined"); state.offer = nil; setTransfer(.canceled) }
     func requestCancel() { state.showCancelConfirm = true }
     func dismissCancel() { state.showCancelConfirm = false }
-    func confirmCancel() { state.showCancelConfirm = false; cancelRequested = true; setTransfer(.canceling) }
+    /// Cancel must stop the transfer NOW, not at the next file start: cancelling the receive task fires
+    /// NetworkReceiveByteSource's onCancel, which closes the socket, so a pending read ends at once.
+    func confirmCancel() {
+        state.showCancelConfirm = false; cancelRequested = true; setTransfer(.canceling)
+        DiagLog.log("receive cancel confirmed")
+        receiveTask?.cancel()
+    }
+    /// Accept from the UI: runs `accept()` in a task we keep, so Cancel can end it (Codex plan review P1-6).
+    func startAccept() { receiveTask = Task { await accept() } }
+    /// True while a transfer is under way (Cancel shown, back asks to cancel).
+    var isActive: Bool {
+        switch state.transfer {
+        case .pending, .connecting, .receiving: return true
+        default: return false
+        }
+    }
+    private var receiveTask: Task<Void, Never>?
 
     /// Accept the offer and consume the byte source to completion (or failure). Missing storage is
     /// a checked precondition, not a transfer attempt: no source event is consumed and success is impossible.

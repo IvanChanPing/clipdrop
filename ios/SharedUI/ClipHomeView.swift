@@ -49,9 +49,20 @@ struct ClipHomeView: View {
                 .padding(.top, 20)
             Spacer()
             // chooseFilesButton — full-width blue capsule at the bottom; opens Apple's photo/video picker.
-            OShareButton(OShareStrings.clipSend, fillWidth: true) { showPhotos = true }
-            .padding(.horizontal, 24)
-            .padding(.bottom, 40)
+            if coord.state.needsNewTap {
+                // tapAgainHint — grey centered line where the Send capsule was: this link's one-time
+                // code is spent, so the picker would lead to a send that cannot connect.
+                Text(OShareStrings.clipTapAgain)
+                    .font(OShareFont.panelSubtitle)
+                    .foregroundColor(OShareColor.helpUsage)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 40)
+            } else {
+                OShareButton(OShareStrings.clipSend, fillWidth: true) { showPhotos = true }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 40)
+            }
         }
         .photosPicker(isPresented: $showPhotos, selection: $photoPicks, matching: .any(of: [.images, .videos]))
         // Present + start the send only AFTER the picker fully dismisses (showPhotos→false), to avoid the
@@ -73,7 +84,7 @@ struct ClipHomeView: View {
             showPhotos = true
         }
         .fullScreenCover(item: $dest, onDismiss: {
-            if reopenPicker { reopenPicker = false; showPhotos = true }
+            if reopenPicker { reopenPicker = false; showPhotos = !coord.state.needsNewTap }
         }) { _ in
             ClipSendingHost(coord: coord, peerName: invocation.name, onClose: dismissSending,
                             onKeepSending: { reopenPicker = true; dismissSending() })

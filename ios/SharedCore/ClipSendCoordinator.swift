@@ -110,6 +110,12 @@ final class ClipSendCoordinator: ObservableObject {
     /// The whole send. Faithful port of ClipSendView.send(): stage-before-hotspot, idle-timer hold,
     /// chunked stream, DiagLog, per-file atomic (receiver keeps whole files). Emits state throughout.
     func startSending() async {
+        // The Android consumed this link's one-time code on the previous attempt; re-running would only
+        // dial a listener that is gone. The screens ask for a new tap instead (needsNewTap).
+        guard !state.needsNewTap else {
+            DiagLog.log("send refused: invocation already used, needs a new tap")
+            state.phase = .failed; setTile(.disconnected); return
+        }
         cancelRequested = false
         state.phase = .transferring
         state.showInstallOffer = false
@@ -201,6 +207,8 @@ final class ClipSendCoordinator: ObservableObject {
                 DiagLog.log("connection provider status=\(String(describing: status))")
             }
             let connection = try await provider.acquire()
+            state.needsNewTap = true   // Android accepted the bootstrap: the one-time code is spent
+            DiagLog.log("invocation consumed by Android")
             let s = FileSender(connection: connection, code: invocation.code)
             // While FileSender blocks on the (possibly held-until-tap-2) HELLO reply, show the O+ waiting
             // state + "hold near" hint. Fired off the main actor → hop back.

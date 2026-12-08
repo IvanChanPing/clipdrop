@@ -154,6 +154,16 @@ struct ClipSendingView: View {
             if transfer == .canceled {
                 // doneButton (#5) — a deliberate cancel returns to the chooser, not a retry.
                 OShareButton(OShareStrings.gotIt, fillWidth: true, action: onClose)
+            } else if state.needsNewTap {
+                // tapAgainHint — grey one-line hint + "Got it": the Android already used this link's
+                // one-time code, so a retry needs the phones tapped together again.
+                VStack(spacing: 14) {
+                    Text(OShareStrings.clipTapAgain)
+                        .font(OShareFont.panelSubtitle)
+                        .foregroundColor(OShareColor.helpUsage)
+                        .multilineTextAlignment(.center)
+                    OShareButton(OShareStrings.gotIt, fillWidth: true, action: onClose)
+                }
             } else {
                 // retryButton — blue capsule; re-runs the send.
                 OShareButton(OShareStrings.clipTryAgain, fillWidth: true, action: onRetry)
@@ -162,12 +172,16 @@ struct ClipSendingView: View {
             // O+ completed screen: blue "Done" capsule + a "Keep sending" text link under it.
             VStack(spacing: 14) {
                 OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
-                Button(action: onKeepSending) {
-                    Text(OShareStrings.keepSending)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(OShareColor.primary)
+                // keepSendingLink — only while this link can still be used; after a completed send the
+                // Android's one-time code is spent, so sending more needs a new tap (Codex P1-7).
+                if !state.needsNewTap {
+                    Button(action: onKeepSending) {
+                        Text(OShareStrings.keepSending)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(OShareColor.primary)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
                 if offersInstall && state.showInstallOffer {
                     OShareInstallOfferCard(onHowToInstall: onHowToInstall)
                 }
