@@ -27,12 +27,16 @@ private final class PausedHotspotJoin {
     private var waiting: [CheckedContinuation<Void, Never>] = []
     func join() async {
         calls += 1
+        print("DBG/sendrel join enter calls=\(calls) main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)")
         await withCheckedContinuation { continuation in
             waiting.append(continuation)
+            print("DBG/sendrel join body calls=\(calls) onStartSet=\(onStart != nil) main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)")
             onStart?(calls)
+            print("DBG/sendrel join onStart returned calls=\(calls)")
         }
+        print("DBG/sendrel join resumed calls=\(calls) t=\(Date().timeIntervalSince1970)")
     }
-    func release() { waiting.removeFirst().resume() }
+    func release() { print("DBG/sendrel release waiting=\(waiting.count) t=\(Date().timeIntervalSince1970)"); waiting.removeFirst().resume() }
 }
 
 final class SendReliabilityTests: XCTestCase {
@@ -46,18 +50,21 @@ final class SendReliabilityTests: XCTestCase {
     @MainActor private func coordinator(_ provider: NoSocketProvider, _ join: PausedHotspotJoin) throws -> ClipSendCoordinator {
         let inv = Invocation(url: URL(string: "https://example.com/s?ssid=ClipDropTest&pass=password&host=192.168.49.1&port=1&code=123456")!)!
         let coord = ClipSendCoordinator(invocation: inv, connectionProviderFactory: { provider },
-                                        joinHotspot: { _, _ in await join.join() })
+                                        joinHotspot: { _, _ in
+                                            print("DBG/sendrel joinHotspot closure main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)")
+                                            await join.join() })
         coord.pickedFiles([try file()])
         return coord
     }
 
     @MainActor func testCancelDuringJoinNeverAcquiresConnection() async throws {
+        print("DBG/sendrel TEST testCancelDuringJoinNeverAcquiresConnection begin main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)"); defer { print("DBG/sendrel TEST testCancelDuringJoinNeverAcquiresConnection end t=\(Date().timeIntervalSince1970)") }
         let started = expectation(description: "join started")
         let provider = NoSocketProvider(), join = PausedHotspotJoin()
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        print("DBG/sendrel waiting started t=\(Date().timeIntervalSince1970)"); await fulfillment(of: [started], timeout: 2); print("DBG/sendrel wait returned t=\(Date().timeIntervalSince1970)")
         coord.cancel(); join.release(); await task.value
         XCTAssertEqual(provider.acquisitions, 0)
         XCTAssertEqual(coord.state.phase, .failed)
@@ -66,12 +73,13 @@ final class SendReliabilityTests: XCTestCase {
     }
 
     @MainActor func testResetRejectsLateJoinStateChanges() async throws {
+        print("DBG/sendrel TEST testResetRejectsLateJoinStateChanges begin main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)"); defer { print("DBG/sendrel TEST testResetRejectsLateJoinStateChanges end t=\(Date().timeIntervalSince1970)") }
         let started = expectation(description: "join started")
         let provider = NoSocketProvider(), join = PausedHotspotJoin()
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        print("DBG/sendrel waiting started t=\(Date().timeIntervalSince1970)"); await fulfillment(of: [started], timeout: 2); print("DBG/sendrel wait returned t=\(Date().timeIntervalSince1970)")
         coord.reset(); join.release(); await task.value
         XCTAssertEqual(provider.acquisitions, 0)
         XCTAssertEqual(coord.state.phase, .launched)
@@ -81,12 +89,13 @@ final class SendReliabilityTests: XCTestCase {
     }
 
     @MainActor func testDuplicateStartDoesNotDuplicateJoin() async throws {
+        print("DBG/sendrel TEST testDuplicateStartDoesNotDuplicateJoin begin main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)"); defer { print("DBG/sendrel TEST testDuplicateStartDoesNotDuplicateJoin end t=\(Date().timeIntervalSince1970)") }
         let started = expectation(description: "join started")
         let provider = NoSocketProvider(), join = PausedHotspotJoin()
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        print("DBG/sendrel waiting started t=\(Date().timeIntervalSince1970)"); await fulfillment(of: [started], timeout: 2); print("DBG/sendrel wait returned t=\(Date().timeIntervalSince1970)")
         await coord.startSending()
         XCTAssertEqual(join.calls, 1)
         coord.cancel(); join.release(); await task.value
@@ -94,12 +103,13 @@ final class SendReliabilityTests: XCTestCase {
     }
 
     @MainActor func testNewAttemptWaitsForRetiredJoinTeardown() async throws {
+        print("DBG/sendrel TEST testNewAttemptWaitsForRetiredJoinTeardown begin main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)"); defer { print("DBG/sendrel TEST testNewAttemptWaitsForRetiredJoinTeardown end t=\(Date().timeIntervalSince1970)") }
         let firstStarted = expectation(description: "first join"), secondStarted = expectation(description: "second join")
         let provider = NoSocketProvider(), join = PausedHotspotJoin()
         join.onStart = { count in (count == 1 ? firstStarted : secondStarted).fulfill() }
         let coord = try coordinator(provider, join)
         let first = Task { await coord.startSending() }
-        await fulfillment(of: [firstStarted], timeout: 2)
+        print("DBG/sendrel waiting firstStarted t=\(Date().timeIntervalSince1970)"); await fulfillment(of: [firstStarted], timeout: 2); print("DBG/sendrel wait first returned t=\(Date().timeIntervalSince1970)")
         coord.reset(); coord.pickedFiles([try file()])
         let second = Task { await coord.startSending() }
         join.release()
@@ -112,12 +122,13 @@ final class SendReliabilityTests: XCTestCase {
     }
 
     @MainActor func testCallerCancellationPropagatesToOwnedAttempt() async throws {
+        print("DBG/sendrel TEST testCallerCancellationPropagatesToOwnedAttempt begin main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)"); defer { print("DBG/sendrel TEST testCallerCancellationPropagatesToOwnedAttempt end t=\(Date().timeIntervalSince1970)") }
         let started = expectation(description: "join started")
         let provider = NoSocketProvider(), join = PausedHotspotJoin()
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        print("DBG/sendrel waiting started t=\(Date().timeIntervalSince1970)"); await fulfillment(of: [started], timeout: 2); print("DBG/sendrel wait returned t=\(Date().timeIntervalSince1970)")
         task.cancel(); join.release(); await task.value
         XCTAssertEqual(provider.acquisitions, 0)
     }

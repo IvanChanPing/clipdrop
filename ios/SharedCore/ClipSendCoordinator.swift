@@ -125,6 +125,7 @@ final class ClipSendCoordinator: ObservableObject {
     /// Verification: SendReliabilityTests injects a suspended hotspot join to test cancel/reset races.
     func startSending() async {
         let requestedGeneration = generation
+        print("DBG/sendrel startSending gen=\(generation) hasTask=\(sendTask != nil) active=\(String(describing: activeGeneration)) consumed=\(invocationConsumed) cancelled=\(Task.isCancelled) t=\(Date().timeIntervalSince1970)")
         if let prior = sendTask {
             guard activeGeneration != requestedGeneration else { return }
             await prior.value
@@ -140,6 +141,7 @@ final class ClipSendCoordinator: ObservableObject {
         generation &+= 1
         let attempt = generation
         activeGeneration = attempt
+        print("DBG/sendrel spawning runSend attempt=\(attempt)")
         let task = Task { await runSend(attempt: attempt) }
         sendTask = task
         await withTaskCancellationHandler {
@@ -250,7 +252,9 @@ final class ClipSendCoordinator: ObservableObject {
         DiagLog.log("hotspot join requested")
         setTile(.connecting)
         do {
+            print("DBG/sendrel before joinHotspot attempt=\(attempt) main=\(Thread.isMainThread) t=\(Date().timeIntervalSince1970)")
             try await joinHotspot(invocation.ssid, invocation.pass)
+            print("DBG/sendrel after joinHotspot attempt=\(attempt) t=\(Date().timeIntervalSince1970)")
             joinedHotspot = true
             guard attemptIsActive(attempt) else { return }
             DiagLog.log("hotspot join ok")
