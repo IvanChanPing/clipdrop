@@ -1,0 +1,171 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#d9dbe0;font-family:"Inter","SF Pro Text","Helvetica Neue",Arial,sans-serif;padding:24px;display:grid;grid-template-columns:repeat(5,393px);gap:36px 34px}
+.col{display:flex;flex-direction:column;align-items:center;gap:10px}
+.cap{font-size:19px;font-weight:600;color:#222;text-align:center}
+.sub{font-size:14px;color:#555;text-align:center;width:393px;line-height:1.35}
+.ph{width:393px;height:852px;border-radius:54px;overflow:hidden;position:relative;box-shadow:0 0 0 10px #111,0 12px 40px rgba(0,0,0,.35);
+ background:radial-gradient(120% 70% at 50% 0%,#cfe3ff 0%,#eef3fb 45%,#ffffff 100%)}
+.sb{height:54px;display:flex;justify-content:space-between;align-items:center;padding:14px 34px 0 46px;font-weight:600;font-size:16px}
+.di{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:124px;height:36px;background:#000;border-radius:20px;z-index:5}
+.home{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:138px;height:5px;border-radius:3px;background:#000}
+.pill{position:absolute;top:66px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border-radius:22px;background:rgba(255,255,255,.6);box-shadow:0 1px 0 rgba(255,255,255,.9) inset,0 4px 18px rgba(0,0,0,.08);font-size:15px;font-weight:600;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:5px;background:#34C759}
+.hero{position:absolute;top:190px;left:0;right:0;display:flex;flex-direction:column;align-items:center}
+.halo{width:170px;height:170px;border-radius:85px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(47,140,255,.16) 0 70%,transparent 71%);position:relative}
+.halo svg.r{position:absolute;inset:0}
+.core{width:104px;height:104px;border-radius:52px;background:#fff;box-shadow:0 4px 16px rgba(0,60,140,.12);display:flex;align-items:center;justify-content:center}
+.core.blue{background:#2f8cff;color:#fff;font-size:44px}
+.core.green{background:#34C759}
+.h1{font-size:26px;font-weight:700;margin-top:24px;text-align:center}
+.p{font-size:16px;color:#6e6e73;margin-top:8px;text-align:center;line-height:1.35}
+.strip{display:flex;gap:8px;margin-bottom:30px}
+.strip div{width:96px;height:96px;border-radius:14px;background:rgba(120,130,150,.12);overflow:hidden;position:relative}
+.bar{position:absolute;bottom:52px;left:20px;right:20px;display:flex;gap:12px}
+.gbtn{flex:1;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:600}
+.gp{background:#007AFF;color:#fff;box-shadow:0 6px 20px rgba(0,122,255,.35)}
+.gs{background:rgba(255,255,255,.65);box-shadow:0 1px 0 #fff inset,0 4px 14px rgba(0,0,0,.08);color:#007AFF}
+.gr{background:rgba(255,255,255,.65);box-shadow:0 1px 0 #fff inset,0 4px 14px rgba(0,0,0,.08);color:#FF3B30}
+/* Live-Activity style banner */
+.ban{position:absolute;top:58px;left:10px;right:10px;border-radius:30px;background:rgba(28,28,30,.92);color:#fff;padding:14px 14px 14px 14px;box-shadow:0 10px 30px rgba(0,0,0,.25);z-index:4}
+.bt{display:flex;align-items:center;gap:11px}
+.logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(180deg,#3aa0ff,#0a6cff);display:flex;align-items:center;justify-content:center;flex:none}
+.tt{font-size:16px;font-weight:600}.ts{font-size:14px;color:rgba(235,235,245,.6);margin-top:1px}
+.bb{display:flex;gap:10px;margin-top:13px}
+.bp{flex:1;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600}
+.bg{background:rgba(120,120,128,.36)}.bbl{background:#007AFF}
+.sp{margin-left:auto}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="10" y="18" width="4" height="1.4" rx=".7" fill="currentColor"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.6" fill="#fff"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+</defs></svg>
+<style>
+.lt{position:absolute;top:58px;left:22px;font-size:34px;font-weight:700}
+.gear{position:absolute;top:66px;right:20px;width:38px;height:38px;border-radius:19px;background:rgba(255,255,255,.65);box-shadow:0 1px 0 #fff inset,0 4px 14px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;color:#007AFF;font-size:20px}
+.pillg{top:112px}.dotg{background:#aeaeb2}
+.sec{position:absolute;left:20px;right:20px;bottom:130px}
+.sech{display:flex;justify-content:space-between;font-size:20px;font-weight:700;margin-bottom:10px}.sech span{font-size:16px;font-weight:400;color:#007AFF}
+.rec{display:flex;gap:8px}.rec div{flex:1;height:82px;border-radius:12px}
+.pk{background:#f2f2f7}
+.pkh{position:absolute;top:60px;left:0;right:0;background:#fff;border-radius:14px 14px 0 0;bottom:0;box-shadow:0 -2px 20px rgba(0,0,0,.12)}
+.pkt{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 10px;font-size:17px}
+.seg{background:#eeeef0;border-radius:9px;padding:2px;display:flex;font-size:14px;font-weight:600}.seg b{background:#fff;border-radius:7px;padding:5px 14px}.seg i{font-style:normal;padding:5px 14px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:10px}.grid>div{height:128px;position:relative}
+.chk{position:absolute;right:6px;bottom:6px;width:22px;height:22px;border-radius:11px;background:#007AFF;border:2px solid #fff;color:#fff;font-size:12px;display:flex;align-items:center;justify-content:center}
+.x{position:absolute;top:64px;left:18px;width:34px;height:34px;border-radius:17px;background:rgba(255,255,255,.65);box-shadow:0 4px 14px rgba(0,0,0,.08);display:flex;align-items:center;justify-content:center;font-size:17px;color:#3c3c43}
+.rowlbl{grid-column:1/-1;font-size:24px;font-weight:700;color:#111;margin-top:10px}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="two" viewBox="0 0 48 32"><rect x="4" y="3" width="15" height="26" rx="3.5" fill="none" stroke="#fff" stroke-width="2.2"/><rect x="29" y="3" width="15" height="26" rx="3.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M21 12.5c1.6 1.6 1.6 5.4 0 7M24 10c3 3 3 9 0 12M27 12.5c-1.6 1.6-1.6 5.4 0 7" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+</defs></svg>
+<div class="rowlbl">1 · Full app — opened from the Home Screen icon</div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="lt">ClipDrop</div><div class="gear">⚙︎</div><div class="pill pillg"><span class="dot dotg"></span>Not connected</div><div class="hero" style="top:200px"><div class="halo"><div class="core blue"><svg width="58" height="40"><use href="#two"/></svg></div></div><div class="h1">Tap or Scan to Connect</div><div class="p">Hold your iPhone near the Android phone,<br>or scan the code on its screen.</div><div class="p" style="color:#007AFF;font-weight:600;margin-top:14px">Scan QR Code</div></div><div class="sec"><div class="sech">Received<span>See All</span></div><div class="rec"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"></div><div style="background:linear-gradient(135deg,#38a6f0,#22d1c4)"></div><div style="background:linear-gradient(135deg,#f45fa8,#7b5cf0)"></div><div style="background:linear-gradient(135deg,#ffcf8a,#e0863a)"></div></div></div><div class="bar"><div class="gbtn gp">Choose Photos</div></div><div class="home"></div></div><div class="cap">App · home (just opened)</div><div class="sub">Not connected yet. “Tap or Scan to Connect” hero with a Scan QR Code link, your recently received photos below, Choose Photos to pick first.</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="pill"><span class="dot"></span>Connected to Pixel 8</div><div class="hero"><div class="halo"><div class="core blue">⇡</div></div><div class="h1">Ready to Send</div><div class="p">Choose photos, videos or files<br>to send to Pixel 8.</div></div><div class="bar"><div class="gbtn gp">Choose Photos</div></div><div class="home"></div></div><div class="cap">App · connected</div><div class="sub">After the phones touch: pill turns green, “Ready to Send”, Choose Photos (kept for the full app).</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="pkh"><div class="pkt"><span style="color:#007AFF">Cancel</span><div class="seg"><b>Photos</b><i>Collections</i></div><span style="color:#007AFF;font-weight:600">Add</span></div><div class="grid"><div style="background:linear-gradient(135deg,#79c0ff,#2f6fd6)"><div class="chk">✓</div></div><div style="background:linear-gradient(135deg,#9be38e,#2e9b55)"><div class="chk">✓</div></div><div style="background:linear-gradient(135deg,#f6c445,#e3733b)"><div class="chk">✓</div></div><div style="background:linear-gradient(135deg,#c7a5f5,#6a4ad8)"></div><div style="background:linear-gradient(135deg,#ffb3b3,#e05a5a)"></div><div style="background:linear-gradient(135deg,#a0e9ff,#2aa4c9)"></div><div style="background:linear-gradient(135deg,#ffe29a,#c9a21e)"></div><div style="background:linear-gradient(135deg,#d7f5c2,#6ab04c)"></div><div style="background:linear-gradient(135deg,#f5c2e7,#b0428f)"></div></div><div style="position:absolute;bottom:34px;left:0;right:0;text-align:center;color:#007AFF;font-weight:600">Show Selected (3)</div></div><div class="home"></div></div><div class="cap">App · photo picker</div><div class="sub">The normal iOS picker; tap photos, then Add.</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="pill"><span class="dot"></span>Connected to Pixel 8</div><div class="hero"><div class="strip"><div style="background:linear-gradient(135deg,#79c0ff,#2f6fd6)"></div><div style="background:linear-gradient(135deg,#9be38e,#2e9b55)"></div><div style="background:linear-gradient(135deg,#f6c445,#e3733b);opacity:.45"></div></div><div class="halo"><svg class="r" viewBox="0 0 170 170"><circle cx="85" cy="85" r="64" stroke="rgba(0,122,255,.15)" stroke-width="7" fill="none"/><circle cx="85" cy="85" r="64" stroke="#007AFF" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="402" stroke-dashoffset="233" transform="rotate(-90 85 85)"/></svg><div class="core" style="color:#1c1c1e"><svg width="46" height="46"><use href="#phone"/></svg></div></div><div class="h1">Sending to Pixel 8</div><div class="p">42% · photo 2 of 3 · 5.2 of 12.3 MB</div></div><div class="bar"><div class="gbtn gr">Cancel</div></div><div class="home"></div></div><div class="cap">App · sending</div><div class="sub">Thumbnails above the ring; ring fills; Cancel.</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="pill"><span class="dot"></span>Connected to Pixel 8</div><div class="hero"><div class="strip"><div style="background:linear-gradient(135deg,#79c0ff,#2f6fd6)"></div><div style="background:linear-gradient(135deg,#9be38e,#2e9b55)"></div><div style="background:linear-gradient(135deg,#f6c445,#e3733b)"></div></div><div class="halo"><div class="core green"><svg width="50" height="50" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="h1">Sent</div><div class="p">3 photos sent to Pixel 8</div></div><div class="bar"><div class="gbtn gp">Done</div></div><div class="home"></div></div><div class="cap">App · sent</div><div class="sub">Green tick, Sent, Done goes back to home.</div></div>
+<div class="rowlbl">2 · App Clip send — opened by tapping the Android</div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="pkh"><div class="pkt"><span style="color:#007AFF">Cancel</span><div class="seg"><b>Photos</b><i>Collections</i></div><span style="color:#007AFF;font-weight:600">Add</span></div><div class="grid"><div style="background:linear-gradient(135deg,#79c0ff,#2f6fd6)"><div class="chk">✓</div></div><div style="background:linear-gradient(135deg,#9be38e,#2e9b55)"><div class="chk">✓</div></div><div style="background:linear-gradient(135deg,#f6c445,#e3733b)"><div class="chk">✓</div></div><div style="background:linear-gradient(135deg,#c7a5f5,#6a4ad8)"></div><div style="background:linear-gradient(135deg,#ffb3b3,#e05a5a)"></div><div style="background:linear-gradient(135deg,#a0e9ff,#2aa4c9)"></div><div style="background:linear-gradient(135deg,#ffe29a,#c9a21e)"></div><div style="background:linear-gradient(135deg,#d7f5c2,#6ab04c)"></div><div style="background:linear-gradient(135deg,#f5c2e7,#b0428f)"></div></div><div style="position:absolute;bottom:34px;left:0;right:0;text-align:center;color:#007AFF;font-weight:600">Show Selected (3)</div></div><div class="home"></div></div><div class="cap">Clip · picker opens by itself</div><div class="sub">No home or Ready to Send screen. Cancel = picker opens again (✕ at top-left of the clip to leave).</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="pill"><span class="dot"></span>Connected to Pixel 8</div><div class="hero"><div class="strip"><div style="background:linear-gradient(135deg,#79c0ff,#2f6fd6)"></div><div style="background:linear-gradient(135deg,#9be38e,#2e9b55)"></div><div style="background:linear-gradient(135deg,#f6c445,#e3733b);opacity:.45"></div></div><div class="halo"><svg class="r" viewBox="0 0 170 170"><circle cx="85" cy="85" r="64" stroke="rgba(0,122,255,.15)" stroke-width="7" fill="none"/><circle cx="85" cy="85" r="64" stroke="#007AFF" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="402" stroke-dashoffset="233" transform="rotate(-90 85 85)"/></svg><div class="core" style="color:#1c1c1e"><svg width="46" height="46"><use href="#phone"/></svg></div></div><div class="h1">Sending to Pixel 8</div><div class="p">42% · photo 2 of 3 · 5.2 of 12.3 MB</div></div><div class="bar"><div class="gbtn gr">Cancel</div></div><div class="home"></div></div><div class="cap">Clip · sending</div><div class="sub">Same sending page as the app.</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div><div class="pill"><span class="dot"></span>Connected to Pixel 8</div><div class="hero"><div class="strip"><div style="background:linear-gradient(135deg,#79c0ff,#2f6fd6)"></div><div style="background:linear-gradient(135deg,#9be38e,#2e9b55)"></div><div style="background:linear-gradient(135deg,#f6c445,#e3733b)"></div></div><div class="halo"><div class="core green"><svg width="50" height="50" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="h1">Sent</div><div class="p">3 photos sent to Pixel 8</div></div><div class="bar"><div class="gbtn gp">Done</div></div><div class="home"></div></div><div class="cap">Clip · sent</div><div class="sub">Same as the app; Done closes the clip.</div></div>
+<div></div><div></div>
+<div class="rowlbl">3 · Receive (app or clip) — Android sends</div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span></span><span></span></div><div class="ban"><div class="bt"><div class="logo"><svg width="24" height="24"><use href="#wave"/></svg></div><div><div class="tt">ClipDrop</div><div class="ts">Pixel 8 wants to send 3 photos</div></div><div class="sp" style="width:42px;height:42px;border-radius:9px;background:linear-gradient(135deg,#79c0ff,#2f6fd6)"></div></div><div class="bb"><div class="bp bg">Decline</div><div class="bp bbl">Accept</div></div></div><div class="hero" style="top:250px"><div class="strip"><div></div><div></div><div></div></div><div class="halo"><div class="core" style="color:#1c1c1e"><svg width="46" height="46"><use href="#phone"/></svg></div></div><div class="h1">Pixel 8</div><div class="p">wants to share 3 photos · 12.3 MB</div></div><div class="home"></div></div><div class="cap">Receive · offer</div><div class="sub">Dark banner drops in: Decline / Accept.</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span></span><span></span></div><div class="ban"><div class="bt"><div class="logo"><svg width="24" height="24"><use href="#wave"/></svg></div><div><div class="tt">42% received</div><div class="ts">From Pixel 8</div></div><svg class="sp" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" stroke="rgba(255,255,255,.2)" stroke-width="4" fill="none"/><circle cx="20" cy="20" r="16" stroke="#0A84FF" stroke-width="4" fill="none" stroke-linecap="round" stroke-dasharray="100.5" stroke-dashoffset="58" transform="rotate(-90 20 20)"/><rect x="15" y="15" width="10" height="10" rx="2" fill="#0A84FF"/></svg></div></div><div class="hero" style="top:250px"><div class="strip"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"></div><div style="background:linear-gradient(180deg,#38a6f0 0 45%,rgba(120,130,150,.12) 45%)"></div><div></div></div><div class="halo"><svg class="r" viewBox="0 0 170 170"><circle cx="85" cy="85" r="64" stroke="rgba(0,122,255,.15)" stroke-width="7" fill="none"/><circle cx="85" cy="85" r="64" stroke="#007AFF" stroke-width="7" fill="none" stroke-linecap="round" stroke-dasharray="402" stroke-dashoffset="233" transform="rotate(-90 85 85)"/></svg><div class="core" style="color:#1c1c1e"><svg width="46" height="46"><use href="#phone"/></svg></div></div><div class="h1">Receiving from Pixel 8</div><div class="p">42% · photo 2 of 3 · 5.2 of 12.3 MB</div></div><div class="bar"><div class="gbtn gr">Cancel</div></div><div class="home"></div></div><div class="cap">Receive · receiving</div><div class="sub">Banner shows % + stop; photos fill in above the ring.</div></div>
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span></span><span></span></div><div class="ban"><div class="bt"><div class="logo"><svg width="24" height="24"><use href="#wave"/></svg></div><div><div class="tt">ClipDrop Complete</div><div class="ts">3 photos received</div></div><svg class="sp" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" stroke="#30D158" stroke-width="4" fill="none"/><path d="M13 20.5l4.5 4.5L27 15.5" stroke="#30D158" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="bb"><div class="bp bg">Close</div><div class="bp bbl">Open</div></div></div><div class="hero" style="top:250px"><div class="strip"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"></div><div style="background:linear-gradient(135deg,#38a6f0,#22d1c4)"></div><div style="background:linear-gradient(135deg,#f45fa8,#7b5cf0)"></div></div><div class="halo"><div class="core green"><svg width="50" height="50" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><div class="h1">3 photos received</div><div class="p">from Pixel 8 · saved in ClipDrop</div></div><div class="home"></div></div><div class="cap">Receive · complete</div><div class="sub">ClipDrop Complete · Close / Open.</div></div>
+
+<!-- Row 4: saving received photos (full app). Clip cannot save to Photos (sim probe 2026-12-07: denied, no prompt);
+     received files sit in the shared App Group, and the full app saves them with the add-only Photos permission. -->
+<style>
+.nav{position:absolute;top:56px;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:17px;color:#007AFF}
+.nav b{color:#000;font-size:17px}
+.big{position:absolute;top:96px;left:20px;font-size:34px;font-weight:700}
+.grp{position:absolute;left:16px;right:16px}
+.gh{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;color:#6e6e73;margin:0 4px 8px}
+.gh b{color:#000;font-size:17px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;border-radius:12px;overflow:hidden}
+.g4>div{height:86px;position:relative}
+.cloud{position:absolute;right:5px;bottom:5px;width:20px;height:20px;border-radius:10px;background:rgba(0,0,0,.45);color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center}
+.ok{position:absolute;right:5px;bottom:5px;width:20px;height:20px;border-radius:10px;background:#34C759;border:2px solid #fff;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.28)}
+.alert{position:absolute;top:300px;left:50%;transform:translateX(-50%);width:290px;border-radius:26px;background:rgba(242,242,247,.96);box-shadow:0 20px 50px rgba(0,0,0,.3);text-align:center;overflow:hidden}
+.alert .at{font-size:17px;font-weight:600;padding:20px 18px 6px}
+.alert .am{font-size:14px;color:#3c3c43;padding:0 18px 18px;line-height:1.35}
+.alert .ab{display:flex;border-top:.5px solid rgba(60,60,67,.3)}
+.alert .ab div{flex:1;padding:13px;font-size:17px;color:#007AFF}
+.alert .ab div+div{border-left:.5px solid rgba(60,60,67,.3);font-weight:600}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:28px 28px 0 0;box-shadow:0 -6px 30px rgba(0,0,0,.15);padding:14px 20px 40px}
+.grab{width:36px;height:5px;border-radius:3px;background:#d1d1d6;margin:0 auto 16px}
+.appic{width:60px;height:60px;border-radius:14px;background:linear-gradient(180deg,#3aa0ff,#0a6cff);display:flex;align-items:center;justify-content:center;flex:none}
+</style>
+
+<div class="rowlbl">4 · Saving received photos (full app)</div>
+
+<!-- 4a received inbox -->
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div>
+<div class="nav"><span>‹ ClipDrop</span><span>Select</span></div>
+<div class="big">Received</div>
+<div class="grp" style="top:160px"><div class="gh"><b>From Pixel 8</b><span>Today · 3 not saved</span></div>
+<div class="g4"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"><div class="cloud">↓</div></div><div style="background:linear-gradient(135deg,#38a6f0,#22d1c4)"><div class="cloud">↓</div></div><div style="background:linear-gradient(135deg,#f45fa8,#7b5cf0)"><div class="cloud">↓</div></div><div style="background:rgba(120,130,150,.08)"></div></div></div>
+<div class="grp" style="top:300px"><div class="gh"><b>From Galaxy S24</b><span>Yesterday · saved</span></div>
+<div class="g4"><div style="background:linear-gradient(135deg,#ffcf8a,#e0863a)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#a0e9ff,#2aa4c9)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#c7a5f5,#6a4ad8)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#d7f5c2,#6ab04c)"><div class="ok">✓</div></div></div></div>
+<div class="bar"><div class="gbtn gp">Save 3 to Photos</div></div>
+<div class="home"></div></div>
+<div class="cap">Save · Received list</div><div class="sub">“See All” from Home. Photos the clip received wait here (grey arrow = not in Photos yet, green tick = saved). One button saves the new ones.</div></div>
+
+<!-- 4b permission -->
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div>
+<div class="nav"><span>‹ ClipDrop</span><span>Select</span></div>
+<div class="big">Received</div>
+<div class="grp" style="top:160px"><div class="gh"><b>From Pixel 8</b><span>Today · 3 not saved</span></div>
+<div class="g4"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"></div><div style="background:linear-gradient(135deg,#38a6f0,#22d1c4)"></div><div style="background:linear-gradient(135deg,#f45fa8,#7b5cf0)"></div><div style="background:rgba(120,130,150,.08)"></div></div></div>
+<div class="bar"><div class="gbtn gp">Save 3 to Photos</div></div>
+<div class="dim"></div>
+<div class="alert"><div class="at">“ClipDrop” Would Like to Add to Your Photos</div><div class="am">Photos you receive from Android phones are saved to your library.</div><div class="ab"><div>Don’t Allow</div><div>Allow</div></div></div>
+<div class="home"></div></div>
+<div class="cap">Save · first time only</div><div class="sub">iOS asks once (add-only: ClipDrop can add photos, never see your library). After Allow, saving is one tap.</div></div>
+
+<!-- 4c saved -->
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div>
+<div class="nav"><span>‹ ClipDrop</span><span>Select</span></div>
+<div class="big">Received</div>
+<div class="grp" style="top:160px"><div class="gh"><b>From Pixel 8</b><span>Today · saved</span></div>
+<div class="g4"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#38a6f0,#22d1c4)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#f45fa8,#7b5cf0)"><div class="ok">✓</div></div><div style="background:rgba(120,130,150,.08)"></div></div></div>
+<div class="grp" style="top:300px"><div class="gh"><b>From Galaxy S24</b><span>Yesterday · saved</span></div>
+<div class="g4"><div style="background:linear-gradient(135deg,#ffcf8a,#e0863a)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#a0e9ff,#2aa4c9)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#c7a5f5,#6a4ad8)"><div class="ok">✓</div></div><div style="background:linear-gradient(135deg,#d7f5c2,#6ab04c)"><div class="ok">✓</div></div></div></div>
+<div class="ban" style="top:auto;bottom:120px;left:20px;right:20px;border-radius:20px"><div class="bt"><svg width="28" height="28" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#30D158"/><path d="M7 12.5l3.5 3.5L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><div><div class="tt">3 photos saved</div><div class="ts">Added to your Photos library</div></div><div class="sp" style="color:#0A84FF;font-weight:600">Open Photos</div></div></div>
+<div class="bar"><div class="gbtn gs">Done</div></div>
+<div class="home"></div></div>
+<div class="cap">Save · saved</div><div class="sub">Ticks turn green; a small confirmation with “Open Photos”. Option in Settings: “Save to Photos automatically”.</div></div>
+
+<!-- 4d clip open -->
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div>
+<div class="hero" style="top:120px"><div class="strip"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"></div><div style="background:linear-gradient(135deg,#38a6f0,#22d1c4)"></div><div style="background:linear-gradient(135deg,#f45fa8,#7b5cf0)"></div></div>
+<div class="h1">3 photos received</div><div class="p">Waiting in ClipDrop. Install the app to keep them.</div></div>
+<div class="dim"></div>
+<div class="sheet"><div class="grab"></div>
+<div style="display:flex;gap:14px;align-items:center"><div class="appic"><svg width="34" height="34"><use href="#wave"/></svg></div>
+<div><div style="font-size:18px;font-weight:700">Install ClipDrop to save</div><div style="font-size:14px;color:#6e6e73">Free · App Store</div></div>
+<div class="sp" style="background:#007AFF;color:#fff;border-radius:18px;padding:7px 18px;font-weight:700">GET</div></div>
+<div style="font-size:15px;color:#3c3c43;margin-top:16px;line-height:1.4">You need to install the ClipDrop app to save these photos to your Photos. <span style="color:#007AFF;font-weight:600">Tap here to get it.</span> Your 3 photos will be waiting in the app.</div></div>
+<div class="home"></div></div>
+<div class="cap">Clip · “Open” after receiving</div><div class="sub">The clip can’t save to Photos (iOS blocks it). Photos stay in the shared storage; this card says plainly: install the app to save them.</div></div>
+
+<!-- 4e reminder notification (clip ephemeral notification, up to 8 h after launch) -->
+<div class="col"><div class="ph" style="background:linear-gradient(160deg,#4b6cb7,#182848)"><div class="di"></div><div class="sb" style="color:#fff"><span></span><span>▮</span></div>
+<div style="position:absolute;top:90px;left:0;right:0;text-align:center;color:#fff"><div style="font-size:20px;font-weight:600;opacity:.9">Monday 8 December</div><div style="font-size:88px;font-weight:700;line-height:1">9:58</div></div>
+<div class="ban" style="top:300px;background:rgba(245,245,250,.88);color:#000;border-radius:22px"><div class="bt"><div class="logo" style="width:36px;height:36px"><svg width="22" height="22"><use href="#wave"/></svg></div>
+<div style="flex:1"><div style="display:flex;justify-content:space-between"><div class="tt" style="font-size:15px">ClipDrop</div><div style="font-size:13px;color:#6e6e73">now</div></div>
+<div style="font-size:15px;margin-top:2px">3 photos are waiting</div><div style="font-size:15px;color:#3c3c43">Install the ClipDrop app to save them to Photos. Tap here.</div></div></div></div>
+<div class="home" style="background:#fff"></div></div>
+<div class="cap">Reminder notification</div><div class="sub">If you leave without installing, the clip sends this (allowed for up to 8 h after each launch; can be switched off on the clip card). Tap → App Store.</div></div>
+
+<!-- 4f full app first open: picks up the clip's photos -->
+<div class="col"><div class="ph"><div class="di"></div><div class="sb"><span>9:41</span><span>▮</span></div>
+<div class="hero" style="top:120px"><div class="strip"><div style="background:linear-gradient(135deg,#5ee08a,#e8d23c)"></div><div style="background:linear-gradient(135deg,#38a6f0,#22d1c4)"></div><div style="background:linear-gradient(135deg,#f45fa8,#7b5cf0)"></div></div>
+<div class="h1">Welcome to ClipDrop</div><div class="p">The 3 photos you received from Pixel 8<br>are here and ready to save.</div></div>
+<div class="bar" style="flex-direction:column;gap:10px;bottom:40px"><div class="gbtn gp" style="flex:none">Save 3 to Photos</div><div class="gbtn" style="flex:none;color:#007AFF">Later</div></div>
+<div class="home"></div></div>
+<div class="cap">App · first open after install</div><div class="sub">The app finds the clip’s photos in the shared storage and says so straight away. Save → Photos prompt → saved; then the clip’s copies are marked saved and reminders stop.</div></div>
+</body></html>
