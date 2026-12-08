@@ -101,7 +101,6 @@ public enum OShareStrings {
     /// Completed-screen text link — start another send without leaving.
     public static let keepSending = "Keep sending"
     /// `ios_intro_known`
-    public static let gotIt = "Got it"
     /// `ios_intro_setting_link`
     public static let howToInstall = "How to install?"
     /// `ios_intro_title2` (strings.xml:282) — %1$s app name. Install-offer card title (D-OQ6).

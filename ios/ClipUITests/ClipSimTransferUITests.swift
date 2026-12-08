@@ -121,11 +121,12 @@ final class ClipSimTransferUITests: XCTestCase {
         if waitFor(add, 5, app) { add.tap(); log.append("tapped Add") } else { dumpLabels(app, "no-add") }
 
         // No radar step any more: Add goes straight to the transfer page.
-        let done = app.buttons["Done"], retry = app.buttons["Try again"]
-        // After the Android used the link's one-time code, a failure shows a "tap again" hint + "Got it" instead
+        // Both the success page and the tap-again failure page now say "Done", so match by identifier.
+        let done = app.buttons["sendDone"], retry = app.buttons["Try again"]
+        // After the Android used the link's one-time code, a failure shows a "tap again" hint + Done instead
         // of Try again. Match the button, not the hint text: the home screen under the sending cover shows the
         // same hint as soon as the code is spent, mid-send (run 47979998010 stopped at "Sending… 100%").
-        let tapAgain = app.buttons["Got it"]
+        let tapAgain = app.buttons["tapAgainDone"]
         let end = Date().addingTimeInterval(150)
         var shots = 0
         while Date() < end && !done.exists && !retry.exists && !tapAgain.exists {

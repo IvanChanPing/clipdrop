@@ -153,16 +153,19 @@ struct ClipSendingView: View {
         case .failed:
             if transfer == .canceled {
                 // doneButton (#5) — a deliberate cancel returns to the chooser, not a retry.
-                OShareButton(OShareStrings.gotIt, fillWidth: true, action: onClose)
+                OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
+                    .accessibilityIdentifier("canceledDone")
             } else if state.needsNewTap {
-                // tapAgainHint — grey one-line hint + "Got it": the Android already used this link's
-                // one-time code, so a retry needs the phones tapped together again.
+                // tapAgainHint — grey one-line hint + "Done" (user steer 2026-12-08: "Done", not "Got it";
+                // no Try again here because the Android already used this link's one-time code, so a
+                // retry needs the phones tapped together again).
                 VStack(spacing: 14) {
                     Text(OShareStrings.clipTapAgain)
                         .font(OShareFont.panelSubtitle)
                         .foregroundColor(OShareColor.helpUsage)
                         .multilineTextAlignment(.center)
-                    OShareButton(OShareStrings.gotIt, fillWidth: true, action: onClose)
+                    OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
+                        .accessibilityIdentifier("tapAgainDone")
                 }
             } else {
                 // retryButton — blue capsule; re-runs the send.
@@ -172,6 +175,7 @@ struct ClipSendingView: View {
             // O+ completed screen: blue "Done" capsule + a "Keep sending" text link under it.
             VStack(spacing: 14) {
                 OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
+                    .accessibilityIdentifier("sendDone")
                 // keepSendingLink — only while this link can still be used; after a completed send the
                 // Android's one-time code is spent, so sending more needs a new tap (Codex P1-7).
                 if !state.needsNewTap {
