@@ -4,8 +4,8 @@
 // XCTAttachment(.keepAlways) so CI's `xcodebuild test -resultBundlePath` records them; the CI job then
 // extracts them with `xcparse screenshots` and uploads them as an artifact. WHY: there is no Mac here, so
 // this is the ONLY way to actually SEE the blind-written O+ UI render and check fidelity vs the decompile.
-// These are NOT assertions — render failures are non-fatal (print + skip) so the run still yields the
-// screens that did render; the real pass/fail signal is the logic tests. STATUS: runs on the CI simulator.
+// Render failures fail the test, so missing images cannot pass the UI-preservation gate. Attachments
+// still require baseline comparison and actual flow/motion review. STATUS: runs on the CI simulator.
 import XCTest
 import SwiftUI
 import UIKit
@@ -13,14 +13,17 @@ import UIKit
 
 @MainActor
 final class ScreenshotTests: XCTestCase {
-    /// Render one screen at iPhone size to a PNG attachment.
+    /// Purpose: renders the unchanged fixed-size screen and fails if a comparison image is unavailable.
+    /// Invocation: testCaptureScreens; existing geometry, scale and appearance fixtures stay unchanged.
+    /// Contract: every requested screen yields a retained image or an XCTest failure, never a silent skip.
+    /// Verification: execute through ClipDropTests on the authorized Mac simulator route.
     private func shot<V: View>(_ name: String, _ view: V, dark: Bool = false) {
         let host = view
             .frame(width: 393, height: 852)
             .environment(\.colorScheme, dark ? .dark : .light)
         let renderer = ImageRenderer(content: host)
         renderer.scale = 3
-        guard let image = renderer.uiImage else { print("screenshot render failed: \(name)"); return }
+        guard let image = renderer.uiImage else { XCTFail("screenshot render failed: \(name)"); return }
         let att = XCTAttachment(image: image)
         att.name = name
         att.lifetime = .keepAlways

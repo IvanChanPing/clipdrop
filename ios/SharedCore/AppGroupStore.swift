@@ -25,28 +25,38 @@ struct ReceiveManifest: Codable, Equatable {
     var files: [ReceivedFileMeta]
 }
 
-/// Streams one incoming file to a temp file and atomically renames it onto the final path only after all
-/// `size` bytes arrive — a truncated/aborted transfer leaves NO file under the real name (PROTOCOL.md :63).
+/// Purpose: stages received bytes outside the committed-name namespace, then publishes without overwrite.
+/// Invocation: ReceiveCoordinator commits only after the declared byte count has arrived.
+/// Contract: synchronization and close failures propagate; an existing destination is never removed.
+/// Verification: ReceiveReliabilityTests covers hidden names, collisions and injected file-I/O failures.
 final class ReceiveFileWriter {
     private let tmpURL: URL
     private let handle: FileHandle
     private let filesDir: URL
+    private let synchronize: (FileHandle) throws -> Void
+    private let close: (FileHandle) throws -> Void
     private(set) var written: Int64 = 0
 
-    init(filesDir: URL) throws {
+    init(filesDir: URL,
+         synchronize: @escaping (FileHandle) throws -> Void = { try $0.synchronize() },
+         close: @escaping (FileHandle) throws -> Void = { try $0.close() }) throws {
         self.filesDir = filesDir
+        self.synchronize = synchronize
+        self.close = close
         try FileManager.default.createDirectory(at: filesDir, withIntermediateDirectories: true)
-        tmpURL = filesDir.appendingPathComponent(".tmp-\(UUID().uuidString)")
+        let staging = filesDir.deletingLastPathComponent().appendingPathComponent(".staging", isDirectory: true)
+        try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        tmpURL = staging.appendingPathComponent(UUID().uuidString)
         FileManager.default.createFile(atPath: tmpURL.path, contents: nil)
         handle = try FileHandle(forWritingTo: tmpURL)
     }
     func append(_ data: Data) throws { try handle.write(contentsOf: data); written += Int64(data.count) }
     /// Atomic rename onto the sanitized final name; returns the name actually used (may be de-duped).
     func commit(suggestedName: String, existing: Set<String>) throws -> String {
-        try? handle.close()
+        try synchronize(handle)
+        try close(handle)
         let name = AppGroupStore.sanitize(suggestedName, existing: existing)
         let finalURL = filesDir.appendingPathComponent(name)
-        try? FileManager.default.removeItem(at: finalURL)
         try FileManager.default.moveItem(at: tmpURL, to: finalURL)
         return name
     }
@@ -57,7 +67,16 @@ struct AppGroupStore {
     static let appGroupID = "group.com.example.clipdrop"   // placeholder rewritten by ios/configure.sh
     /// `<container>/Inbox` — injectable so tests can point at a temp dir.
     let inboxRoot: URL
-    init(inboxRoot: URL) { self.inboxRoot = inboxRoot }
+    /// Purpose: keeps manifest replacement atomic and makes storage failure testable without disk exhaustion.
+    /// Invocation: writeManifest after each committed file and before final acknowledgment.
+    /// Contract: production uses Foundation's sibling-file atomic replacement; schema remains unchanged.
+    /// Verification: injected failures must preserve the previous manifest and prevent DONE success.
+    private let writeManifestData: (Data, URL) throws -> Void
+    init(inboxRoot: URL,
+         writeManifestData: @escaping (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }) {
+        self.inboxRoot = inboxRoot
+        self.writeManifestData = writeManifestData
+    }
 
     /// The real device container (nil if the entitlement/app-group isn't provisioned).
     static func container() -> AppGroupStore? {
@@ -78,7 +97,7 @@ struct AppGroupStore {
     /// Names already committed in this session (for de-dupe).
     func existingNames(session: String) -> Set<String> {
         let items = (try? FileManager.default.contentsOfDirectory(atPath: filesDir(session).path)) ?? []
-        return Set(items.filter { !$0.hasPrefix(".tmp-") })
+        return Set(items)
     }
     func writeManifest(session: String, _ m: ReceiveManifest) throws {
         let enc = JSONEncoder()
@@ -86,11 +105,8 @@ struct AppGroupStore {
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try enc.encode(m)
         try FileManager.default.createDirectory(at: sessionDir(session), withIntermediateDirectories: true)
-        let tmp = sessionDir(session).appendingPathComponent(".manifest.tmp")
-        try data.write(to: tmp)
         let finalURL = sessionDir(session).appendingPathComponent("manifest.json")
-        try? FileManager.default.removeItem(at: finalURL)
-        try FileManager.default.moveItem(at: tmp, to: finalURL)
+        try writeManifestData(data, finalURL)
     }
     func readManifest(session: String) throws -> ReceiveManifest {
         let dec = JSONDecoder(); dec.dateDecodingStrategy = .iso8601
@@ -114,8 +130,9 @@ struct AppGroupStore {
         var n = 1
         while true {
             let suffix = " (\(n))"
-            let budget = max(0, 255 - suffix.utf8.count - dotExt.utf8.count)
-            let candidate = capBytes(stem, budget) + suffix + dotExt
+            let fittedExt = capBytes(dotExt, max(0, 255 - suffix.utf8.count))
+            let budget = max(0, 255 - suffix.utf8.count - fittedExt.utf8.count)
+            let candidate = capBytes(stem, budget) + suffix + fittedExt
             if !existing.contains(candidate) { return candidate }
             n += 1
         }

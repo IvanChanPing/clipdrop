@@ -34,15 +34,23 @@ final class ClipSendCoordinator: ObservableObject {
     private let connectionProviderFactory: () -> SendConnectionProvider
     private var connectionProvider: SendConnectionProvider?
     private var cancelRequested = false
+    private var sendTask: Task<Void, Never>?
+    private var generation: UInt64 = 0
+    private var activeGeneration: UInt64?
+    private var invocationConsumed = false
+    private var waitingForHello = false
+    private let joinHotspot: (String, String) async throws -> Void
 
     /// When true (the clip), a completed send offers the full app; the full app passes false.
     let offersInstall: Bool
 
     init(invocation: Invocation,
          offersInstall: Bool = true,
-         connectionProviderFactory: (() -> SendConnectionProvider)? = nil) {
+         connectionProviderFactory: (() -> SendConnectionProvider)? = nil,
+         joinHotspot: ((String, String) async throws -> Void)? = nil) {
         self.invocation = invocation
         self.offersInstall = offersInstall
+        self.joinHotspot = joinHotspot ?? { try await HotspotJoiner.join(ssid: $0, pass: $1) }
         self.connectionProviderFactory = connectionProviderFactory
             ?? { OutboundSendConnectionProvider(host: invocation.host, port: invocation.port) }
         // receiverTile — the ONE Android receiver in the panel's device list; its transfer state is the ring.
@@ -88,6 +96,7 @@ final class ClipSendCoordinator: ObservableObject {
     /// User cancel (Cancel button while transferring). Aborts the in-flight NWConnection.
     func cancel() {
         cancelRequested = true
+        sendTask?.cancel()
         connectionProvider?.cancel()
         sender?.cancel()
     }
@@ -95,7 +104,9 @@ final class ClipSendCoordinator: ObservableObject {
     /// Reset for a fresh pick from the chooser: aborts any in-flight send and clears staged picks + state,
     /// so re-opening "Choose files" starts clean (fable review 2026-08-04).
     func reset() {
+        generation &+= 1
         cancelRequested = true
+        sendTask?.cancel()
         connectionProvider?.cancel()
         sender?.cancel()
         picks = []
@@ -107,16 +118,56 @@ final class ClipSendCoordinator: ObservableObject {
         setTile(.idle)
     }
 
-    /// The whole send. Faithful port of ClipSendView.send(): stage-before-hotspot, idle-timer hold,
-    /// chunked stream, DiagLog, per-file atomic (receiver keeps whole files). Emits state throughout.
+    /// Purpose: owns one send attempt across all picker, retry and full-app entry points.
+    /// Invocation: existing views await startSending; Cancel/reset cancel this owned task too.
+    /// Contract: duplicate starts are ignored; a reset retires the generation and a fresh start waits for
+    /// its teardown before reusing hotspot/idle-timer ownership. Stale callbacks cannot publish UI state.
+    /// Verification: SendReliabilityTests injects a suspended hotspot join to test cancel/reset races.
     func startSending() async {
+        let requestedGeneration = generation
+        if let prior = sendTask {
+            guard activeGeneration != requestedGeneration else { return }
+            await prior.value
+            guard generation == requestedGeneration, !Task.isCancelled else { return }
+        }
+        guard sendTask == nil, !Task.isCancelled else { return }
+        guard !invocationConsumed else {
+            state.needsNewTap = true
+            state.phase = .failed; setTile(.disconnected)
+            return
+        }
+        cancelRequested = false
+        generation &+= 1
+        let attempt = generation
+        activeGeneration = attempt
+        let task = Task { await runSend(attempt: attempt) }
+        sendTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+    }
+
+    private func attemptIsActive(_ attempt: UInt64) -> Bool {
+        generation == attempt && !cancelRequested && !Task.isCancelled
+    }
+
+    /// Purpose: runs the original send sequence under the attempt owner's lifetime.
+    /// Invocation: startSending only; the captured selections are immutable for this attempt.
+    /// Contract: checks retirement after asynchronous boundaries; teardown finishes before clearing
+    /// sendTask. Preserves existing progress states, presentation and the 600ms completion hold.
+    /// Verification: coordinator race tests and existing simulator transfer scenarios.
+    private func runSend(attempt: UInt64) async {
+        defer { activeGeneration = nil; sendTask = nil }
+        guard attemptIsActive(attempt) else { return }
+        let picks = self.picks, fileURLs = self.fileURLs
         // The Android consumed this link's one-time code on the previous attempt; re-running would only
         // dial a listener that is gone. The screens ask for a new tap instead (needsNewTap).
         guard !state.needsNewTap else {
             DiagLog.log("send refused: invocation already used, needs a new tap")
             state.phase = .failed; setTile(.disconnected); return
         }
-        cancelRequested = false
         state.phase = .transferring
         state.showInstallOffer = false
         setTile(.pending)                                  // waiting to connect / for the second tap
@@ -129,11 +180,17 @@ final class ClipSendCoordinator: ObservableObject {
             if joinedHotspot { HotspotJoiner.remove(ssid: invocation.ssid); DiagLog.log("hotspot config removed") }
             UIApplication.shared.isIdleTimerDisabled = false
             DiagLog.flush()
+            if !succeeded { sender?.cancel() }
             sender = nil
+            connectionProvider?.cancel()
             connectionProvider = nil
-            state.phase = succeeded ? .done : .failed
-            state.showInstallOffer = succeeded && offersInstall   // clip offers install; full app suppresses
-            if succeeded { setTile(.done) }
+            waitingForHello = false
+            if generation == attempt {
+                state.phase = succeeded ? .done : .failed
+                state.showInstallOffer = succeeded && offersInstall   // clip offers install; full app suppresses
+                if succeeded { setTile(.done) }
+                else if cancelRequested || Task.isCancelled { setTile(.canceled) }
+            }
         }
         DiagLog.log("send started picks=\(picks.count)")
 
@@ -144,7 +201,7 @@ final class ClipSendCoordinator: ObservableObject {
         // the item is skipped visibly; there is no whole-Data fallback that can exceed App Clip memory.
         var skipped = 0
         for (i, item) in picks.enumerated() {
-            if cancelRequested { DiagLog.log("cancelled during staging"); setTile(.canceled); return }
+            guard attemptIsActive(attempt) else { return }
             DiagLog.log("staging \(i + 1)/\(picks.count)")
             let type = item.supportedContentTypes.first
             let ext = type?.preferredFilenameExtension ?? "jpg"
@@ -153,13 +210,16 @@ final class ClipSendCoordinator: ObservableObject {
                let size = fileSize(at: f.url) {
                 DiagLog.log("staged via file-url index=\(i) size=\(size)")
                 staged.append(StagedFile(url: f.url, size: size, ext: ext, mime: mime))
+                guard attemptIsActive(attempt) else { return }
                 continue
             }
+            guard attemptIsActive(attempt) else { return }
             skipped += 1
             DiagLog.log("stage skipped no-file-representation index=\(i)")
         }
         // Stage picked Files (document picker) too — read security-scoped, copy to temp.
         for (i, u) in fileURLs.enumerated() {
+            guard attemptIsActive(attempt) else { return }
             DiagLog.log("staging file \(i + 1)/\(fileURLs.count)")
             let scoped = u.startAccessingSecurityScopedResource()
             defer { if scoped { u.stopAccessingSecurityScopedResource() } }
@@ -184,18 +244,20 @@ final class ClipSendCoordinator: ObservableObject {
             DiagLog.log("staging incomplete skipped=\(skipped) staged=\(staged.count)")
             setTile(.disconnected); return
         }
-        if cancelRequested { DiagLog.log("cancelled before hotspot join"); setTile(.canceled); return }
+        guard attemptIsActive(attempt) else { return }
 
         // Join the Android hotspot.
         DiagLog.log("hotspot join requested")
         setTile(.connecting)
         do {
-            try await HotspotJoiner.join(ssid: invocation.ssid, pass: invocation.pass)
+            try await joinHotspot(invocation.ssid, invocation.pass)
             joinedHotspot = true
+            guard attemptIsActive(attempt) else { return }
             DiagLog.log("hotspot join ok")
         } catch {
             DiagLog.log("hotspot join failed \(error.localizedDescription)")
-            setTile(.disconnected); return
+            if generation == attempt { setTile(.disconnected) }
+            return
         }
 
         // Connect + stream PROTOCOL v0.
@@ -207,6 +269,8 @@ final class ClipSendCoordinator: ObservableObject {
                 DiagLog.log("connection provider status=\(String(describing: status))")
             }
             let connection = try await provider.acquire()
+            invocationConsumed = true
+            guard attemptIsActive(attempt) else { connection.cancel(); return }
             state.needsNewTap = true   // Android accepted the bootstrap: the one-time code is spent
             DiagLog.log("invocation consumed by Android")
             let s = FileSender(connection: connection, code: invocation.code)
@@ -214,12 +278,16 @@ final class ClipSendCoordinator: ObservableObject {
             // state + "hold near" hint. Fired off the main actor → hop back.
             s.onWaitingForSecondTap = { [weak self] in
                 Task { @MainActor in
-                    self?.setTile(.pending)
-                    self?.state.waitingForSecondTap = true
+                    guard let self, self.attemptIsActive(attempt), self.waitingForHello else { return }
+                    self.setTile(.pending)
+                    self.state.waitingForSecondTap = true
                 }
             }
             self.sender = s
+            waitingForHello = true
             try await s.connect()
+            waitingForHello = false
+            guard attemptIsActive(attempt) else { return }
             state.waitingForSecondTap = false
             setTile(.connecting)
             let totalBytes = staged.reduce(Int64(0)) { $0 + $1.size }
@@ -227,6 +295,7 @@ final class ClipSendCoordinator: ObservableObject {
             for (i, file) in staged.enumerated() {
                 let name = String(format: "IMG_%04d.%@", i, file.ext)
                 try await s.sendMeta(name: name, mime: file.mime, size: file.size, index: i, count: staged.count)
+                guard attemptIsActive(attempt) else { return }
                 let handle = try FileHandle(forReadingFrom: file.url)
                 defer { try? handle.close() }
                 // SHA-256 of exactly the bytes put on the wire (the picker's export, not the library
@@ -235,6 +304,7 @@ final class ClipSendCoordinator: ObservableObject {
                 while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
                     digest.update(data: chunk)
                     try await s.sendRaw(chunk)
+                    guard attemptIsActive(attempt) else { return }
                     sentBytes += Int64(chunk.count)
                     // C6: sentBytes counts bytes NWConnection accepted (.contentProcessed), NOT bytes the
                     // Android side stored — so this can hit 100 while data is still in flight. Cap at 99
@@ -246,6 +316,7 @@ final class ClipSendCoordinator: ObservableObject {
                 DiagLog.log("file sent index=\(i) size=\(file.size) sha256=\(hex)")
             }
             try await s.finish()
+            guard attemptIsActive(attempt) else { return }
             DiagLog.log("done ok sent=\(staged.count) skipped=\(skipped)")
             succeeded = true
             // Show the ring at 100% for a moment before the completed screen (it used to jump 99 → tick).
@@ -253,7 +324,7 @@ final class ClipSendCoordinator: ObservableObject {
             try? await Task.sleep(nanoseconds: 600_000_000)
         } catch {
             DiagLog.log("done err cancelled=\(cancelRequested) \(error.localizedDescription)")
-            setTile(cancelRequested ? .canceled : .disconnected)
+            if generation == attempt { setTile(cancelRequested ? .canceled : .disconnected) }
         }
     }
 }

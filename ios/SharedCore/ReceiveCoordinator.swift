@@ -42,6 +42,7 @@ final class ReceiveCoordinator: ObservableObject {
     private var doneSeen = false
     private var doneValidated = false
     private var cancelRequested = false
+    private var hasStarted = false
 
     init(senderName: String, source: ReceiveByteSource, offer: OShareReceiveScreenState.Offer,
          store: AppGroupStore? = AppGroupStore.container(), sessionID: String = UUID().uuidString) {
@@ -86,7 +87,11 @@ final class ReceiveCoordinator: ObservableObject {
     }
 
     // — user actions (wired from OShareReceiveScreen) —
-    func decline() { DiagLog.log("receive declined"); state.offer = nil; setTransfer(.canceled) }
+    func decline() {
+        cancelRequested = true
+        source.cancel()
+        DiagLog.log("receive declined"); state.offer = nil; setTransfer(.canceled)
+    }
     func requestCancel() { state.showCancelConfirm = true }
     func dismissCancel() { state.showCancelConfirm = false }
     /// Cancel must stop the transfer NOW, not at the next file start: cancelling the receive task fires
@@ -95,9 +100,13 @@ final class ReceiveCoordinator: ObservableObject {
         state.showCancelConfirm = false; cancelRequested = true; setTransfer(.canceling)
         DiagLog.log("receive cancel confirmed")
         receiveTask?.cancel()
+        source.cancel()
     }
     /// Accept from the UI: runs `accept()` in a task we keep, so Cancel can end it (Codex plan review P1-6).
-    func startAccept() { receiveTask = Task { await accept() } }
+    func startAccept() {
+        guard receiveTask == nil, !hasStarted, !cancelRequested else { return }
+        receiveTask = Task { await accept() }
+    }
     /// True while a transfer is under way (Cancel shown, back asks to cancel).
     var isActive: Bool {
         switch state.transfer {
@@ -107,9 +116,15 @@ final class ReceiveCoordinator: ObservableObject {
     }
     private var receiveTask: Task<Void, Never>?
 
-    /// Accept the offer and consume the byte source to completion (or failure). Missing storage is
-    /// a checked precondition, not a transfer attempt: no source event is consumed and success is impossible.
+    /// Purpose: owns exactly one receive attempt and its terminal cleanup, including consumer-side failures.
+    /// Invocation: Accept via startAccept; tests can await the same entry point directly.
+    /// Contract: missing storage consumes no events; every exit closes the source. Manifest failures stop
+    /// iteration before final OK, and cancellation cannot turn a validated DONE into a false success.
+    /// Verification: ReceiveReliabilityTests exercises single-use, storage failures and producer teardown.
     func accept() async {
+        guard !hasStarted, !cancelRequested else { return }
+        hasStarted = true
+        defer { source.cancel(); receiveTask = nil }
         state.offer = nil
         setTransfer(.connecting)
         DiagLog.log("receive accepted total=\(totalBytes)")
@@ -132,7 +147,13 @@ final class ReceiveCoordinator: ObservableObject {
             DiagLog.flush()
         }
         do {
-            for try await ev in source.events() { try handle(ev) }
+            for try await ev in source.events() {
+                try Task.checkCancellation()
+                if cancelRequested { throw ReceiveError.cancelled }
+                try await handle(ev)
+            }
+            try Task.checkCancellation()
+            if cancelRequested { throw ReceiveError.cancelled }
             doneSeen = doneValidated
             if doneSeen { setTransfer(.done) }
         } catch {
@@ -140,7 +161,12 @@ final class ReceiveCoordinator: ObservableObject {
         }
     }
 
-    private func handle(_ ev: ReceiveEvent) throws {
+    /// Purpose: validates ordered events and commits each file plus its handoff manifest off-main.
+    /// Invocation: the single accept loop awaits handling before requesting another network event.
+    /// Contract: no read-ahead; committed bytes survive failure, and DONE is valid only after the final
+    /// manifest write and cancellation check. Cancellation during a file commit waits for that commit.
+    /// Verification: storage failure, acknowledgment ordering and off-main writer regression tests.
+    private func handle(_ ev: ReceiveEvent) async throws {
         switch ev {
         case .hello:
             break   // summary is already in the offer
@@ -164,27 +190,41 @@ final class ReceiveCoordinator: ObservableObject {
         case .fileEnd:
             guard let m = currentMeta else { throw ReceiveError.endWithoutStart }
             guard currentReceived == m.size else { writer?.discard(); writer = nil; throw ReceiveError.truncated }
-            let existing = store?.existingNames(session: sessionID) ?? Set(committed.map { $0.name })
-            let name = try writer?.commit(suggestedName: m.name, existing: existing)
-                ?? AppGroupStore.sanitize(m.name, existing: existing)
+            // Publish the file and manifest from snapshots on the serial storage queue. Cancellation
+            // may close the socket while this is running, but cannot interrupt a completed-file commit.
+            let store = self.store, sessionID = self.sessionID, senderName = self.senderName
+            let fileWriter = writer, priorFiles = committed
+            let name = try await ReceiveStorageIO.perform {
+                let existing = store?.existingNames(session: sessionID) ?? Set(priorFiles.map { $0.name })
+                let name = try fileWriter?.commit(suggestedName: m.name, existing: existing)
+                    ?? AppGroupStore.sanitize(m.name, existing: existing)
+                let files = priorFiles + [ReceivedFileMeta(name: name, mime: m.mime, size: m.size, index: m.index)]
+                try store?.writeManifest(session: sessionID,
+                                         ReceiveManifest(sender: senderName, date: Date(), files: files))
+                return name
+            }
             writer = nil
             committed.append(ReceivedFileMeta(name: name, mime: m.mime, size: m.size, index: m.index))
             currentMeta = nil
-            try? writeManifest()
             DiagLog.log("file committed index=\(m.index) size=\(m.size)")
-            updateProgress()
+            if !cancelRequested { updateProgress() }
         case .done:
+            guard currentMeta == nil else { throw ReceiveError.truncated }
             guard committed.count == (expectedCount ?? committed.count) else { throw ReceiveError.doneCountMismatch }
             if offeredCount > 0 { guard committed.count == offeredCount else { throw ReceiveError.doneCountMismatch } }
             if totalBytes > 0 { guard receivedBytes == totalBytes else { throw ReceiveError.truncated } }
+            try await writeManifest()
+            try Task.checkCancellation()
+            if cancelRequested { throw ReceiveError.cancelled }
             doneValidated = true
         }
     }
 
-    private func writeManifest() throws {
+    private func writeManifest() async throws {
         guard let store = store else { return }
-        try store.writeManifest(session: sessionID,
-                                ReceiveManifest(sender: senderName, date: Date(), files: committed))
+        let sessionID = self.sessionID
+        let manifest = ReceiveManifest(sender: senderName, date: Date(), files: committed)
+        try await ReceiveStorageIO.perform { try store.writeManifest(session: sessionID, manifest) }
     }
     private func updateProgress() {
         let pct = totalBytes > 0 ? Int((Double(receivedBytes) / Double(totalBytes) * 100).rounded()) : 0

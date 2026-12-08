@@ -30,6 +30,16 @@ protocol ReceiveByteSource {
     /// Async stream of `ReceiveEvent`. Throwing/ending WITHOUT a `.done` means the transfer aborted
     /// (the coordinator discards any file in flight — no partial under a real name).
     func events() -> AsyncThrowingStream<ReceiveEvent, Error>
+    /// Purpose: explicitly ends producer resources even when the consumer throws outside next().
+    /// Invocation: ReceiveCoordinator's terminal cleanup and confirmed Cancel action.
+    /// Contract: idempotent, synchronous on the main actor; does not delete committed files.
+    /// Verification: tracking sources test completion, validation failure and cancellation teardown.
+    func cancel()
+}
+
+extension ReceiveByteSource {
+    // In-memory and unavailable sources own no external resources.
+    func cancel() {}
 }
 
 enum ReceiveByteSourceError: Error, Equatable {

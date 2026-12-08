@@ -9,12 +9,24 @@ import Network
 /// 64 KiB chunks, sends final OK only after DONE, and cancels all network state on termination.
 /// Verification: source/static only on this host; Xcode compile and signed-device transfer are unverified.
 ///
-struct NetworkReceiveByteSource: ReceiveByteSource {
+@MainActor
+final class NetworkReceiveByteSource: ReceiveByteSource {
     let invocation: Invocation
     let connectionProviderFactory: () -> SendConnectionProvider
+    private var run: V0ReceiveRun?
+    private var cancelled = false
+
+    init(invocation: Invocation, connectionProviderFactory: @escaping () -> SendConnectionProvider) {
+        self.invocation = invocation
+        self.connectionProviderFactory = connectionProviderFactory
+    }
 
     func events() -> AsyncThrowingStream<ReceiveEvent, Error> {
+        guard !cancelled, run == nil else {
+            return AsyncThrowingStream { $0.finish(throwing: CancellationError()) }
+        }
         let run = V0ReceiveRun(invocation: invocation, provider: connectionProviderFactory())
+        self.run = run
         return AsyncThrowingStream(unfolding: {
             try await withTaskCancellationHandler {
                 try await run.nextEvent()
@@ -22,6 +34,17 @@ struct NetworkReceiveByteSource: ReceiveByteSource {
                 Task { @MainActor in run.cancel() }
             }
         })
+    }
+
+    /// Purpose: closes the producer on consumer-side errors as well as network errors.
+    /// Invocation: ReceiveCoordinator's explicit terminal cleanup and confirmed cancel.
+    /// Contract: single-use source; repeated teardown is harmless and preserves received files.
+    /// Verification: coordinator tracking-source and receive completion regressions.
+    func cancel() {
+        guard !cancelled else { return }
+        cancelled = true
+        run?.cancel()
+        run = nil
     }
 }
 
@@ -57,6 +80,11 @@ private struct V0WireMeta: Decodable {
 
 @MainActor
 private final class V0ReceiveRun {
+    // Purpose: owns one connection and only the hotspot configuration this attempt successfully joined.
+    // Invocation: the source's pull iterator and explicit cancel route.
+    // Contract: all terminal paths cancel the provider once, close any socket, and remove an owned join;
+    // a late join/acquire callback is rechecked before it can begin more network work.
+    // Verification: existing simulator peer scenarios plus coordinator cancellation regressions.
     private enum Phase {
         case idle, metadata, bytes(IncomingFileMeta, Int64), fileEnd, acknowledgeDone, finished
     }
@@ -64,6 +92,9 @@ private final class V0ReceiveRun {
     private let provider: SendConnectionProvider
     private var connection: NWConnection?
     private var phase: Phase = .idle
+    private var cancelled = false
+    private var providerCancelled = false
+    private var joinedHotspot = false
 
     init(invocation: Invocation, provider: SendConnectionProvider) {
         self.invocation = invocation
@@ -78,12 +109,16 @@ private final class V0ReceiveRun {
     }
 
     private func step() async throws -> ReceiveEvent? {
+        try checkActive()
         switch phase {
         case .idle:
             guard invocation.mode == .send else { throw NetworkReceiveError.malformedMetadata }
             try await HotspotJoiner.join(ssid: invocation.ssid, pass: invocation.pass)
+            joinedHotspot = true
+            try checkActive()
             let connection = try await provider.acquire()
             self.connection = connection
+            try checkActive()
             try await Self.start(connection)
             try await Self.sendFrame(Data(("HI:" + invocation.code).utf8), on: connection)
             let helloReply = try await Self.readFrame(connection)
@@ -120,6 +155,7 @@ private final class V0ReceiveRun {
             // Android cannot see final OK before count/byte validation and atomic commits succeed.
             try await Self.sendFrame(Data("OK".utf8), on: connection)
             phase = .finished
+            cancel()
             return nil
         case .finished:
             cancel()
@@ -128,10 +164,19 @@ private final class V0ReceiveRun {
     }
 
     func cancel() {
-        provider.cancel()
+        cancelled = true
+        if !providerCancelled { provider.cancel(); providerCancelled = true }
         connection?.cancel()
         connection = nil
-        HotspotJoiner.remove(ssid: invocation.ssid)
+        if joinedHotspot {
+            HotspotJoiner.remove(ssid: invocation.ssid)
+            joinedHotspot = false
+        }
+    }
+
+    private func checkActive() throws {
+        try Task.checkCancellation()
+        if cancelled { throw CancellationError() }
     }
 
     private static func decodeMeta(_ data: Data) throws -> IncomingFileMeta {
@@ -145,15 +190,29 @@ private final class V0ReceiveRun {
                                 size: wire.size, index: wire.index, count: wire.count)
     }
 
+    /// Purpose: bounds establishment with the sender's existing 20-second settle window.
+    /// Invocation: after provider acquisition; the connection callback owns exactly one continuation.
+    /// Contract: deadline cancellation does not fabricate success; all later callbacks are ignored.
+    /// Verification: TransferDeadlineTests checks minimum windows and obsolete timer delivery.
     private static func start(_ connection: NWConnection) async throws {
+        let deadline = TransferDeadline(timeout: TransferDeadline.connectionTimeout)
+        deadline.arm { connection.cancel() }
+        defer { deadline.cancel() }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             let gate = ConnectionStartGate()
             connection.stateUpdateHandler = { state in
                 switch state {
-                case .ready: gate.resumeOnce { continuation.resume() }
-                case .failed(let error): gate.resumeOnce { continuation.resume(throwing: error) }
+                case .ready: gate.resumeOnce {
+                    connection.stateUpdateHandler = nil
+                    continuation.resume()
+                }
+                case .failed(let error): gate.resumeOnce {
+                    connection.stateUpdateHandler = nil
+                    continuation.resume(throwing: error)
+                }
                 case .cancelled:
                     gate.resumeOnce {
+                        connection.stateUpdateHandler = nil
                         continuation.resume(throwing: NetworkReceiveError.connection("cancelled"))
                     }
                 default: break
@@ -163,7 +222,14 @@ private final class V0ReceiveRun {
         }
     }
 
+    /// Purpose: prevents an uncompleted control write from retaining the receive attempt indefinitely.
+    /// Invocation: HELLO and final OK, with unchanged protocol-v0 framing.
+    /// Contract: a 30-second pending-write deadline closes the connection; completion cancels the timer.
+    /// Verification: shared deadline regression tests and the simulator's success/failure peer scenarios.
     private static func sendFrame(_ payload: Data, on connection: NWConnection) async throws {
+        let deadline = TransferDeadline(timeout: TransferDeadline.inactivityTimeout)
+        deadline.arm { connection.cancel() }
+        defer { deadline.cancel() }
         var data = Data()
         let length = UInt32(payload.count).bigEndian
         withUnsafeBytes(of: length) { data.append(contentsOf: $0) }
@@ -186,8 +252,20 @@ private final class V0ReceiveRun {
         return data.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
     }
 
+    /// Purpose: bounds receive inactivity while retaining exact-length, bounded-memory reads.
+    /// Invocation: header, reply, metadata and file-chunk reads.
+    /// Contract: each actual nonempty read grants the full protocol 30-second inactivity window;
+    /// operation completion invalidates even a timer already dequeued onto the main actor.
+    /// Verification: TransferDeadlineTests checks progress resets, cancellation and obsolete callbacks.
     private static func readExact(_ count: Int, from connection: NWConnection) async throws -> Data {
         if count == 0 { return Data() }
+        let deadline = TransferDeadline(timeout: TransferDeadline.inactivityTimeout)
+        let timedOut: @MainActor () -> Void = {
+            DiagLog.log("receive network inactivity timeout")
+            connection.cancel()
+        }
+        deadline.arm(timedOut)
+        defer { deadline.cancel() }
         var result = Data(); result.reserveCapacity(count)
         while result.count < count {
             let remaining = count - result.count
@@ -199,6 +277,7 @@ private final class V0ReceiveRun {
                 }
             }
             result.append(chunk)
+            deadline.arm(timedOut)
         }
         return result
     }
