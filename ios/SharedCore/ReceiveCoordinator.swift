@@ -170,7 +170,9 @@ final class ReceiveCoordinator: ObservableObject {
     }
     private func updateProgress() {
         let pct = totalBytes > 0 ? Int((Double(receivedBytes) / Double(totalBytes) * 100).rounded()) : 0
-        setTransfer(.receiving(percent: min(max(pct, 0), 100)))
+        // Cap at 99 like the send side: "100% received" must mean DONE was validated and the final OK
+        // sent (the `.done` state), never just "all bytes arrived" (Codex plan review P1-3).
+        setTransfer(.receiving(percent: min(max(pct, 0), 99)))
     }
     /// One producer for both the screen's `transfer` and the sender tile's ring (kept in sync).
     private func setTransfer(_ t: OShareTransferState) {

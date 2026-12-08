@@ -98,6 +98,7 @@ final class ClipSimTransferUITests: XCTestCase {
         let choose = app.buttons["Choose files"]
         if !waitFor(photos.firstMatch, 20, app) {
             log.append("picker did not auto-open")
+            XCTFail("picker did not open by itself")   // the send flow opens it on launch; fallback must not hide that
             guard waitFor(choose, 10, app) else {
                 shot("send-00-no-home"); dumpLabels(app, "no-home"); XCTFail("no picker and no home"); return
             }
@@ -107,9 +108,12 @@ final class ClipSimTransferUITests: XCTestCase {
         log.append("picker-photo-count=\(photos.count)")
         log.append("picker-photo-labels=\(photos.allElementsBoundByIndex.map { $0.label })")
         if photos.count == 0 { dumpLabels(app, "picker") }
+        XCTAssertGreaterThanOrEqual(photos.count, 2, "need 2 photos in the picker")
         let picks = min(2, photos.count)
-        for i in 0..<picks {          // newest (our seeded PNGs) are last in the grid
-            photos.element(boundBy: photos.count - 1 - i).tap()
+        // The grid is newest first (run 47936688761 labels: today's seeds, then the 2009-2018 samples),
+        // so our seeded photos are the first items.
+        for i in 0..<picks {
+            photos.element(boundBy: i).tap()
         }
         log.append("picked=\(picks)")
         shot("send-03-selected")

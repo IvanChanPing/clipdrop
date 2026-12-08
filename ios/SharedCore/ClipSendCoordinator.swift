@@ -21,6 +21,7 @@ import PhotosUI
 import UIKit
 import CoreTransferable
 import UniformTypeIdentifiers
+import CryptoKit
 
 @MainActor
 final class ClipSendCoordinator: ObservableObject {
@@ -220,7 +221,11 @@ final class ClipSendCoordinator: ObservableObject {
                 try await s.sendMeta(name: name, mime: file.mime, size: file.size, index: i, count: staged.count)
                 let handle = try FileHandle(forReadingFrom: file.url)
                 defer { try? handle.close() }
+                // SHA-256 of exactly the bytes put on the wire (the picker's export, not the library
+                // original), so a test can prove the receiver stored them byte-for-byte.
+                var digest = SHA256()
                 while let chunk = try handle.read(upToCount: 64 * 1024), !chunk.isEmpty {
+                    digest.update(data: chunk)
                     try await s.sendRaw(chunk)
                     sentBytes += Int64(chunk.count)
                     // C6: sentBytes counts bytes NWConnection accepted (.contentProcessed), NOT bytes the
@@ -229,7 +234,8 @@ final class ClipSendCoordinator: ObservableObject {
                     let pct = totalBytes > 0 ? Int((Double(sentBytes) / Double(totalBytes) * 100).rounded()) : 99
                     setTile(.receiving(percent: min(pct, 99)))
                 }
-                DiagLog.log("file sent index=\(i) size=\(file.size)")
+                let hex = digest.finalize().map { String(format: "%02x", $0) }.joined()
+                DiagLog.log("file sent index=\(i) size=\(file.size) sha256=\(hex)")
             }
             try await s.finish()
             DiagLog.log("done ok sent=\(staged.count) skipped=\(skipped)")

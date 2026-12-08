@@ -157,6 +157,10 @@ def session_android_sends(sock: socket.socket, code: str, paths: list, behavior:
         sock.sendall(data)
         sent.append({"name": meta["name"], "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
         log(f"sent {meta['name']} {len(data)}B")
+    if behavior == "nodone":
+        # Every byte arrives but DONE never does: the clip must NOT show completion (Codex plan review P1-3).
+        log("NODONE: all files sent, closing without DONE")
+        return {"hello": "ok", "sent": sent, "withheld_done": True}
     sock.sendall(b"\x00\x00\x00\x00")  # DONE
     final = rr.recv_frame(sock)
     log(f"final reply {final!r}")
@@ -271,9 +275,10 @@ def main() -> None:
     sv.add_argument("--url-file", required=True)
     sv.add_argument("--result", required=True)
     sv.add_argument("--timeout", type=float, default=300)
-    sv.add_argument("--behavior", default="normal", choices=["normal", "decline", "badcode", "badauth", "drop"],
+    sv.add_argument("--behavior", default="normal", choices=["normal", "decline", "badcode", "badauth", "drop", "nodone"],
                     help="normal | decline (recv: ERR:declined) | badcode (ERR:badcode) | "
-                         "badauth (bootstrap always 403) | drop (send: close mid-file)")
+                         "badauth (bootstrap always 403) | drop (send: close mid-file) | "
+                         "nodone (send: all bytes, then close without DONE)")
     sv.add_argument("--consent-delay", type=float, default=2.0,
                     help="seconds the Android 'recipient' takes to accept before the HELLO OK")
     args = ap.parse_args()

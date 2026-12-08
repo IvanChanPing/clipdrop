@@ -7,6 +7,12 @@ cd "$(dirname "$0")/../.."
 JSON=$1; OUT=${2:-tools/simpeer/simpeer.jar}
 SRC=android/src/main/java/com/clipdrop
 FILES=$(ls $SRC/proto/*.kt | grep -v MediaStoreSink.kt)   # MediaStoreSink is the only android.* file
-"${KOTLINC:-kotlinc}" -cp "$JSON" -include-runtime -d "$OUT" $FILES $SRC/host/InvocationUrl.kt \
-  $SRC/host/ReverseBootstrapServer.kt tools/simpeer/SimPeerHarness.kt 2>&1 | grep -v "^warning" || true
-[ -s "$OUT" ] && echo "built $OUT"
+rm -f "$OUT"   # a failed compile must not leave an old jar behind
+LOG=$(mktemp)
+if ! "${KOTLINC:-kotlinc}" -cp "$JSON" -include-runtime -d "$OUT" $FILES $SRC/host/InvocationUrl.kt \
+  $SRC/host/ReverseBootstrapServer.kt tools/simpeer/SimPeerHarness.kt > "$LOG" 2>&1; then
+  cat "$LOG"; echo "kotlinc FAILED"; exit 1
+fi
+grep -v "^warning" "$LOG" || true
+[ -s "$OUT" ] || { echo "no jar produced"; exit 1; }
+echo "built $OUT"

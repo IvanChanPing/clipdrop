@@ -61,6 +61,11 @@ jobs:
         run: |
           set +e   # a failing scenario must be recorded, not abort the step; Verify outcomes is the gate
           : > out/scenarios.txt
+          # Per-scenario evidence: the clip's own log lines and the App Group inbox sessions before/after,
+          # so each check reads only what THAT scenario produced (Codex plan review P1-4).
+          grp() { xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>/dev/null | grep -m1 "group.com.example.clipdrop" | awk '{print $2}'; }
+          snap() { local g; g=$(grp); if [ -n "$g" ] && [ -d "$g/Inbox" ]; then ls -1 "$g/Inbox" > "out/$1.txt"; else : > "out/$1.txt"; fi; }
+          cliplog() { xcrun simctl spawn "$UDID" log show --start "$2" --style compact --predicate 'eventMessage CONTAINS "ClipDrop "' > "out/$1-clip.log" 2>&1 || true; }
           scen() {  # name peer-mode behaviour test expect
             local name=$1 mode=$2 beh=$3 test=$4 expect=$5 extra=()
             [ "$mode" = send ] && extra=(--send-files out/to-iphone/*)
@@ -70,12 +75,14 @@ jobs:
             local pid=$!
             for i in $(seq 1 50); do [ -s "out/$name-url.txt" ] && break; sleep 0.2; done
             python3 -c 'import sys,urllib.parse as u; q=dict(u.parse_qsl(u.urlsplit(open(sys.argv[1]).read()).query)); print("::add-mask::"+q["bt"]); print("::add-mask::"+q["pass"])' "out/$name-url.txt"
+            local t0; t0=$(date '+%Y-%m-%d %H:%M:%S'); snap "$name-inbox-before"
             (cd ios && TEST_RUNNER_CLIPDROP_SIM_URL="$(cat "../out/$name-url.txt")" TEST_RUNNER_EXPECT="$expect" \
               xcodebuild test-without-building -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd \
               -resultBundlePath "../out/$name.xcresult" \
               -only-testing:"ClipDropClipUITests/ClipSimTransferUITests/$test" $SIGN > "../out/$name-test.log" 2>&1)
             local rc=$?
+            cliplog "$name" "$t0"; snap "$name-inbox-after"
             kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
             echo "$name rc=$rc expect=$expect" | tee -a out/scenarios.txt
             grep -E "SIMX|error:|Test Case" "out/$name-test.log" | cut -c1-400 || true
@@ -90,12 +97,14 @@ jobs:
             local pid=$!
             for i in $(seq 1 100); do [ -s "out/$name-url.txt" ] && break; sleep 0.2; done
             python3 -c 'import sys,urllib.parse as u; q=dict(u.parse_qsl(u.urlsplit(open(sys.argv[1]).read()).query)); print("::add-mask::"+q["bt"]); print("::add-mask::"+q["pass"])' "out/$name-url.txt"
+            local t0; t0=$(date '+%Y-%m-%d %H:%M:%S'); snap "$name-inbox-before"
             (cd ios && TEST_RUNNER_CLIPDROP_SIM_URL="$(cat "../out/$name-url.txt")" TEST_RUNNER_EXPECT="$expect" \
               xcodebuild test-without-building -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd \
               -resultBundlePath "../out/$name.xcresult" \
               -only-testing:"ClipDropClipUITests/ClipSimTransferUITests/$test" $SIGN > "../out/$name-test.log" 2>&1)
             local rc=$?
+            cliplog "$name" "$t0"; snap "$name-inbox-after"
             for i in $(seq 1 50); do [ -s "out/$name-result.json" ] && break; sleep 0.2; done
             kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
             echo "$name rc=$rc expect=$expect" | tee -a out/scenarios.txt
@@ -107,6 +116,7 @@ jobs:
           scen send-badcode   recv badcode testSendToFakeAndroid      failed
           scen send-badauth   recv badauth testSendToFakeAndroid      failed
           scen recv-drop      send drop    testReceiveFromFakeAndroid failed
+          scen recv-nodone    send nodone  testReceiveFromFakeAndroid failed
           rscen real-send-ok       recv normal  testSendToFakeAndroid      done
           rscen real-recv-ok       send normal  testReceiveFromFakeAndroid done
           rscen real-send-declined recv decline testSendToFakeAndroid      failed
@@ -136,43 +146,68 @@ jobs:
         shell: bash   # = -eo pipefail; the default bash -e lets `| tee` hide the gate's exit 1 (bd0fd12 passed with VERDICT FAIL)
         run: |
           G=$(xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>/dev/null | grep -m1 "group.com.example.clipdrop" | awk '{print $2}')
-          M=~/Library/Developer/CoreSimulator/Devices/$UDID/data/Media
-          python3 - "$G" "$M" <<'EOF' | tee out/verdict.txt
-          import hashlib, json, os, sys
+          python3 - "$G" <<'EOF' | tee out/verdict.txt
+          import hashlib, json, os, re, sys
           group = sys.argv[1] if len(sys.argv) > 1 else ""
+          inbox_root = os.path.join(group, "Inbox")
           def sha(p):
               return hashlib.sha256(open(p, "rb").read()).hexdigest()
           def res(n):
               try: return json.load(open(f"out/{n}-result.json"))
               except Exception as e: return {"error": f"no result: {e}"}
-          rcs = dict(l.split()[0:2] for l in open("out/scenarios.txt")) if os.path.exists("out/scenarios.txt") else {}
+          def lines(p):
+              return [l.strip() for l in open(p)] if os.path.exists(p) else []
+          def clip_sent(n):  # sha256 of the bytes the clip put on the wire, by file index
+              d = {}
+              for l in lines(f"out/{n}-clip.log"):
+                  m = re.search(r"file sent index=(\d+) size=(\d+) sha256=([0-9a-f]{64})", l)
+                  if m: d[int(m[1])] = m[3]
+              return [d[k] for k in sorted(d)]
+          def new_sessions(n):
+              before = set(lines(f"out/{n}-inbox-before.txt"))
+              return [x for x in lines(f"out/{n}-inbox-after.txt") if x and x not in before]
+          def session_files(sid):
+              fd = os.path.join(inbox_root, sid, "files")
+              names = sorted(os.listdir(fd)) if os.path.isdir(fd) else []
+              real = [f for f in names if not f.startswith(".tmp-")]
+              return fd, real, [f for f in names if f.startswith(".tmp-")]
+          rcs = dict(l.split()[0:2] for l in lines("out/scenarios.txt") if l)
           seeds = {sha(os.path.join("out/seed", f)) for f in os.listdir("out/seed")}
-          # Every original in the Simulator photo library (built-in samples + our seeds): the picker may offer either.
-          library = set(seeds)
-          media = sys.argv[2] if len(sys.argv) > 2 else ""
-          if media and os.path.isdir(media):
-              for root, _, files in os.walk(media):
-                  for f in files:
-                      p = os.path.join(root, f)
-                      if os.path.isfile(p) and os.path.getsize(p) > 1000: library.add(sha(p))
-          print(f"library originals hashed: {len(library)}")
-          inbox = set()
-          if group and os.path.isdir(group):
-              for root, _, files in os.walk(group):
-                  inbox |= {sha(os.path.join(root, f)) for f in files}
           fails = []
           def check(cond, msg):
               print(("PASS " if cond else "FAIL ") + msg)
               if not cond: fails.append(msg)
-          for n in ["send-ok", "recv-ok", "send-declined", "send-badcode", "send-badauth", "recv-drop",
+          for n in ["send-ok", "recv-ok", "send-declined", "send-badcode", "send-badauth", "recv-drop", "recv-nodone",
                     "real-send-ok", "real-recv-ok", "real-send-declined"]:
               check(rcs.get(n) == "rc=0", f"{n}: clip-side test asserted the expected outcome ({rcs.get(n)})")
-          s = (res("send-ok").get("session") or {})
-          got = [f["sha256"] for f in s.get("received", [])]
-          check(len(got) == 2 and all(h in library for h in got), f"send-ok: Android got 2 files, each byte-identical to a photo-library original ({len(got)}, {sum(h in seeds for h in got)} were our seeds)")
-          r = (res("recv-ok").get("session") or {})
-          sent = [f["sha256"] for f in r.get("sent", [])]
-          check(r.get("final_reply") == "OK" and sent and all(h in inbox for h in sent), f"recv-ok: clip said OK and all {len(sent)} sent files are in the App Group inbox")
+          # SEND: what the Android stored == exactly what the clip sent (same multiset of SHA-256), 2 files.
+          for n, got in [("send-ok", [f["sha256"] for f in (res("send-ok").get("session") or {}).get("received", [])]),
+                         ("real-send-ok", [f["sha256"] for f in res("real-send-ok").get("received", [])])]:
+              sent = clip_sent(n)
+              check(len(sent) == 2 and sorted(got) == sorted(sent),
+                    f"{n}: Android stored the clip's 2 sent files byte-for-byte (clip sent {len(sent)}, Android got {len(got)}, {sum(h in seeds for h in sent)} identical to our seeded PNGs)")
+          if res("real-send-ok").get("ok") is not True: check(False, "real-send-ok: real Android code reported ok")
+          # RECEIVE: exactly one new inbox session holding exactly the sent files + a manifest that matches.
+          def recv_check(n, sent):
+              ns = new_sessions(n)
+              check(len(ns) == 1, f"{n}: exactly one new inbox session ({len(ns)})")
+              if len(ns) != 1: return
+              fd, real, tmp = session_files(ns[0])
+              got = sorted(sha(os.path.join(fd, f)) for f in real)
+              check(got == sorted(sent) and not tmp, f"{n}: inbox files == the {len(sent)} sent files exactly, no temp files ({len(real)} files, {len(tmp)} temp)")
+              try:
+                  man = json.load(open(os.path.join(inbox_root, ns[0], "manifest.json")))
+                  mf = man.get("files", [])
+                  ok = sorted(f["name"] for f in mf) == real and all(os.path.getsize(os.path.join(fd, f["name"])) == f["size"] for f in mf)
+              except Exception as e:
+                  ok = False; print(f"   manifest: {e}")
+              check(ok, f"{n}: manifest.json lists exactly those files with matching sizes")
+          r = res("recv-ok").get("session") or {}
+          check(r.get("final_reply") == "OK", "recv-ok: clip sent the final OK")
+          recv_check("recv-ok", [f["sha256"] for f in r.get("sent", [])])
+          rr = res("real-recv-ok")
+          check(rr.get("ok") is True, "real-recv-ok: real Android code reported ok")
+          recv_check("real-recv-ok", [f["sha256"] for f in rr.get("sent", [])])
           for n, want in [("send-declined", "declined"), ("send-badcode", "badcode")]:
               d = res(n).get("session") or {}
               check(d.get("rejected_hello") is True and not d.get("received"), f"{n}: Android refused ({want}) and received nothing")
@@ -180,11 +215,13 @@ jobs:
           check(b.get("session") is None and all(q.get("status") == 403 for q in b.get("requests", [])) and b.get("requests"), "send-badauth: every bootstrap got 403, no session")
           dr = res("recv-drop").get("session") or {}
           check("dropped_after" in dr, "recv-drop: Android dropped mid-file")
-          # Real Android Kotlin peer (SimPeerHarness result JSON: ok/files/error/received/sent).
-          rs = res("real-send-ok"); rgot = [f["sha256"] for f in rs.get("received", [])]
-          check(rs.get("ok") is True and len(rgot) == 2 and all(h in library for h in rgot), f"real-send-ok: real Android code saved 2 photo-library originals ({len(rgot)})")
-          rr = res("real-recv-ok"); rsent = [f["sha256"] for f in rr.get("sent", [])]
-          check(rr.get("ok") is True and rsent and all(h in inbox for h in rsent), f"real-recv-ok: real Android code sent {len(rsent)} files, all in the App Group inbox")
+          for n in ["recv-drop", "recv-nodone"]:
+              for sid in new_sessions(n):
+                  fd, real, tmp = session_files(sid)
+                  check(not tmp, f"{n}: no leftover temp file in session {sid[:8]} ({len(tmp)})")
+                  if n == "recv-drop": check(not real, f"{n}: the half-sent file was not published ({real})")
+          nd = res("recv-nodone").get("session") or {}
+          check(nd.get("withheld_done") is True and "final_reply" not in nd, "recv-nodone: Android withheld DONE and got no final OK")
           rd = res("real-send-declined")
           check(rd.get("ok") is False and rd.get("error") == "declined" and not rd.get("received"), f"real-send-declined: real Android code declined ({rd.get('error')}) and saved nothing")
           print(f"VERDICT {'FAIL' if fails else 'PASS'} ({len(fails)} failed)")
@@ -212,5 +249,7 @@ jobs:
           path: |
             out/*.log
             out/*.json
+            out/*.txt
+            out/*.xcresult
             out/shots
           if-no-files-found: warn
