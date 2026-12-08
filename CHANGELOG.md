@@ -4,6 +4,8 @@
 
 - Records the true final ClipDrop Xcode CI boundary: GitHub run 34709451268 passed at 32ff387de6547ba0bdedefd1e76a671e504e9cbb with generated metadata assertions, unsigned App Clip and parent plus embedded clip builds, 26 tests with 0 failures, and 14 screenshot upload with byte-identical payload hashes to the prior visually inspected set. Node20, launch configuration, and interface-orientation warnings are gone; only informational AppIntents metadata-skip lines remain. Android build, signed App Clip invocation, real NFC/hotspot transfer, and production AASA remain unverified.
 
+- 2026-12-08 17:55 Final test run: brought Codex reliability fixes into claude/appclip-sim-transfer; send tests wait 30 s (not 2 s) for the fake hotspot join; send UI test saves a screenshot + screen labels when the picker does not open by itself.
+
 - 2026-12-08 14:25 Harden ClipDrop transfer persistence, no-overwrite filenames, receive cleanup/deadlines and send cancellation; preserve production presentation; add 25 regressions and fail missing screenshot renders. Syntax and host protocol checks passed; Mac Swift/runtime/UI validation pending.
 
 ## 2026-09-12 — Final generated-metadata Xcode CI verification

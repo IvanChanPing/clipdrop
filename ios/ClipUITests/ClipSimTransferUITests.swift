@@ -103,6 +103,7 @@ final class ClipSimTransferUITests: XCTestCase {
         let choose = app.buttons["Choose files"]
         if !waitFor(photos.firstMatch, 20, app) {
             log.append("picker did not auto-open")
+            shot("send-01-no-picker"); dumpLabels(app, "no-picker")   // what was on screen instead (run 48061529667 had no picture)
             XCTFail("picker did not open by itself")   // the send flow opens it on launch; fallback must not hide that
             guard waitFor(choose, 10, app) else {
                 shot("send-00-no-home"); dumpLabels(app, "no-home"); XCTFail("no picker and no home"); return
