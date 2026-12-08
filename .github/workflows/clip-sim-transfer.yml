@@ -49,9 +49,12 @@ jobs:
       # The REAL Android protocol code (app's proto/* + InvocationUrl + ReverseBootstrapServer) as a JVM peer.
       - name: Build real Android peer (Kotlin)
         run: |
-          curl -sSL -o /tmp/kc.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.21/kotlin-compiler-2.1.21.zip
-          unzip -qo /tmp/kc.zip -d /tmp
-          curl -sSL -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          # -f: an HTTP error fails instead of saving the error page; retry, then check both archives are
+          # whole (run 47979343390 got a broken json.jar and kotlinc could not read it).
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/kc.zip https://github.com/JetBrains/kotlin/releases/download/v2.1.21/kotlin-compiler-2.1.21.zip
+          unzip -tq /tmp/kc.zip && unzip -qo /tmp/kc.zip -d /tmp
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          unzip -tq /tmp/json.jar && ls -l /tmp/json.jar
           java -version
           KOTLINC=/tmp/kotlinc/bin/kotlinc tools/simpeer/build.sh /tmp/json.jar /tmp/simpeer.jar
       # Every scenario = fake Android behaviour + the clip-side test + the outcome the test must assert.
