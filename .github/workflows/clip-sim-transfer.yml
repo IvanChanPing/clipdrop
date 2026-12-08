@@ -69,8 +69,8 @@ jobs:
           grp() { xcrun simctl get_app_container "$UDID" com.example.clipdrop.Clip groups 2>/dev/null | grep -m1 "group.com.example.clipdrop" | awk '{print $2}'; }
           snap() { local g; g=$(grp); if [ -n "$g" ] && [ -d "$g/Inbox" ]; then ls -1 "$g/Inbox" > "out/$1.txt"; else : > "out/$1.txt"; fi; }
           cliplog() { xcrun simctl spawn "$UDID" log show --start "$2" --style compact --predicate 'eventMessage CONTAINS "ClipDrop "' > "out/$1-clip.log" 2>&1 || true; }
-          scen() {  # name peer-mode behaviour test expect
-            local name=$1 mode=$2 beh=$3 test=$4 expect=$5 extra=()
+          scen() {  # name peer-mode behaviour test expect [offer-style]
+            local name=$1 mode=$2 beh=$3 test=$4 expect=$5 style=${6:-} extra=()
             [ "$mode" = send ] && extra=(--send-files out/to-iphone/*)
             python3 tools/fake_android_peer.py serve --ip "$PEER_IP" --mode "$mode" --behavior "$beh" \
               --out "out/$name-android-received" "${extra[@]}" --url-file "out/$name-url.txt" \
@@ -80,6 +80,7 @@ jobs:
             python3 -c 'import sys,urllib.parse as u; q=dict(u.parse_qsl(u.urlsplit(open(sys.argv[1]).read()).query)); print("::add-mask::"+q["bt"]); print("::add-mask::"+q["pass"])' "out/$name-url.txt"
             local t0; t0=$(date '+%Y-%m-%d %H:%M:%S'); snap "$name-inbox-before"
             (cd ios && TEST_RUNNER_CLIPDROP_SIM_URL="$(cat "../out/$name-url.txt")" TEST_RUNNER_EXPECT="$expect" \
+              TEST_RUNNER_OFFER_STYLE="$style" \
               xcodebuild test-without-building -project ClipDrop.xcodeproj -scheme ClipDropClipSim \
               -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath ../dd \
               -resultBundlePath "../out/$name.xcresult" \
@@ -120,6 +121,8 @@ jobs:
           scen send-badauth   recv badauth testSendToFakeAndroid      failed
           scen recv-drop      send drop    testReceiveFromFakeAndroid failed
           scen recv-nodone    send nodone  testReceiveFromFakeAndroid failed
+          scen recv-sheet     send normal  testReceiveFromFakeAndroid done   sheet
+          scen recv-banner    send normal  testReceiveFromFakeAndroid done   banner
           rscen real-send-ok       recv normal  testSendToFakeAndroid      done
           rscen real-recv-ok       send normal  testReceiveFromFakeAndroid done
           rscen real-send-declined recv decline testSendToFakeAndroid      failed
@@ -181,7 +184,7 @@ jobs:
               print(("PASS " if cond else "FAIL ") + msg)
               if not cond: fails.append(msg)
           for n in ["send-ok", "recv-ok", "send-declined", "send-badcode", "send-badauth", "recv-drop", "recv-nodone",
-                    "real-send-ok", "real-recv-ok", "real-send-declined"]:
+                    "recv-sheet", "recv-banner", "real-send-ok", "real-recv-ok", "real-send-declined"]:
               check(rcs.get(n) == "rc=0", f"{n}: clip-side test asserted the expected outcome ({rcs.get(n)})")
           # SEND: what the Android stored == exactly what the clip sent (same multiset of SHA-256), 2 files.
           for n, got in [("send-ok", [f["sha256"] for f in (res("send-ok").get("session") or {}).get("received", [])]),
@@ -208,6 +211,10 @@ jobs:
           r = res("recv-ok").get("session") or {}
           check(r.get("final_reply") == "OK", "recv-ok: clip sent the final OK")
           recv_check("recv-ok", [f["sha256"] for f in r.get("sent", [])])
+          for n in ["recv-sheet", "recv-banner"]:  # same receive, offer shown as bottom sheet / top banner
+              rs = res(n).get("session") or {}
+              check(rs.get("final_reply") == "OK", f"{n}: clip sent the final OK")
+              recv_check(n, [f["sha256"] for f in rs.get("sent", [])])
           rr = res("real-recv-ok")
           check(rr.get("ok") is True, "real-recv-ok: real Android code reported ok")
           recv_check("real-recv-ok", [f["sha256"] for f in rr.get("sent", [])])

@@ -53,6 +53,9 @@ public enum OShareStrings {
     /// panelTitle — the clip's own send/receive panel title (user choice 2026-12-07: "ClipDrop" wording,
     /// O+ panel layout kept). iosAppName above stays the verbatim decompile record.
     public static let panelTitle = "ClipDrop"
+    /// receiveBannerSubtitle — top-banner offer subtitle (COINED 2026-12-08, OShare card wording
+    /// `1 file from "OnePlus 15R"`): %1$s = count, %2$s = sender.
+    public static let receiveBannerSubtitle = "%1$s files from \"%2$s\""
     /// `ios_intro_title`
     public static let introTitle = "Share with iPhone"
     /// `ios_intro_content`

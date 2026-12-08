@@ -76,6 +76,11 @@ final class ClipSimTransferUITests: XCTestCase {
             XCTFail("no CLIPDROP_SIM_URL"); return app
         }
         app.launchEnvironment["_XCAppClipURL"] = url
+        // Which receive-offer style to show (popup / sheet / banner); the clip reads it in ReceiveRootView.
+        if let style = ProcessInfo.processInfo.environment["OFFER_STYLE"], !style.isEmpty {
+            app.launchEnvironment["CLIPDROP_OFFER_STYLE"] = style
+            log.append("offer-style=\(style)")
+        }
         app.launch()
         let noLink = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'No invocation received'")).firstMatch
         if noLink.waitForExistence(timeout: 8) {

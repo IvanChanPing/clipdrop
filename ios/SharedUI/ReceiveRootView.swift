@@ -30,8 +30,20 @@ struct ReceiveRootView: View {
         else { onClose() }
     }
 
+    /// Which offer style to show (popup / sheet / banner). For now only the Simulator test picks one,
+    /// through CLIPDROP_OFFER_STYLE (clip-sim-transfer.yml); everything else gets the popup.
+    private static var offerStyle: OShareReceiveScreen.OfferStyle {
+        #if targetEnvironment(simulator)
+        let raw = ProcessInfo.processInfo.environment["CLIPDROP_OFFER_STYLE"] ?? ""
+        return OShareReceiveScreen.OfferStyle(rawValue: raw) ?? .popup
+        #else
+        return .popup
+        #endif
+    }
+
     private var screen: some View {
         OShareReceiveScreen(state: coord.state,
+                            offerStyle: Self.offerStyle,
                             onBack: back,
                             onAccept: { coord.startAccept() },
                             onDecline: { coord.decline() },
