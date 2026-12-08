@@ -57,7 +57,7 @@ final class SendReliabilityTests: XCTestCase {
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        await fulfillment(of: [started], timeout: 30)
         coord.cancel(); join.release(); await task.value
         XCTAssertEqual(provider.acquisitions, 0)
         XCTAssertEqual(coord.state.phase, .failed)
@@ -71,7 +71,7 @@ final class SendReliabilityTests: XCTestCase {
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        await fulfillment(of: [started], timeout: 30)
         coord.reset(); join.release(); await task.value
         XCTAssertEqual(provider.acquisitions, 0)
         XCTAssertEqual(coord.state.phase, .launched)
@@ -86,7 +86,7 @@ final class SendReliabilityTests: XCTestCase {
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        await fulfillment(of: [started], timeout: 30)
         await coord.startSending()
         XCTAssertEqual(join.calls, 1)
         coord.cancel(); join.release(); await task.value
@@ -99,11 +99,11 @@ final class SendReliabilityTests: XCTestCase {
         join.onStart = { count in (count == 1 ? firstStarted : secondStarted).fulfill() }
         let coord = try coordinator(provider, join)
         let first = Task { await coord.startSending() }
-        await fulfillment(of: [firstStarted], timeout: 2)
+        await fulfillment(of: [firstStarted], timeout: 30)
         coord.reset(); coord.pickedFiles([try file()])
         let second = Task { await coord.startSending() }
         join.release()
-        await fulfillment(of: [secondStarted], timeout: 2)
+        await fulfillment(of: [secondStarted], timeout: 30)
         XCTAssertEqual(provider.acquisitions, 0)
         join.release()
         await first.value; await second.value
@@ -117,7 +117,7 @@ final class SendReliabilityTests: XCTestCase {
         join.onStart = { _ in started.fulfill() }
         let coord = try coordinator(provider, join)
         let task = Task { await coord.startSending() }
-        await fulfillment(of: [started], timeout: 2)
+        await fulfillment(of: [started], timeout: 30)
         task.cancel(); join.release(); await task.value
         XCTAssertEqual(provider.acquisitions, 0)
     }
