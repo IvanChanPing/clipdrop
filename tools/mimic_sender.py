@@ -42,6 +42,9 @@ CHUNK = 64 * 1024  # matches the Swift's 64 KB disk reads; invisible on the wire
 
 def send(host: str, port: int, code: str, files: list[str]) -> str:
     with socket.create_connection((host, port), timeout=30) as s:
+        # Wait as long as the real iPhone does for the HELLO reply (FileSender.helloReplyTimeout = 120 s; the
+        # Android consent window is 110 s). 30 s was shorter than a person tapping Accept (emulator 2026-12-09).
+        s.settimeout(130)
         send_frame(s, f"HI:{code}".encode())
         reply = recv_frame(s)
         if reply != b"OK":
