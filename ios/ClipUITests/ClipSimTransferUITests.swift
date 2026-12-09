@@ -162,21 +162,20 @@ final class ClipSimTransferUITests: XCTestCase {
         let save = app.buttons["recvSave"]
         guard waitFor(save, 10, app) else { shot("save-00-no-button"); XCTFail("no Save to Files button"); return }
         save.tap()
-        let saves = app.buttons.matching(NSPredicate(format: "label == 'Save'"))
-        func filesSave() -> XCUIElement? {
-            saves.allElementsBoundByIndex.first {
-                !$0.identifier.hasPrefix("recv") && !$0.identifier.hasPrefix("flowPill") && $0.isHittable
-            }
-        }
-        let end = Date().addingTimeInterval(20)
-        while Date() < end && filesSave() == nil { sleep(1) }
+        // One live query (no index snapshot: run 48224413449 failed reading element #1 while the Files screen
+        // slid in). Our own "Save"-labelled controls are excluded in the predicate itself.
+        let filesSave = app.buttons.matching(NSPredicate(format:
+            "label == 'Save' AND NOT (identifier BEGINSWITH 'recv') AND NOT (identifier BEGINSWITH 'flowPill')")).firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"),
+                                              object: filesSave)
+        let found = XCTWaiter().wait(for: [ready], timeout: 20) == .completed
         shot("save-01-files")
         dumpLabels(app, "files")
-        log.append("save buttons: " + saves.allElementsBoundByIndex
-            .map { "[\($0.identifier)] \($0.frame) hit=\($0.isHittable)" }.joined(separator: " | "))
-        guard let target = filesSave() else {
+        log.append("save Files Save found=\(found)")
+        guard found else {
             log.append("save result no Files Save button"); XCTFail("Files export screen did not show a Save button"); return
         }
+        let target = filesSave
         target.tap()
         log.append("tapped Files Save")
         let saved = app.descendants(matching: .any)["recvSaved"]
