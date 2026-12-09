@@ -4,11 +4,9 @@
 # 4) RECEIVE: fake Android pushes files to the clip (mode=send), clip saves to its App Group inbox
 # 5) checks file hashes on both sides, posts every log to the box collector, uploads screenshots.
 name: clip-sim-transfer
+# Started by hand only (user 2026-12-09: no scripted button taps on push).
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/appclip-sim-transfer]
-    paths: ['ios/**', 'tools/fake_android_peer.py', 'tools/reference_receiver.py', 'tools/simpeer/**', 'android/src/main/java/com/clipdrop/proto/**', 'android/src/main/java/com/clipdrop/host/**', '.github/workflows/clip-sim-transfer.yml']
 jobs:
   sim:
     runs-on: macos-15

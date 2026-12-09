@@ -3,11 +3,9 @@
 # every action comes from the box command file (trackers/static/simclip.txt) and is answered with clrc-<seq>.jpg/.txt.
 # Pattern from iosmaps-rea-macos sim-safari-remote.yml.
 name: clip-sim-remote
+# Started by hand only (user 2026-12-09): the session waits; every tap is chosen by hand from the screenshots.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/appclip-sim-transfer]
-    paths: ['.github/workflows/clip-sim-remote.yml', 'ios/ClipUITests/ClipRemoteTests.swift']
 jobs:
   sim:
     runs-on: macos-15
