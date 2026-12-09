@@ -242,6 +242,7 @@ class ClipDropHostController(context: Context) {
                 main.post { listener.onConsentRequest(gate, senderName ?: "?") }
                 return gate.awaitConsent(senderName, timeoutMs)
             }
+            override fun timedOut(): Boolean = gate.timedOut()
         }
         val events = object : ClipDropSession.Events {
             private var lastPct = -1

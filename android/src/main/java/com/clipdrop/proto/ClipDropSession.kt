@@ -44,15 +44,18 @@ class ClipDropSession(
 
         // CONSENT GATE — the HELLO OK is withheld until the recipient accepts (PROTOCOL.md, normative).
         if (!consent.awaitConsent(remote, ClipDropProtocol.CONSENT_TIMEOUT_MS)) {
-            FrameIO.writeFrame(out, ClipDropProtocol.ERR_DECLINED.toByteArray(Charsets.UTF_8))
-            events.onSessionResult(false, 0, "declined")
+            // Wire reply is ERR:declined for both (PROTOCOL.md); the local result tells them apart.
+            replyBestEffort(out, ClipDropProtocol.ERR_DECLINED)
+            events.onSessionResult(false, 0, if (consent.timedOut()) "timeout" else "declined")
             return false
         }
-        FrameIO.writeFrame(out, ClipDropProtocol.REPLY_OK.toByteArray(Charsets.UTF_8))
 
         var expectedCount: Int? = null
         var filesReceived = 0
         try {
+            // Inside the try (2026-12-09 emulator finding): if the iPhone already hung up, this or a later
+            // write/read fails and the session still ends with onSessionResult instead of escaping silently.
+            FrameIO.writeFrame(out, ClipDropProtocol.REPLY_OK.toByteArray(Charsets.UTF_8))
             while (true) {
                 val len = FrameIO.readLen(inp)
                 if (len == 0L) {   // DONE
@@ -80,18 +83,25 @@ class ClipDropSession(
                 }
             }
         } catch (e: ProtocolException) {
-            FrameIO.writeFrame(out, e.errReply.toByteArray(Charsets.UTF_8))
+            replyBestEffort(out, e.errReply)
             events.onSessionResult(false, filesReceived, e.message)
             return false
         } catch (e: Exception) {
-            FrameIO.writeFrame(out, ("ERR:" + e.javaClass.simpleName).toByteArray(Charsets.UTF_8))
-            events.onSessionResult(false, filesReceived, e.message)
+            replyBestEffort(out, "ERR:" + e.javaClass.simpleName)
+            events.onSessionResult(false, filesReceived, e.message ?: e.javaClass.simpleName)
             return false
         }
 
-        FrameIO.writeFrame(out, ClipDropProtocol.REPLY_OK.toByteArray(Charsets.UTF_8))
+        // Every file is already committed; a failed final OK (sender gone) does not undo the receive.
+        replyBestEffort(out, ClipDropProtocol.REPLY_OK)
         events.onSessionResult(true, filesReceived, null)
         return false
+    }
+
+    /** Error/final replies are a courtesy to a sender that may already be gone: a write to a closed peer can
+     *  throw (only from the second write on, JDK-4493377), and that must never skip onSessionResult. */
+    private fun replyBestEffort(out: OutputStream, reply: String) {
+        try { FrameIO.writeFrame(out, reply.toByteArray(Charsets.UTF_8)) } catch (_: Exception) {}
     }
 
     /** Stream exactly meta.size bytes from the socket to [out] in <=64 KiB chunks — never buffers a

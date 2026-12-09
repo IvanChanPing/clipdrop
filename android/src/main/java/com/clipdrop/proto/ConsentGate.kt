@@ -14,6 +14,10 @@ import java.util.concurrent.TimeUnit
 interface ConsentGate {
     /** BLOCKING; true = accepted, false = declined or timed out. */
     fun awaitConsent(senderName: String?, timeoutMs: Long): Boolean
+
+    /** True when the last [awaitConsent] returned false because nobody answered in time (not a Decline).
+     *  Only the local result label uses it ("timeout"); the wire reply stays ERR:declined (PROTOCOL.md). */
+    fun timedOut(): Boolean = false
 }
 
 /** Always accepts immediately — TEST ONLY. */
@@ -26,12 +30,16 @@ class AutoAcceptGate : ConsentGate {
 class LatchConsentGate : ConsentGate {
     private val latch = CountDownLatch(1)
     @Volatile private var accepted = false
+    @Volatile private var expired = false
 
     fun accept() { accepted = true; latch.countDown() }
     fun decline() { accepted = false; latch.countDown() }
 
     override fun awaitConsent(senderName: String?, timeoutMs: Long): Boolean {
         val decidedInTime = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        expired = !decidedInTime   // CountDownLatch.await: false = the waiting time elapsed first
         return decidedInTime && accepted
     }
+
+    override fun timedOut(): Boolean = expired
 }
