@@ -46,6 +46,43 @@ public class MainActivity extends Activity {
         ReceiveUi.openStagedOnce(this);
     }
 
+    /** QR start: show the armed link as a QR (the iPhone camera opens the clip) and start the network now. */
+    private void showReceiveQr() {
+        if (!com.clipdrop.host.ClipDropService.receiveByDefault(this)) {
+            android.widget.Toast.makeText(this, "Turn on Receive from iPhone first", android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        String url = com.clipdrop.host.ClipDropService.getArmedUrl();
+        if (url == null) {
+            android.widget.Toast.makeText(this, "Getting ready — try again in a moment", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        startService(new android.content.Intent(this, com.clipdrop.host.ClipDropService.class)
+                .setAction(com.clipdrop.host.ClipDropService.ACTION_SHOW_QR));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(24), dp(24), dp(24), dp(8));
+        android.widget.ImageView qr = new android.widget.ImageView(this);
+        qr.setImageBitmap(com.clipdrop.host.QrEncoder.INSTANCE.encode(url, dp(220)));
+        qr.setContentDescription("ClipDrop QR code");
+        box.addView(qr, new LinearLayout.LayoutParams(dp(220), dp(220)));
+        TextView title = new TextView(this);
+        title.setText("Scan with the iPhone camera");
+        title.setTextSize(18);
+        title.setGravity(android.view.Gravity.CENTER);
+        title.setPadding(0, dp(16), 0, 0);
+        box.addView(title);
+        TextView content = new TextView(this);
+        content.setText("ClipDrop opens on the iPhone and sends to this phone.");
+        content.setTextSize(14);
+        content.setTextColor(Color.GRAY);
+        content.setGravity(android.view.Gravity.CENTER);
+        content.setPadding(0, dp(8), 0, 0);
+        box.addView(content);
+        new android.app.AlertDialog.Builder(this).setView(box).setPositiveButton("Done", null).show();
+    }
+
     private void updateReceiveFromIphoneButton() {
         if (receiveFromIphoneButton != null) {
             receiveFromIphoneButton.setText(com.clipdrop.host.ClipDropService.receiveByDefault(this)
@@ -171,6 +208,25 @@ public class MainActivity extends Activity {
         else wifiOnTap.setChecked(true);
         wifiMode.setOnCheckedChangeListener((g, checkedId) ->
                 com.clipdrop.host.ClipDropService.setNetworkAlways(this, checkedId == wifiAlways.getId()));
+
+        // awareLine (Wi-Fi Aware piece 3, 2026-12-09) — small grey line under the Wi-Fi radios: Wi-Fi Aware is the
+        // main way when both phones have it (the iPhone decides at the start), Wi-Fi Direct is the fallback.
+        TextView awareLine = new TextView(this);
+        awareLine.setText(com.clipdrop.host.ClipAwareSupport.isSupported(this)
+                ? "Wi-Fi Aware is used first when the iPhone supports it; otherwise Wi-Fi Direct."
+                : "This phone can't use Wi-Fi Aware, so iPhone transfers use Wi-Fi Direct.");
+        awareLine.setTextSize(13);
+        awareLine.setTextColor(Color.GRAY);
+        root.addView(awareLine);
+
+        // showQrButton (QR start, 2026-12-09) — standard grey button "Show QR code": opens a dialog laid out like
+        // O+ Connect's ios_qr_dialog (QR image on top, title, one line below) with the same link as the NFC tag,
+        // and tells the service the QR is showing, which starts the Wi-Fi like a tap does.
+        android.widget.Button showQr = new android.widget.Button(this);
+        showQr.setText("Show QR code");
+        showQr.setOnClickListener(v -> showReceiveQr());
+        root.addView(showQr, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         android.widget.Button preview = new android.widget.Button(this);
         preview.setText("Preview send sheet");

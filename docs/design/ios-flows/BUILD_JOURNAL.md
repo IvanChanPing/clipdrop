@@ -32,7 +32,10 @@
   Aware, OnePlus 12 Aware off); piece 3 = settings text (small); QR start = QrEncoder.kt has NO callers, needs a screen
   (reuse rule -> O+ ios_qr_dialog.xml) + "showing QR starts the network"; Bluetooth B = backup only if option A (iPhone joins
   DIRECT-) fails on real phones; Android CredsBleServer.java exists, iOS CoreBluetooth would be new, Simulator has no BT.
-- NEXT: user OK to push 1e7b527+9cec627+9503e40 -> ios-build CI (label tests) + emulator re-check (permission paths,
+- 22:20 user: "get this done more quick" -> BUILT QR start (MainActivity showReceiveQr: O+ ios_qr_dialog layout, link =
+  ClipDropService.armedUrl, ACTION_SHOW_QR -> onTap()) + Aware piece 3 line (ClipAwareSupport.isSupported). lint 0, 50/50.
+  HELD (untestable here): Bluetooth B, Aware piece 2.
+- NEXT: user OK to push 1e7b527..HEAD -> ios-build CI (label tests) + emulator re-check (permission paths,
   receive still works); user decision on QR / Bluetooth B / Aware 2-3.
 - "Test as much as you can" pass 2026-12-09 19:30 (no phones): Android 46/46 JVM tests; lint 0 issues in changed files;
   Simulator hand session 48382763951 = send 2 photos + receive 3 files, hashes match both ways, gate logged Wi-Fi Direct.

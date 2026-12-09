@@ -88,6 +88,9 @@ class ClipDropService : Service() {
             ACTION_STOP, ACTION_DISARM -> { teardown(); return START_NOT_STICKY }
             ACTION_ARM -> { networkFailures = 0; armNow(); return START_STICKY }
             ACTION_REARM -> { rearmForSettingChange(); return START_STICKY }
+            // QR start (2026-12-09): the main screen is showing the armed link as a QR code. Scanning a QR can't tell
+            // this phone anything, so showing it counts as the tap: start the network now (DESIGN_FLOWS "Tap or QR").
+            ACTION_SHOW_QR -> { ClipLog.log("qr", "QR shown -> start network like a tap"); onTap(); return START_STICKY }
             ACTION_ACCEPT -> {
                 prompt?.accept() ?: run { pendingGate?.accept(); pendingGate = null; updateStatus("Receiving…") }
                 return START_STICKY
@@ -202,6 +205,7 @@ class ClipDropService : Service() {
         if (controller != null) { ClipLog.log("arm", "busy (session running), not re-arming"); return }
         val creds = ArmedCredentials.mint(Build.MODEL ?: "Android", aware = ClipAwareSupport.isSupported(this))
         armed = creds
+        armedUrl = creds.invocationUrl()
         SharedNdefHceService.setTapListener { main.post { onTap() } }
         SharedNdefHceService.publishClipDrop(this, creds.invocationUrl())
         val always = networkAlways(this)
@@ -408,6 +412,7 @@ class ClipDropService : Service() {
         SharedNdefHceService.clearClipDrop(this)
         SharedNdefHceService.setTapListener(null)
         armed = null
+        armedUrl = null
         try { controller?.stop() } catch (_: Exception) {}
         controller = null
         pendingGate = null
@@ -504,6 +509,10 @@ class ClipDropService : Service() {
         const val ACTION_ARM = "com.clipdrop.host.action.ARM"
         const val ACTION_DISARM = "com.clipdrop.host.action.DISARM"
         const val ACTION_REARM = "com.clipdrop.host.action.REARM"
+        const val ACTION_SHOW_QR = "com.clipdrop.host.action.SHOW_QR"
+        /** The link in the NFC tag right now (null when not armed) — the QR dialog shows the same link. */
+        @JvmStatic @Volatile var armedUrl: String? = null
+            private set
         private const val KEY_NETWORK_ALWAYS = "network_all_the_time"
         private const val MAX_NETWORK_FAILURES = 3
         private const val READY_ALWAYS_TEXT = "Ready — Wi-Fi on; hold an iPhone near this phone to receive"
