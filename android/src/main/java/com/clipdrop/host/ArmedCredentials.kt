@@ -27,15 +27,17 @@ class ArmedCredentials(
     val bootstrapSecret: String,
     val host: String,
     val deviceName: String,
+    /** Wi-Fi Aware with pairing is available: the tag carries aw=1 and the iPhone tries Aware first. */
+    val aware: Boolean = false,
 ) {
     /** The App Clip invocation URL written into the NFC tag (mode=recv: the iPhone sends). */
     fun invocationUrl(): String = InvocationUrl.build(
         ssid, passphrase, host, port, code, deviceName, mode = "recv",
         bootstrapPort = bootstrapPort, bootstrapAttempt = bootstrapAttempt,
-        bootstrapSecret = bootstrapSecret, sessionId = sessionId,
+        bootstrapSecret = bootstrapSecret, sessionId = sessionId, aware = aware,
     )
 
-    override fun toString(): String = "sid=$sessionId ssid=$ssid port=$port bp=$bootstrapPort host=$host"
+    override fun toString(): String = "sid=$sessionId ssid=$ssid port=$port bp=$bootstrapPort host=$host aw=$aware"
 
     companion object {
         const val GROUP_OWNER_IP = "192.168.49.1"
@@ -44,7 +46,7 @@ class ArmedCredentials(
         private const val PORT_MIN = 40000
         private const val PORT_SPAN = 20000
 
-        fun mint(deviceName: String, random: SecureRandom = SecureRandom()): ArmedCredentials {
+        fun mint(deviceName: String, random: SecureRandom = SecureRandom(), aware: Boolean = false): ArmedCredentials {
             val sid = ByteArray(8).also(random::nextBytes).joinToString("") { "%02x".format(it) }
             val port = PORT_MIN + random.nextInt(PORT_SPAN)
             var bootstrapPort = PORT_MIN + random.nextInt(PORT_SPAN)
@@ -61,6 +63,7 @@ class ArmedCredentials(
                 bootstrapSecret = secret,
                 host = GROUP_OWNER_IP,
                 deviceName = deviceName,
+                aware = aware,
             )
         }
 

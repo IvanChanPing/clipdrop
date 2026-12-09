@@ -75,4 +75,9 @@ class ArmedCredentialsTest {
         assertNotEquals(a.passphrase, b.passphrase)
         assertNotEquals(a.bootstrapSecret, b.bootstrapSecret)
     }
+
+    @Test fun wifiAwareFlagIsInTheTagOnlyWhenSupported() {
+        assertEquals("1", query(ArmedCredentials.mint("x", aware = true).invocationUrl())["aw"])
+        assertFalse(query(ArmedCredentials.mint("x").invocationUrl()).containsKey("aw"))
+    }
 }

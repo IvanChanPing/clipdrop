@@ -38,6 +38,8 @@ class ClipDropHostController(context: Context) {
     private var server: ClipDropServer? = null
     private var bootstrapServer: ReverseBootstrapServer? = null
     private var p2p: WiDiNetworkManager? = null
+    /** Wi-Fi Aware publisher (the main path) when the armed credentials say aware=true. */
+    private var aware: ClipAwareHost? = null
     @Volatile private var started = false
 
     /** All callbacks may arrive off the main thread; a UI listener must re-post. */
@@ -48,6 +50,8 @@ class ClipDropHostController(context: Context) {
         fun onFileDone(finalName: String) {}
         /** Receive progress 0..100 across all files (session thread; changes only). */
         fun onReceiveProgress(percent: Int) {}
+        /** Wi-Fi Aware first pairing: show this code on the phone; the iPhone user types it. Main thread. */
+        fun onAwarePin(pin: String) {}
         fun onSendProgress(name: String, sent: Long, total: Long) {}
         fun onSessionResult(ok: Boolean, filesSaved: Int, error: String?) {}
         fun onError(message: String) {}
@@ -167,45 +171,62 @@ class ClipDropHostController(context: Context) {
      * exactly that name + passphrase (2.4 GHz), then bind the direct listener and the App Clip reverse
      * bootstrap on the ports already in the URL, with the code/attempt/secret minted while idle.
      * [Listener.onHotspotUp] = network + listeners ready. Callbacks arrive on the main thread.
+     * 2026-12-09: the listeners bind FIRST (all interfaces), so they serve whichever link the iPhone uses: the Wi-Fi
+     * Aware link (ClipAwareHost, main path, when creds.aware) or the Wi-Fi Direct group (fallback). While Aware is
+     * running, a Wi-Fi Direct failure is only logged; without Aware it ends the session as before.
      */
     fun startArmed(creds: ArmedCredentials, listener: Listener) {
         if (started) return
         started = true
+        try {
+            val srv = ClipDropServer(port = creds.port, sessionFactory = { newSession(creds.code, listener) })
+            srv.start()
+            server = srv
+            val reverse = ReverseBootstrapServer(
+                creds.bootstrapAttempt,
+                creds.bootstrapSecret,
+                sessionFactory = { newSession(creds.code, listener) },
+                onError = listener::onError,
+            )
+            reverse.start(creds.bootstrapPort)
+            bootstrapServer = reverse
+            listener.onLog("listeners up port=${creds.port} bp=${creds.bootstrapPort}")
+        } catch (t: Throwable) {
+            listener.onError("listeners failed: ${t.message}")
+            return
+        }
+        if (creds.aware && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            val host = ClipAwareHost(appCtx, object : ClipAwareHost.Events {
+                override fun onLog(line: String) = listener.onLog(line)
+                override fun onPin(pin: String) = listener.onAwarePin(pin)
+                override fun onLinkUp() = listener.onLog("aware: link ready for the iPhone")
+            })
+            aware = host
+            host.start()
+        }
         listener.onLog("tap: createGroup $creds")
         val manager = WiDiNetworkManager(appCtx)
         p2p = manager
+        var groupReported = false
         try {
             manager.startWithCredentials(object : WiDiNetworkManager.Callback {
                 override fun onGroupReady(networkName: String?, passphrase: String?, groupOwnerIp: String?) {
-                    if (server != null) return   // CONNECTION_CHANGED repeats when a client joins
+                    if (groupReported) return   // CONNECTION_CHANGED repeats when a client joins
+                    groupReported = true
                     listener.onLog("group ready nameMatches=${networkName == creds.ssid} " +
                         "passMatches=${passphrase == creds.passphrase} goIp=$groupOwnerIp")
                     if (groupOwnerIp != ArmedCredentials.GROUP_OWNER_IP) {
                         listener.onLog("WARN group owner ip $groupOwnerIp != URL host ${creds.host}")
                     }
-                    try {
-                        val srv = ClipDropServer(port = creds.port, sessionFactory = { newSession(creds.code, listener) })
-                        srv.start()
-                        server = srv
-                        val reverse = ReverseBootstrapServer(
-                            creds.bootstrapAttempt,
-                            creds.bootstrapSecret,
-                            sessionFactory = { newSession(creds.code, listener) },
-                            onError = listener::onError,
-                        )
-                        reverse.start(creds.bootstrapPort)
-                        bootstrapServer = reverse
-                        listener.onLog("listeners up port=${creds.port} bp=${creds.bootstrapPort}")
-                        listener.onHotspotUp(creds.invocationUrl(), creds.ssid, creds.code, creds.port)
-                    } catch (t: Throwable) {
-                        listener.onError("listeners failed: ${t.message}")
-                    }
+                    listener.onHotspotUp(creds.invocationUrl(), creds.ssid, creds.code, creds.port)
                 }
                 override fun onGroupFailed(reason: String?) {
-                    listener.onError("wifi direct group failed: $reason")
+                    if (aware != null) listener.onLog("WARN Wi-Fi Direct fallback failed: $reason (Wi-Fi Aware still up)")
+                    else listener.onError("wifi direct group failed: $reason")
                 }
                 override fun onGroupLost() {
-                    listener.onError("wifi direct group ended")
+                    if (aware != null) listener.onLog("WARN Wi-Fi Direct fallback ended (Wi-Fi Aware still up)")
+                    else listener.onError("wifi direct group ended")
                 }
             }, creds.ssid, creds.passphrase, false)
         } catch (t: Throwable) {
@@ -245,6 +266,8 @@ class ClipDropHostController(context: Context) {
         try { reservation?.close() } catch (_: Exception) {}
         try { p2p?.stop() } catch (_: Exception) {}
         p2p = null
+        try { aware?.stop() } catch (_: Exception) {}
+        aware = null
         server = null
         bootstrapServer = null
         reservation = null

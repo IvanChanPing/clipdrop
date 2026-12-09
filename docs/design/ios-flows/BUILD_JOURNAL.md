@@ -1,19 +1,17 @@
 # Build journal — DESIGN_FLOWS.md spec (started 2026-12-09)
 
 ## CURRENT STATE / NEXT STEP
-- Order (user chose "all 3, in order"): 1) iPhone screens (done), 2) saving flow (clip part done, pushed 77080c3),
-  3) Android tap/connect (slice 1 = local 241e0ca; slice 2 = local commit after it, see the 2026-12-09 "on tap or all
-  the time" entry at the end). NOTHING from piece 3 is pushed yet — waiting on the user's OK.
-- Slice 2 (verified here: build OK, 36 JVM tests pass, APK at repo root, signer eeb79952...cf7): Wi-Fi setting
-  on-tap / all-the-time; receive prompt on Bridge Share's existing card/sheet via ClipDropReceiveController; real cancel.
-  Device behaviour UNVERIFIED (no phone).
-- Wi-Fi Aware: researched, NOT built (Apple managed entitlement + pairing UI + Android Aware pairing needed).
-- RULES: 3-stage web research receipt BEFORE EVERY change; never touch android/docs/PUBLIC_RELEASE_HEADSUP_JOURNAL.md;
-  commits authored IvanChanPing noreply, no Claude trailer (repo is public on GitHub); push only on the user's OK.
-- NEW (user 2026-12-09): Wi-Fi Aware = MAIN transport, Wi-Fi Direct = fallback. Plan + reuse inventory + setup list
-  in the last log entry. Nothing built for Aware yet.
-- NEXT: build Aware slice 1 (Android publish+pairing+PIN on the existing card+responder link; iOS DevicePicker+browser,
-  ported from aware-bridge AwareTransport) with fallback to the built Wi-Fi Direct path; push needs the user's OK.
+- Pushed to GitHub: through 1deaa0e (Android tap-to-receive, Wi-Fi setting, receive card, Aware plan).
+- LOCAL (not pushed): Wi-Fi Aware piece 1 — Android ClipAwareHost (+ tag aw=1, listeners-first startArmed, PIN
+  heads-up) built + 37 JVM tests pass; iOS ClipAware.swift (ClipAwareConnector: NWBrowser + WASubscriberBrowser
+  descriptor -> NWConnection -> unchanged FileSender), ClipAwarePairButton (DeviceDiscoveryUI DevicePicker), runSend
+  tries Aware first then hotspot, Invocation.awareAvailable, project.yml WiFiAwareServices + wifi-aware entitlement.
+  iOS compile-UNVERIFIED until CI runs (needs a push).
+- NEXT: user OK to push -> read ios-build + clip-sim runs (Simulator has no Aware, so existing tests must stay green);
+  then device test once the user has: paid Apple account + Wi-Fi Aware capability (app + clip), iPhone 12+ iOS 26,
+  Android 14+ with Aware pairing. Piece 2 = timing (Aware window vs Wi-Fi Direct start), piece 3 = settings text.
+- RULES: 3-search receipt before fixes; never touch android/docs/PUBLIC_RELEASE_HEADSUP_JOURNAL.md; commits authored
+  IvanChanPing noreply, no Claude trailer; push only on the user's OK; check API levels against the compileSdk jar.
 
 ## Log
 ### 2026-12-09 piece 1 — iPhone screens to the approved design
@@ -275,3 +273,15 @@ USER SETUP NEEDED: Apple Developer Program (paid) + Wi-Fi Aware capability on th
 Android 14+ phone with Wi-Fi Aware pairing (OnePlus 12 has Aware switched off -> it will always use Wi-Fi Direct).
 UNKNOWN still open: whether an App Clip may use WiFiAware/DeviceDiscoveryUI (not in Apple's "no functionality" list;
 no doc says yes) -> first device run of the clip answers it; the full app path does not depend on it.
+
+## 2026-12-09 — Wi-Fi Aware piece 1 built
+- Contracts read from Apple JSON docs: WASubscriberBrowser.makeDescriptor()/configureParameters(_:)/makeEndpoint(from:),
+  BrowserProvider.wifiAware(_:active:), WASubscriberBrowser.Devices.allPairedDevices/userSpecifiedDevices/matching,
+  DevicePicker.init(NWBrowser.Descriptor, onSelect:(NWEndpoint)->Void, label:, fallback:, parameters:),
+  NWEndpoint.wifiAware, NWParameters.wifiAware, WACapabilities.Feature.wifiAware, WAPairedDevice.name.
+- Android pairing signatures read with javap from the API 35 jar (compileSdk 35) AFTER a failed build: I first checked
+  the API 37 jar; AwarePairingConfig.Builder.setSupportedCipherSuites is API 36 -> compile error. Receipt: S1 api_diff/36
+  (added in 36; default NCS_PK_PASN_128), S2 Characteristics doc + api_diff/36 AwarePairingConfig (getSupportedCipherSuites
+  also 36), S3 AOSP AwarePairingConfig.java (Builder default mCipherSuites = PASN_128). Fix: drop the call.
+- Design choices: iPhone connects only to PAIRED Androids (Apple API); pairing via a small "Pair with Android" button
+  (only on Aware iPhones); Android shows the code as a heads-up; both run Aware next to Wi-Fi Direct (timing = piece 2).

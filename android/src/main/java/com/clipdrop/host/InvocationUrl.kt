@@ -39,6 +39,7 @@ object InvocationUrl {
         bootstrapAttempt: String? = null,
         bootstrapSecret: String? = null,
         sessionId: String? = null,   // tap-to-receive session id (piece 3); iOS parser ignores unknown keys
+        aware: Boolean = false,      // Wi-Fi Aware + pairing available here (2026-12-09) -> "aw=1", iPhone tries it first
     ): String {
         val sb = StringBuilder("https://$LINK_DOMAIN$PATH?")
         sb.append("ssid=").append(enc(ssid))
@@ -58,6 +59,7 @@ object InvocationUrl {
             sb.append("&bt=").append(enc(bootstrapSecret))
         }
         if (sessionId != null) sb.append("&sid=").append(enc(sessionId))
+        if (aware) sb.append("&aw=1")
         return sb.toString()
     }
 

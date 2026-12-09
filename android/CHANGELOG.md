@@ -16,6 +16,18 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop: Wi-Fi Aware as the main path (Wi-Fi Direct = fallback), first piece
+- New `ClipAwareHost` (API 34+): publishes `_clipdrop._tcp` with Wi-Fi Aware pairing (code shown on the phone, first
+  time only; cached + verified afterwards), then requests the Aware data link to the paired iPhone. Every step logs to
+  imelog/clipdrop-android.
+- Tag carries `aw=1` when `ClipAwareHost.isSupported` (Wi-Fi Aware + Aware pairing present). `startArmed` now binds the
+  listeners first, starts Aware, then the Wi-Fi Direct group; while Aware runs, a Wi-Fi Direct failure is only logged.
+- "Pair with iPhone" heads-up shows the 6-digit code (`notifyAwarePin`).
+- Build fix during the work: `AwarePairingConfig.Builder.setSupportedCipherSuites` is API 36 (compileSdk 35) -> not
+  called; the default suite is NCS_PK_PASN_128 (AOSP).
+- Built, 37 JVM tests pass. Device-UNVERIFIED: the data link is requested open; whether an iPhone accepts it needs a
+  real iPhone (iOS 26) + an Android with Aware pairing. OnePlus 12: Aware off -> Wi-Fi Direct only.
+
 ## [2026-12-09] ClipDrop: Wi-Fi "on tap or all the time" + receive prompt on the existing Bridge Share card
 - **Wi-Fi for iPhone transfers** (MainActivity, two radio rows under "Receive from iPhone"): "Start when an iPhone
   taps (saves battery)" (default, as before) or "Keep on all the time (connects faster, uses more battery)".

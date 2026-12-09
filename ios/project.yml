@@ -33,6 +33,9 @@ targets:
       # Contract: The parent launches without a storyboard and supports every multitasking orientation.
       # Verification: ios-build.yml asserts these generated keys before compiling.
       properties:
+        WiFiAwareServices:          # Wi-Fi Aware main path (2026-12-09); name = Android ClipAwareHost.SERVICE_NAME
+          _clipdrop._tcp:
+            Subscribable: {}
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -44,6 +47,7 @@ targets:
       properties:
         com.apple.developer.associated-domains: [applinks:example.com]
         com.apple.security.application-groups: [group.com.example.clipdrop]
+        com.apple.developer.wifi-aware: [Subscribe]   # needs the Wi-Fi Aware capability on the Apple account
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop
@@ -73,6 +77,9 @@ targets:
         NSAppClip:
           NSAppClipRequestEphemeralUserNotification: false
           NSAppClipRequestLocationConfirmation: false
+        WiFiAwareServices:          # Wi-Fi Aware main path (2026-12-09); name = Android ClipAwareHost.SERVICE_NAME
+          _clipdrop._tcp:
+            Subscribable: {}
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -86,6 +93,7 @@ targets:
         com.apple.developer.networking.HotspotConfiguration: true
         com.apple.developer.associated-domains: [appclips:example.com]
         com.apple.security.application-groups: [group.com.example.clipdrop]
+        com.apple.developer.wifi-aware: [Subscribe]   # needs the Wi-Fi Aware capability on the Apple account
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Clip
@@ -109,6 +117,9 @@ targets:
         NSAppClip:
           NSAppClipRequestEphemeralUserNotification: false
           NSAppClipRequestLocationConfirmation: false
+        WiFiAwareServices:          # Wi-Fi Aware main path (2026-12-09); name = Android ClipAwareHost.SERVICE_NAME
+          _clipdrop._tcp:
+            Subscribable: {}
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

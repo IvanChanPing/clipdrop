@@ -31,6 +31,9 @@ struct Invocation: Equatable, Hashable {
     /// App-Clip-only reverse rendezvous credentials. The normal installed app ignores these and
     /// keeps using the direct `host:port` connection.
     let reverseBootstrap: ReverseBootstrapParameters?
+    /// The Android can take Wi-Fi Aware (`aw=1`, set when it supports Aware pairing). The iPhone then tries a
+    /// paired Wi-Fi Aware connection first and joins the hotspot only as the fallback (2026-12-09).
+    let awareAvailable: Bool
 
     init?(url: URL) {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -52,6 +55,7 @@ struct Invocation: Equatable, Hashable {
             attemptHex: v("ba"),
             secretBase64URL: v("bt")
         )
+        self.awareAvailable = v("aw") == "1"
     }
 }
 

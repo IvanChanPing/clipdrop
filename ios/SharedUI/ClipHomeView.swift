@@ -85,6 +85,8 @@ struct ClipHomeView: View {
                     FlowCapsuleButton(title: OShareStrings.clipSend) { showPhotos = true }
                         .padding(.horizontal, 20).padding(.bottom, 28)
                 }
+                // awarePairButton — small "Pair with Android" link under the buttons (Wi-Fi Aware iPhones only).
+                if !coord.state.needsNewTap { ClipAwarePairButton() }
             }
         }
         .photosPicker(isPresented: $showPhotos, selection: $photoPicks, matching: .any(of: [.images, .videos]))

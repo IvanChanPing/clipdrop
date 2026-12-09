@@ -296,7 +296,54 @@ final class ClipSendCoordinator: ObservableObject {
         }
         guard attemptIsActive(attempt) else { return }
 
-        // Join the Android hotspot.
+        // Wi-Fi Aware FIRST (user 2026-12-09: Aware = main path, the Android's DIRECT- network = fallback). Only
+        // when the Android said it can (aw=1) and this iPhone supports it; connects only to an Android already
+        // PAIRED through Apple's device picker (ClipAwarePairButton). A miss or a failure falls through to the
+        // hotspot below; an Android that answered and said no (declined / bad code) does not.
+        var awareSender: FileSender?
+        if invocation.awareAvailable {
+            setTile(.connecting)
+            DiagLog.log("aware: trying Wi-Fi Aware first")
+            if let awareConnection = await ClipAwareConnector().pairedConnection(timeout: 8) {
+                guard attemptIsActive(attempt) else { awareConnection.cancel(); return }
+                let candidate = FileSender(connection: awareConnection, code: invocation.code)
+                candidate.onWaitingForSecondTap = { [weak self] in
+                    Task { @MainActor in
+                        guard let self, self.attemptIsActive(attempt), self.waitingForHello else { return }
+                        self.setTile(.pending)
+                        self.state.waitingForSecondTap = true
+                    }
+                }
+                self.sender = candidate
+                waitingForHello = true
+                do {
+                    try await candidate.connect(timeout: 12)
+                    waitingForHello = false
+                    awareSender = candidate
+                    invocationConsumed = true
+                    state.needsNewTap = true
+                    DiagLog.log("aware: connected, HELLO accepted")
+                } catch SendError.rejected(let reason) {
+                    waitingForHello = false
+                    DiagLog.log("aware: Android rejected \(reason)")
+                    if generation == attempt { setTile(.disconnected) }
+                    return
+                } catch SendError.cancelled {
+                    waitingForHello = false
+                    DiagLog.log("aware: cancelled by the user")
+                    return
+                } catch {
+                    waitingForHello = false
+                    candidate.cancel()
+                    self.sender = nil
+                    DiagLog.log("aware: failed (\(error.localizedDescription)) -> Wi-Fi Direct fallback")
+                }
+                guard attemptIsActive(attempt) else { return }
+            }
+        }
+
+        // Join the Android hotspot (the fallback; skipped when Wi-Fi Aware connected above).
+        if awareSender == nil {
         DiagLog.log("hotspot join requested")
         setTile(.connecting)
         do {
@@ -309,10 +356,15 @@ final class ClipSendCoordinator: ObservableObject {
             if generation == attempt { setTile(.disconnected) }
             return
         }
+        }
 
         // Connect + stream PROTOCOL v0.
         DiagLog.log("connecting")
         do {
+            let s: FileSender
+            if let aware = awareSender {
+                s = aware   // already connected over Wi-Fi Aware, HELLO accepted
+            } else {
             let provider = connectionProviderFactory()
             connectionProvider = provider
             provider.onStatus = { status in
@@ -323,20 +375,22 @@ final class ClipSendCoordinator: ObservableObject {
             guard attemptIsActive(attempt) else { connection.cancel(); return }
             state.needsNewTap = true   // Android accepted the bootstrap: the one-time code is spent
             DiagLog.log("invocation consumed by Android")
-            let s = FileSender(connection: connection, code: invocation.code)
+            let hotspotSender = FileSender(connection: connection, code: invocation.code)
             // While FileSender blocks on the (possibly held-until-tap-2) HELLO reply, show the O+ waiting
             // state + "hold near" hint. Fired off the main actor → hop back.
-            s.onWaitingForSecondTap = { [weak self] in
+            hotspotSender.onWaitingForSecondTap = { [weak self] in
                 Task { @MainActor in
                     guard let self, self.attemptIsActive(attempt), self.waitingForHello else { return }
                     self.setTile(.pending)
                     self.state.waitingForSecondTap = true
                 }
             }
-            self.sender = s
+            self.sender = hotspotSender
             waitingForHello = true
-            try await s.connect()
+            try await hotspotSender.connect()
             waitingForHello = false
+            s = hotspotSender
+            }
             guard attemptIsActive(attempt) else { return }
             state.waitingForSecondTap = false
             setTile(.connecting)

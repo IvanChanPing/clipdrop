@@ -27,6 +27,9 @@
 // whose tap opens ReceiveBottomSheetActivity (a service may not start an activity from the background). The
 // card's stop button really cancels (the servers' stop() closes the live socket); callbacks from a stopped
 // controller are ignored (controller !== owner).
+// 2026-12-09 (user): Wi-Fi Aware is the MAIN path, Wi-Fi Direct the fallback. armNow marks the credentials aware
+// when ClipAwareHost.isSupported (tag carries aw=1); the host controller then publishes over Wi-Fi Aware next to
+// the Wi-Fi Direct group, and the first-time pairing code is shown as a heads-up ("Pair with iPhone").
 package com.clipdrop.host
 
 import android.app.Notification
@@ -180,6 +183,7 @@ class ClipDropService : Service() {
         pendingGate = null
         endPrompt()
         getSystemService(NotificationManager::class.java).cancel(CONSENT_NOTIF_ID)
+        getSystemService(NotificationManager::class.java).cancel(AWARE_PIN_NOTIF_ID)
         ClipLog.log("session", "ended -> re-arm")
         armNow()
     }
@@ -196,12 +200,12 @@ class ClipDropService : Service() {
             ClipLog.log("arm", "startForeground refused: ${t.javaClass.simpleName} ${t.message}")
         }
         if (controller != null) { ClipLog.log("arm", "busy (session running), not re-arming"); return }
-        val creds = ArmedCredentials.mint(Build.MODEL ?: "Android")
+        val creds = ArmedCredentials.mint(Build.MODEL ?: "Android", aware = ClipAwareHost.isSupported(this))
         armed = creds
         SharedNdefHceService.setTapListener { main.post { onTap() } }
         SharedNdefHceService.publishClipDrop(this, creds.invocationUrl())
         val always = networkAlways(this)
-        ClipLog.log("arm", "armed $creds wifi=${if (always) "all-the-time" else "on-tap"} wifiPermission=${hasWifiPermission()}")
+        ClipLog.log("arm", "armed $creds wifi=${if (always) "all-the-time" else "on-tap"} wifiPermission=${hasWifiPermission()} wifiAware=[${ClipAwareHost.supportSummary(this)}]")
         if (!always) return
         if (networkFailures >= MAX_NETWORK_FAILURES) {
             ClipLog.log("arm", "Wi-Fi failed $networkFailures times in a row -> this round starts it on the tap instead")
@@ -291,6 +295,13 @@ class ClipDropService : Service() {
                     updateStatus("Receiving — $percent%")
                 }
             }
+            override fun onAwarePin(pin: String) {
+                main.post {
+                    if (controller !== owner) return@post
+                    ClipLog.log("aware", "pairing code shown on the phone")
+                    notifyAwarePin(pin)
+                }
+            }
             override fun onFileDone(finalName: String) { updateStatus("Saved $finalName") }
             override fun onSessionResult(ok: Boolean, filesSaved: Int, error: String?) {
                 ClipLog.log("result", "ok=$ok files=$filesSaved error=$error")
@@ -345,6 +356,7 @@ class ClipDropService : Service() {
             ClipLog.log("consent", "accepted")
             pendingGate = null
             getSystemService(NotificationManager::class.java).cancel(CONSENT_NOTIF_ID)
+            getSystemService(NotificationManager::class.java).cancel(AWARE_PIN_NOTIF_ID)
             updateStatus("Receiving…")
         }
         override fun onDeclined() {
@@ -451,6 +463,17 @@ class ClipDropService : Service() {
         getSystemService(NotificationManager::class.java).notify(CONSENT_NOTIF_ID, n)
     }
 
+    /** Wi-Fi Aware first pairing: heads-up with the code the iPhone user types into Apple's pairing screen. */
+    private fun notifyAwarePin(pin: String) {
+        val n = Notification.Builder(this, CONSENT_CHANNEL_ID)
+            .setContentTitle("Pair with iPhone")
+            .setContentText("Enter ${pin.take(3)} ${pin.drop(3)} on the iPhone")
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setTimeoutAfter(120_000L)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(AWARE_PIN_NOTIF_ID, n)
+    }
+
     private fun baseBuilder(): Notification.Builder =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
         else @Suppress("DEPRECATION") Notification.Builder(this)
@@ -466,6 +489,7 @@ class ClipDropService : Service() {
         private const val CONSENT_CHANNEL_ID = "clipdrop_consent"
         private const val NOTIF_ID = 4201
         private const val CONSENT_NOTIF_ID = 4202
+        private const val AWARE_PIN_NOTIF_ID = 4203
         private const val RESULT_VISIBLE_MS = 10_000L
         const val ACTION_START = "com.clipdrop.host.action.START"
         const val ACTION_STOP = "com.clipdrop.host.action.STOP"
