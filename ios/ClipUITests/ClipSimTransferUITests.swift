@@ -154,41 +154,34 @@ final class ClipSimTransferUITests: XCTestCase {
     /// PROBE (user 2026-12-08): accept, leave the clip mid-receive (Home), stay away BG_SECONDS, come back,
     /// and record what survived. No pass/fail on the outcome: the workflow reads the clip log and the fake
     /// Android's result to see whether the same connection carried on or broke.
-    /// Saving flow (2026-12-09): the clip's "Save to Files" opens the share sheet. Asserts the sheet offers
-    /// Save to Files; then taps it and the Files "Save" button and records (not asserts) whether the clip
-    /// shows "Saved" — the Files UI inside a clip is undocumented, so this run is how we learn it.
+    /// Saving flow (2026-12-09): "Save to Files" opens Apple's Files export screen. Taps its Save button and
+    /// records (does not assert) whether the clip then shows "Saved" — Files inside a clip on the Simulator is
+    /// undocumented, so this run is how we learn it. Several buttons are labelled "Save" (ours: id flowPill.Save,
+    /// recvSave), so the Files one is picked as a hittable "Save" without our identifiers.
     private func saveToFiles(_ app: XCUIApplication) {
         let save = app.buttons["recvSave"]
         guard waitFor(save, 10, app) else { shot("save-00-no-button"); XCTFail("no Save to Files button"); return }
         save.tap()
-        // The share sheet's items are collection-view CELLS. Our own blue button is also labelled
-        // "Save to Files" (a button, id recvSave, now behind the sheet), so match cells only.
-        let sheetItem = app.cells["Save to Files"]
-        let end = Date().addingTimeInterval(20)
-        while Date() < end && !(sheetItem.exists && sheetItem.isHittable) { sleep(1) }
-        shot("save-01-share-sheet")
-        dumpLabels(app, "share-sheet")
-        let offered = sheetItem.exists
-        log.append("save share-sheet offers Save to Files=\(offered)")
-        XCTAssertTrue(offered, "share sheet has no Save to Files")
-        guard offered else { return }
-        sheetItem.tap()
-        sleep(3)
-        shot("save-02-files")
-        dumpLabels(app, "files")
-        // More than one button is labelled "Save" (run 48217977335): log them all, then tap the Files one,
-        // i.e. a hittable "Save" that is not one of our own recv* controls.
         let saves = app.buttons.matching(NSPredicate(format: "label == 'Save'"))
-        let saveEnd = Date().addingTimeInterval(10)
-        while Date() < saveEnd && saves.count == 0 { sleep(1) }
-        let all = saves.allElementsBoundByIndex
-        log.append("save buttons: " + all.map { "[\($0.identifier)] \($0.frame) hit=\($0.isHittable)" }.joined(separator: " | "))
-        if let filesSave = all.first(where: { !$0.identifier.hasPrefix("recv") && $0.isHittable }) {
-            filesSave.tap(); log.append("tapped Files Save")
-        } else { log.append("no Files Save button") }
+        func filesSave() -> XCUIElement? {
+            saves.allElementsBoundByIndex.first {
+                !$0.identifier.hasPrefix("recv") && !$0.identifier.hasPrefix("flowPill") && $0.isHittable
+            }
+        }
+        let end = Date().addingTimeInterval(20)
+        while Date() < end && filesSave() == nil { sleep(1) }
+        shot("save-01-files")
+        dumpLabels(app, "files")
+        log.append("save buttons: " + saves.allElementsBoundByIndex
+            .map { "[\($0.identifier)] \($0.frame) hit=\($0.isHittable)" }.joined(separator: " | "))
+        guard let target = filesSave() else {
+            log.append("save result no Files Save button"); XCTFail("Files export screen did not show a Save button"); return
+        }
+        target.tap()
+        log.append("tapped Files Save")
         let saved = app.descendants(matching: .any)["recvSaved"]
         let savedSeen = waitFor(saved, 15, app)
-        shot("save-03-after")
+        shot("save-02-after")
         log.append("save result Saved shown=\(savedSeen)")
     }
 

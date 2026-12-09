@@ -210,6 +210,7 @@ struct FlowBanner<Trailing: View>: View {
                 .background(Capsule().fill(fill))
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("flowPill.\(title)")
     }
 }
 
