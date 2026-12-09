@@ -47,3 +47,4 @@ Built (local commit, compile UNVERIFIED until CI):
 - UI test saveToFiles(): asserts share sheet offers Save to Files, taps it + Files "Save", logs whether "Saved" appears. Screenshots 13/14.
 Next: ephemeral reminder notification (research first), then full-app welcome + Photos save.
 CI: piece-1 ios-build 48207699322 = success; clip-sim 48207699190 still running at this point.
+- 2026-12-09: piece-1 clip-sim 48207699190 = VERDICT PASS (0 failed; send/recv ok, declined, badcode, badauth, drop, nodone, sheet, banner, real-Android send/recv). d8f3415 + d577aa3 local, awaiting user OK to push.
