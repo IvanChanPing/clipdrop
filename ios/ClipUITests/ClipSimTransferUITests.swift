@@ -161,15 +161,18 @@ final class ClipSimTransferUITests: XCTestCase {
         let save = app.buttons["recvSave"]
         guard waitFor(save, 10, app) else { shot("save-00-no-button"); XCTFail("no Save to Files button"); return }
         save.tap()
-        let end = Date().addingTimeInterval(15)
-        while Date() < end && !(app.buttons["Save to Files"].exists || app.cells["Save to Files"].exists) { sleep(1) }
+        // The share sheet's items are collection-view CELLS. Our own blue button is also labelled
+        // "Save to Files" (a button, id recvSave, now behind the sheet), so match cells only.
+        let sheetItem = app.cells["Save to Files"]
+        let end = Date().addingTimeInterval(20)
+        while Date() < end && !(sheetItem.exists && sheetItem.isHittable) { sleep(1) }
         shot("save-01-share-sheet")
         dumpLabels(app, "share-sheet")
-        let offered = app.buttons["Save to Files"].exists || app.cells["Save to Files"].exists
+        let offered = sheetItem.exists
         log.append("save share-sheet offers Save to Files=\(offered)")
         XCTAssertTrue(offered, "share sheet has no Save to Files")
         guard offered else { return }
-        (app.buttons["Save to Files"].exists ? app.buttons["Save to Files"] : app.cells["Save to Files"]).tap()
+        sheetItem.tap()
         sleep(3)
         shot("save-02-files")
         dumpLabels(app, "files")

@@ -48,3 +48,4 @@ Built (local commit, compile UNVERIFIED until CI):
 Next: ephemeral reminder notification (research first), then full-app welcome + Photos save.
 CI: piece-1 ios-build 48207699322 = success; clip-sim 48207699190 still running at this point.
 - 2026-12-09: piece-1 clip-sim 48207699190 = VERDICT PASS (0 failed; send/recv ok, declined, badcode, badauth, drop, nodone, sheet, banner, real-Android send/recv). d8f3415 + d577aa3 local, awaiting user OK to push.
+- 2026-12-09: clip-sim run 48213145236 = FAIL (recv-ok/sheet/banner/real-recv rc=65). Cause (log): test tapped app.buttons["Save to Files"] = OUR capsule (id recvSave) behind the sheet -> kAXErrorCannotComplete. Share sheet DID open with Save to Files (cell type 75) in 3/4 runs. Receipt: S1 exact AX error (forum 24856), S2 broad share-sheet XCUITest (items are collection-view cells), S3 cells "Save to Files" (no ids, forum 822736). Fix: wait for/tap app.cells["Save to Files"] only. ios-build 48213145313 = success.
