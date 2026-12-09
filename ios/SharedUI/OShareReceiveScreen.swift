@@ -83,7 +83,7 @@ public struct OShareReceiveScreen: View {
             page
             banner
                 .padding(.top, 6)
-                .transition(.move(edge: .top).combined(with: .opacity))
+                .transition(FlowMotion.bannerTransition)
                 .id(bannerKind)
             if let offer = state.offer {
                 switch offerStyle {
@@ -101,7 +101,7 @@ public struct OShareReceiveScreen: View {
                 }
             }
         }
-        .animation(.easeOut(duration: 0.35), value: bannerKind)
+        .animation(FlowMotion.bannerIn, value: bannerKind)
         // cancelConfirmDialog — "Receiving is not complete. Cancel receiving?" + Continue / Cancel.
         .confirmationDialog(OShareStrings.receiveCancelTitle,
                             isPresented: Binding(get: { state.showCancelConfirm },

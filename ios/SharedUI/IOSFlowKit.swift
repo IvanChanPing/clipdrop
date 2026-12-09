@@ -256,5 +256,25 @@ enum FlowThumbnail {
     }
 }
 
+/// bannerMotion — how the dark banner comes and goes, matched to iOS's own banner feel (user 2026-12-09:
+/// "banner must animate like iOS native"). Research (WWDC23 "Animate with springs", transcript read
+/// 2026-12-09): iOS motion is tuned as ~0.5 s with a small ~15% bounce ("doesn't feel very bouncy yet,
+/// but the long tail feels a little more brisk"); Apple publishes no exact banner values. The user forbids
+/// physics springs, so this is a FIXED-TIME curve with a slight overshoot (control point y > 1):
+///   in  — drops from above the screen edge, grows from 92% to full size, fades in; 0.5 s, overshoot curve.
+///   out — slides back up and fades; 0.25 s ease-in (system banners leave quicker than they arrive).
+enum FlowMotion {
+    static let bannerIn = Animation.timingCurve(0.22, 1.12, 0.36, 1.0, duration: 0.5)
+    static let bannerOut = Animation.easeIn(duration: 0.25)
+    static let bannerTransition = AnyTransition.asymmetric(
+        insertion: AnyTransition.move(edge: .top)
+            .combined(with: .scale(scale: 0.92, anchor: .top))
+            .combined(with: .opacity)
+            .animation(bannerIn),
+        removal: AnyTransition.move(edge: .top)
+            .combined(with: .opacity)
+            .animation(bannerOut))
+}
+
 /// Plural helper for "1 photo" / "3 photos".
 func flowPhotoCount(_ n: Int) -> String { "\(n) photo\(n == 1 ? "" : "s")" }
