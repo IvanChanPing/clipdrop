@@ -71,9 +71,13 @@ public final class WiDiNetworkManager {
             // reason 2 == BUSY: the framework still holds a stale/lingering P2P group from a prior
             // session/process. Clear it and retry ONCE — done only on this failure path, so a clean
             // host pays no extra delay. If it still fails after the clear, surface the error.
-            if (reason == WifiP2pManager.BUSY && !clearedForBusy && pendingConfig != null) {
+            // ERROR too (ClipDrop 2026-12-09, Android 14 emulator): createGroup right after the previous session's
+            // group was dropped returned 0/ERROR three times in a row; the framework still held the old group
+            // (AOSP Wifi d4eb9d10bc: "supplicant keeps the group and then the next invocation fails").
+            if ((reason == WifiP2pManager.BUSY || reason == WifiP2pManager.ERROR)
+                    && !clearedForBusy && pendingConfig != null) {
                 clearedForBusy = true;
-                Log.w(TAG, "createGroup BUSY -> removeGroup + retry");
+                Log.w(TAG, "createGroup " + reasonStr(reason) + " -> removeGroup + retry");
                 clearGroupThenRetry();
                 return;
             }
@@ -137,7 +141,7 @@ public final class WiDiNetworkManager {
         this.pendingConfig = config;
         this.clearedForBusy = false;
         this.groupUp = false;
-        manager.createGroup(channel(), config, createListener);
+        createGroupWhenFree(config);
     }
 
     /**
@@ -161,7 +165,58 @@ public final class WiDiNetworkManager {
         this.pendingConfig = config;
         this.clearedForBusy = false;
         this.groupUp = false;
-        manager.createGroup(channel(), config, createListener);
+        createGroupWhenFree(config);
+    }
+
+    /** createGroup now, or — when an earlier manager's removeGroup is still in flight — once it has answered
+     *  (Briar issue 2379: "call removeGroup() and wait for the async response before calling createGroup()").
+     *  Skipped if this manager was stopped meanwhile (pendingConfig no longer this config). */
+    private void createGroupWhenFree(WifiP2pConfig config) {
+        runWhenNoRemoval(() -> {
+            if (pendingConfig != config) return;
+            manager.createGroup(channel(), config, createListener);
+        });
+    }
+
+    // ---- previous-group removal gate, shared by every manager instance (each session makes a new one) ----
+    private static final Object REMOVAL_LOCK = new Object();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final long REMOVAL_FALLBACK_MS = 3_000L;   // a removeGroup that never answers must not block
+    private static int removalsInFlight = 0;
+    private static final java.util.ArrayList<Runnable> afterRemoval = new java.util.ArrayList<>();
+
+    private static void runWhenNoRemoval(Runnable r) {
+        synchronized (REMOVAL_LOCK) {
+            if (removalsInFlight > 0) {
+                Log.i(TAG, "createGroup waits for the previous group's removal");
+                afterRemoval.add(r);
+                return;
+            }
+        }
+        MAIN.post(r);
+    }
+
+    /** Marks one removeGroup in flight; the returned runnable ends it (idempotent; the fallback calls it too). */
+    private static Runnable beginRemoval() {
+        final AtomicBoolean ended = new AtomicBoolean(false);
+        synchronized (REMOVAL_LOCK) { removalsInFlight++; }
+        Runnable end = () -> {
+            if (!ended.compareAndSet(false, true)) return;
+            java.util.ArrayList<Runnable> ready = null;
+            synchronized (REMOVAL_LOCK) {
+                if (removalsInFlight > 0) removalsInFlight--;
+                if (removalsInFlight == 0 && !afterRemoval.isEmpty()) {
+                    ready = new java.util.ArrayList<>(afterRemoval);
+                    afterRemoval.clear();
+                }
+            }
+            if (ready != null) for (Runnable q : ready) MAIN.post(q);
+        };
+        MAIN.postDelayed(() -> {
+            if (!ended.get()) Log.w(TAG, "removeGroup gave no answer in " + REMOVAL_FALLBACK_MS + " ms -> continue");
+            end.run();
+        }, REMOVAL_FALLBACK_MS);
+        return end;
     }
 
     /** BUSY recovery: drop the lingering group, then retry createGroup ONCE. removeGroup's callback
@@ -230,17 +285,30 @@ public final class WiDiNetworkManager {
     /** MHg.k()/i(): remove the group and tear down. */
     public void stop() {
         groupUp = false; // our own removeGroup is not a "group lost"
-        if (manager != null && channel != null) {
-            manager.removeGroup(channel, new WifiP2pManager.ActionListener() {
-                @Override public void onSuccess() {}
-                @Override public void onFailure(int reason) {}
-            });
-        }
+        pendingConfig = null; // a queued or BUSY/ERROR-retry createGroup of this manager must not run any more
         unregisterReceiver();
-        if (channel != null) {
-            try { channel.close(); } catch (Exception ignored) {}
-            channel = null;
+        final WifiP2pManager.Channel ch = channel;
+        channel = null;
+        if (manager == null || ch == null) return;
+        // ClipDrop 2026-12-09: close the channel only AFTER removeGroup answers (closing it right away could drop
+        // the request), and hold the next session's createGroup until then (runWhenNoRemoval).
+        final Runnable end = beginRemoval();
+        WifiP2pManager.ActionListener done = new WifiP2pManager.ActionListener() {
+            @Override public void onSuccess() { Log.i(TAG, "removeGroup done"); closeAndEnd(ch, end); }
+            @Override public void onFailure(int reason) {
+                Log.i(TAG, "removeGroup answered " + reasonStr(reason) + " (no group?)"); closeAndEnd(ch, end);
+            }
+        };
+        try {
+            manager.removeGroup(ch, done);
+        } catch (Exception e) {
+            closeAndEnd(ch, end);
         }
+    }
+
+    private static void closeAndEnd(WifiP2pManager.Channel ch, Runnable end) {
+        try { ch.close(); } catch (Exception ignored) {}
+        end.run();
     }
 
     /** MHg.b(int): map a WifiP2pManager failure code to text. */
