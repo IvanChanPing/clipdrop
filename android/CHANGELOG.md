@@ -24,6 +24,9 @@
 - WiDiNetworkManager now uses ONE shared channel for the app (never closed by stop(); re-created only on
   onChannelDisconnected). Research: Channel.close() docs ("connections created by the app can be removed"),
   Briar hotspot MR 12 (wait for WIFI_P2P_STATE_ENABLED before createGroup).
+- Checked on the emulator (run 48405192010, f32bb08): after an unanswered request timed out, the re-arm started the
+  new group with no error and was ready on a new port; a second request accepted by hand saved 2 files and re-armed
+  cleanly again.
 
 ## [2026-12-09] ClipDrop: fixes from the Android emulator hand test (run 48395286504)
 - ClipDropSession: the HELLO "OK" is written inside the try; error/final replies are best-effort (a write to a gone

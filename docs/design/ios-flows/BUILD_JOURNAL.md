@@ -11,7 +11,22 @@
   (4) two prompt notifications (ClipDrop status "iPhone wants to send you files" + "Receive files?"), tapping the
   collapsed group opens the main screen, not the sheet; (5) unanswered prompt logs error=declined (timeout).
 - 21:30 ALL FINDINGS FIXED locally (research receipts in log 21:30), 49/49 JVM tests, not pushed, not re-run on the emulator.
-- NEXT: user OK to push -> re-run android-emu-remote (now dispatchable by --ref) and re-check each fix by hand.
+- 2026-12-09 21:00 emulator re-run 48401767593 (pushed 81f958c): VERIFIED on screen/log: permission dialogs + titles
+  say ClipDrop; main screen scrolls at 320x640; status "Waiting for your answer"; tapping the grouped notification
+  opens the receive sheet; Accept -> stand-in OK, "2 files received."; re-arm after an ACCEPTED transfer waited for
+  removeGroup and came up; unanswered request -> result error=timeout (wire ERR:declined).
+  STILL FAILED: re-arm after the TIMED-OUT request (createGroup 0/ERROR x2): closing the app's channel made
+  WifiP2pService remove the client and deinit p2p-dev-wlan0. Fix f32bb08 (LOCAL, push refused by the permission
+  check): one shared channel kept open. 49/49 tests.
+- 2026-12-09 user OK -> f32bb08 PUSHED (origin = f32bb08, APK in commit has sharedChannel in classes5.dex); emulator run
+  48405192010 (api 34) DONE 2026-12-09 21:09-21:16, every tap by hand. VERIFIED (logcat + screen):
+  unanswered request -> 21:12:32 result error=timeout, stand-in got ERR:declined; 10 s later (RESULT_VISIBLE_MS, on
+  purpose) re-arm: "createGroup onSuccess", P2P-GROUP-STARTED p2p-wlan0-1, "network + listeners ready" port 52171, no
+  ERROR, no "Client is removed". Then a 2nd request: notification -> sheet -> Accept -> "2 files received." (screenshot),
+  stand-in OK, files in Pictures/ClipDrop; re-arm after it also clean (p2p-wlan0-2, port 57508). ALL emulator findings
+  from run 48395286504 now pass on the emulator. Session quit (seq 129).
+- NEXT (needs real phones / user): Wi-Fi Aware real-device test; parked items below (non-image "3 photos" label, old lint
+  errors, Aware piece 2/3, QR start, Bluetooth option B).
 - "Test as much as you can" pass 2026-12-09 19:30 (no phones): Android 46/46 JVM tests; lint 0 issues in changed files;
   Simulator hand session 48382763951 = send 2 photos + receive 3 files, hashes match both ways, gate logged Wi-Fi Direct.
 - NOT testable here: Wi-Fi Aware itself (real iPhone 12+/iOS 26 + Android 14 with Aware pairing + Apple capability);
