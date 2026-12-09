@@ -309,7 +309,11 @@ class ClipDropService : Service() {
                     if (controller !== owner) { ClipLog.log("result", "stale session result ignored"); return@post }
                     if (ok) prompt?.postComplete(filesSaved) else prompt?.postCanceled()
                     val completedGeneration = sessionGeneration.get()
-                    updateStatus(if (ok) "Done — $filesSaved file(s)" else "Failed: ${error ?: "error"}")
+                    updateStatus(when {
+                        ok -> "Done — $filesSaved file(s)"
+                        error == "timeout" -> "No answer — the request expired"
+                        else -> "Failed: ${error ?: "error"}"
+                    })
                     settleThenTeardown(completedGeneration)
                 }
             }
@@ -335,7 +339,8 @@ class ClipDropService : Service() {
         prompt = rc
         inTransfer = true
         rc.postIncoming(IncomingTransfer(ClipDropReceiveController.PEER, 0, 0L, null))
-        updateStatus("${ClipDropReceiveController.PEER} wants to send you files")
+        // Not the request text again (2026-12-09 emulator: the status line + "Receive files?" read as two prompts).
+        updateStatus("Waiting for your answer")
         if (ReceiveUi.overlayEnabled(this) && OverlayReceiver.show(this, rc)) {
             ClipLog.log("ui", "prompt: floating card (draw-over-apps granted)")
         } else {

@@ -106,7 +106,7 @@
         <activity
             android:name="com.clipdrop.host.ClipDropShareActivity"
             android:exported="true"
-            android:label="Bridge Share to iPhone"
+            android:label="ClipDrop to iPhone"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -157,7 +157,7 @@
             android:name=".ui.ReceiveTileService"
             android:exported="true"
             android:icon="@android:drawable/stat_sys_upload"
-            android:label="Bridge Share"
+            android:label="ClipDrop"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />

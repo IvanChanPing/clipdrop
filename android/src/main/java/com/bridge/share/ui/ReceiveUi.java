@@ -51,6 +51,22 @@ public final class ReceiveUi {
 
     public static void stage(ReceiveController c) { staged = c; }
 
+    /** Last staged request already forwarded by {@link #openStagedOnce}; each request opens the sheet once. */
+    private static ReceiveController forwarded;
+
+    /**
+     * ClipDrop (2026-12-09 emulator finding): tapping the collapsed notification group opens the app's main
+     * screen, not the sheet. The main screen calls this on resume: while a request is waiting it opens the
+     * receive sheet — once per request, so backing out of the sheet does not bounce the user straight back.
+     */
+    public static boolean openStagedOnce(Context ctx) {
+        ReceiveController c = staged;
+        if (c == null || c == forwarded) return false;
+        forwarded = c;
+        startSheet(ctx);
+        return true;
+    }
+
     public static void unstage(ReceiveController c) { if (staged == c) staged = null; }
 
     /** Preview entry: overlay path uses a DEMO controller; bottom sheet self-previews. */

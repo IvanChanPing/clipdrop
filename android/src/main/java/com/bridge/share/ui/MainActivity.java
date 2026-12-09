@@ -41,6 +41,9 @@ public class MainActivity extends Activity {
         updateDiagButton();
         updateBatteryButton();
         updateReceiveFromIphoneButton();
+        // A ClipDrop "Receive files?" request is waiting (e.g. the user tapped the grouped notification, which
+        // opens this screen): show its receive sheet.
+        ReceiveUi.openStagedOnce(this);
     }
 
     private void updateReceiveFromIphoneButton() {
@@ -92,7 +95,7 @@ public class MainActivity extends Activity {
         root.setPadding(dp(24), dp(40), dp(24), dp(24));
 
         TextView title = new TextView(this);
-        title.setText("Bridge Share");
+        title.setText("ClipDrop");
         title.setTextSize(26);
         title.setTextColor(Color.BLACK);
         root.addView(title);
@@ -298,7 +301,14 @@ public class MainActivity extends Activity {
             updateHint(hint);
         });
 
-        setContentView(root);
+        // Scrollable (2026-12-09 emulator finding: on a 320x640 screen the "Keep on all the time" option sat below
+        // the edge with no way to reach it). One direct child, WRAP_CONTENT height, fillViewport (ScrollView docs).
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root, new android.widget.ScrollView.LayoutParams(
+                android.widget.ScrollView.LayoutParams.MATCH_PARENT,
+                android.widget.ScrollView.LayoutParams.WRAP_CONTENT));
+        setContentView(scroll);
     }
 
     private void updateHint(TextView hint) {
