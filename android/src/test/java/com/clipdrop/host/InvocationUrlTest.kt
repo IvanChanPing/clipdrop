@@ -47,6 +47,18 @@ class InvocationUrlTest {
         assertEquals("12345678", q["bytes"])
     }
 
+    @Test fun kindIsSentOnlyForOneKindSendBatches() {   // 2026-12-09 "make it match"
+        assertEquals("photos", InvocationUrl.kindOf(listOf("image/png", "IMAGE/JPEG")))
+        assertEquals("videos", InvocationUrl.kindOf(listOf("video/mp4")))
+        assertEquals(null, InvocationUrl.kindOf(listOf("image/png", "application/octet-stream")))
+        assertEquals(null, InvocationUrl.kindOf(listOf("image/png", null)))
+        assertEquals(null, InvocationUrl.kindOf(emptyList()))
+        val send = query(InvocationUrl.build("s", "p", "h", 9999, "000001", "d", mode = "send", n = 2, bytes = 5, kind = "photos"))
+        assertEquals("photos", send["kind"])
+        val recv = query(InvocationUrl.build("s", "p", "h", 9999, "000001", "d", kind = "photos"))
+        assertFalse("kind only for mode=send", recv.containsKey("kind"))
+    }
+
     @Test fun newCodeIsSixDigits() {
         repeat(200) {
             val c = InvocationUrl.newCode()

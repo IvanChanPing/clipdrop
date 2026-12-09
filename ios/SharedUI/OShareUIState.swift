@@ -115,9 +115,13 @@ public struct OShareSendScreenState: Equatable {
     /// True once the Android accepted this invocation's one-time bootstrap (ReverseBootstrapServer stops
     /// after one use): any further send needs a fresh tap/scan, so Try again / Keep sending are hidden.
     public var needsNewTap: Bool
+    /// What was picked, for "3 photos sent" vs "2 videos" / "3 files" (2026-12-09). The coordinator sets it on
+    /// every pick; the default only matters for previews and tests.
+    public var pickedKind: FlowItemKind
     public init(panel: OSharePanelViewState, pickedCount: Int = 0, phase: SendPhase = .launched,
-                waitingForSecondTap: Bool = false, showInstallOffer: Bool = false, needsNewTap: Bool = false) {
-        self.panel = panel; self.pickedCount = pickedCount; self.phase = phase
+                waitingForSecondTap: Bool = false, showInstallOffer: Bool = false, needsNewTap: Bool = false,
+                pickedKind: FlowItemKind = .photos) {
+        self.panel = panel; self.pickedCount = pickedCount; self.phase = phase; self.pickedKind = pickedKind
         self.waitingForSecondTap = waitingForSecondTap; self.showInstallOffer = showInstallOffer
         self.needsNewTap = needsNewTap
     }
@@ -128,9 +132,11 @@ public struct OShareReceiveScreenState: Equatable {
     public struct Offer: Equatable {
         public var sender: String; public var firstFile: String
         public var count: Int; public var totalBytes: Int64
-        public init(sender: String, firstFile: String, count: Int, totalBytes: Int64) {
+        /// What the link says the files are (`kind`, 2026-12-09); .files when unknown or mixed.
+        public var kind: FlowItemKind
+        public init(sender: String, firstFile: String, count: Int, totalBytes: Int64, kind: FlowItemKind = .files) {
             self.sender = sender; self.firstFile = firstFile
-            self.count = count; self.totalBytes = totalBytes
+            self.count = count; self.totalBytes = totalBytes; self.kind = kind
         }
     }
     public var panel: OSharePanelViewState
@@ -144,12 +150,16 @@ public struct OShareReceiveScreenState: Equatable {
     /// "3 photos received" (approved design 2026-12-08). 0 = unknown (old links without count/bytes).
     public var fileCount: Int
     public var totalBytes: Int64
+    /// "3 photos" vs "3 files" (2026-12-09, "make it match"): the link's kind until DONE, then the real MIME
+    /// types of the files that arrived (ReceiveCoordinator), so the complete label matches what was received.
+    public var itemKind: FlowItemKind
     public init(panel: OSharePanelViewState, offer: Offer? = nil,
                 transfer: OShareTransferState = .idle, showCancelConfirm: Bool = false,
-                fileCount: Int? = nil, totalBytes: Int64? = nil) {
+                fileCount: Int? = nil, totalBytes: Int64? = nil, itemKind: FlowItemKind? = nil) {
         self.panel = panel; self.offer = offer
         self.transfer = transfer; self.showCancelConfirm = showCancelConfirm
         self.fileCount = fileCount ?? offer?.count ?? 0
         self.totalBytes = totalBytes ?? offer?.totalBytes ?? 0
+        self.itemKind = itemKind ?? offer?.kind ?? .files
     }
 }

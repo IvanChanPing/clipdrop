@@ -108,12 +108,12 @@ struct ClipSendingView: View {
 
     private var detail: String {
         switch state.phase {
-        case .done: return "\(flowPhotoCount(count)) sent to \(peer)"
-        case .failed: return state.needsNewTap ? "" : flowPhotoCount(count)
+        case .done: return "\(flowItemCount(count, state.pickedKind)) sent to \(peer)"
+        case .failed: return state.needsNewTap ? "" : flowItemCount(count, state.pickedKind)
         default:
             if state.waitingForSecondTap { return OShareStrings.clipTapAgainHint }
             if isWaiting { return "Stay on this page." }
-            return "\(pct)% · \(flowPhotoCount(count))"
+            return "\(pct)% · \(flowItemCount(count, state.pickedKind))"
         }
     }
 

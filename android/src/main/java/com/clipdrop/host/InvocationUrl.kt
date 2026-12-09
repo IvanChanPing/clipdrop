@@ -40,6 +40,7 @@ object InvocationUrl {
         bootstrapSecret: String? = null,
         sessionId: String? = null,   // tap-to-receive session id (piece 3); iOS parser ignores unknown keys
         aware: Boolean = false,      // Wi-Fi Aware + pairing available here (2026-12-09) -> "aw=1", iPhone tries it first
+        kind: String? = null,        // mode=send only: "photos" / "videos" when every file is one kind (kindOf); else absent
     ): String {
         val sb = StringBuilder("https://$LINK_DOMAIN$PATH?")
         sb.append("ssid=").append(enc(ssid))
@@ -52,6 +53,7 @@ object InvocationUrl {
         if (mode == "send") {
             if (n != null) sb.append("&n=").append(n)
             if (bytes != null) sb.append("&bytes=").append(bytes)
+            if (kind != null) sb.append("&kind=").append(enc(kind))
         }
         if (bootstrapPort != null && bootstrapAttempt != null && bootstrapSecret != null) {
             sb.append("&bp=").append(bootstrapPort)
@@ -61,6 +63,19 @@ object InvocationUrl {
         if (sessionId != null) sb.append("&sid=").append(enc(sessionId))
         if (aware) sb.append("&aw=1")
         return sb.toString()
+    }
+
+    /** The link's `kind` for the iPhone's offer label (2026-12-09, "make it match"): "photos" when every MIME is
+     *  image/x, "videos" when every MIME is video/x, else null = "files" on the iPhone (also what an iPhone
+     *  shows for an older link without `kind`). Same rule as iOS FlowItemKind.of(mimes:). */
+    fun kindOf(mimes: List<String?>): String? {
+        val m = mimes.map { it?.lowercase().orEmpty() }
+        return when {
+            m.isEmpty() -> null
+            m.all { it.startsWith("image/") } -> "photos"
+            m.all { it.startsWith("video/") } -> "videos"
+            else -> null
+        }
     }
 
     /** A fresh 6-digit one-time code, zero-padded (matches PROTOCOL.md's "HI:<code>"). */

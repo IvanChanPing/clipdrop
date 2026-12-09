@@ -368,3 +368,18 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   after the fix. All 49 JVM tests pass. Lint: no new error class (WiDi MissingPermission moved lines, 4 -> 3).
 - UNVERIFIED until an emulator re-run: Wi-Fi Direct re-arm after a session, sheet opening from the grouped
   notification, ScrollView on 320x640.
+
+### 2026-12-09 22:00 count label matches the file types (user: "the 3 photos label … M it matc")
+- OBSERVED before (Simulator run 48382763951 + hand session 48230725543): "3 photos received" when file 3 was a .bin.
+- Research receipt: S1 exact (AirDrop mixed-type alert wording: nothing documented; Apple discussions fetch empty);
+  S2 broad (Quick Share receive-count wording: android.com page; discovery = MediaProvider typed plurals);
+  S3 derived (AOSP MediaProvider main strings.xml READ: permission_write_image "photos", _video "videos", _audio
+  "audio files", _generic "items"). Ground truth O+ Connect ConfirmSeedlingCard.n0 (smali READ): default
+  receive_success_file_count "N files received."; receive_success_picture_count only if batch type contains "image".
+- DECISION (mine, named): all image/x -> "photos" (approved iOS word), all video/x -> "videos" (AOSP), else "files" (O+).
+- iOS: FlowItemKind + flowItemCount (IOSFlowKit) replace flowPhotoCount; Offer.kind (link), state.itemKind (link until
+  DONE, then real committed MIME types, logged "receive kind="), Invocation.incomingKind (`kind`, absent = files),
+  send state pickedKind from the picked items' first content type (same type staging sends). Tests: UIStateTests,
+  CoreInvocationTests, ReceiveTests (.bin -> files at DONE). COMPILE-ONLY: no Swift on the box -> ios-build CI.
+- Android: InvocationUrl.kindOf + `kind` for mode=send; 50/50 JVM tests VERIFIED; APK rebuilt, same signer.
+- NOT changed (noted): the clip's save guide text ("Photos saved to the Files app", "Save Image") is photo-specific.

@@ -7,6 +7,18 @@ import XCTest
 @testable import ClipDrop
 
 final class UIStateTests: XCTestCase {
+    /// 2026-12-09: the receive banner said "3 photos received" when one file was a .bin ("make it match").
+    func testItemKindMatchesWhatWasSent() {
+        XCTAssertEqual(FlowItemKind.of(mimes: ["image/png", "IMAGE/JPEG"]), .photos)
+        XCTAssertEqual(FlowItemKind.of(mimes: ["video/mp4", "video/quicktime"]), .videos)
+        XCTAssertEqual(FlowItemKind.of(mimes: ["image/png", "image/png", "application/octet-stream"]), .files)
+        XCTAssertEqual(FlowItemKind.of(mimes: ["image/png", "video/mp4"]), .files)
+        XCTAssertEqual(FlowItemKind.of(mimes: []), .files)
+        XCTAssertEqual(FlowItemKind.of(mimes: [""]), .files)
+        XCTAssertEqual(flowItemCount(1, .photos), "1 photo")
+        XCTAssertEqual(flowItemCount(2, .videos), "2 videos")
+        XCTAssertEqual(flowItemCount(3, .files), "3 files")
+    }
     func testTransferStatusTextMapsToOShareStrings() {
         XCTAssertEqual(OShareTransferState.idle.statusText, "")
         XCTAssertEqual(OShareTransferState.pending.statusText, OShareStrings.pending)

@@ -79,7 +79,7 @@ final class ScreenshotTests: XCTestCase {
                                              localDeviceName: "Mike's iPhone", localDeviceModel: "iPhone 15 Pro",
                                              panel: .deviceList(my: [], other: [sender]))
         let offer = OShareReceiveScreenState.Offer(sender: "Ivan", firstFile: "IMG_0001.jpg",
-                                                   count: 3, totalBytes: 12_345_678)
+                                                   count: 3, totalBytes: 12_345_678, kind: .photos)
         shot("05-receive-offer-light", OShareReceiveScreen(state: .init(panel: recvPanel, offer: offer)))
         shot("06-receive-offer-dark", OShareReceiveScreen(state: .init(panel: recvPanel, offer: offer)), dark: true)
 

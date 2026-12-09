@@ -16,6 +16,13 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop: the iPhone count label matches the file types ("make it match")
+- InvocationUrl.kindOf(mimes) -> "photos" (all image/x), "videos" (all video/x), else null; build(kind=) adds
+  `&kind=` for mode=send only. ClipDropHostController passes it from the shared files' MIME types and logs it.
+- Rule = O+ Connect ConfirmSeedlingCard.n0 (images wording only when the batch type contains "image", else files)
+  + AOSP MediaProvider's separate photo/video/generic strings. Older iPhones ignore the key (unknown keys skipped).
+- InvocationUrlTest.kindIsSentOnlyForOneKindSendBatches; 50/50 JVM tests. APK rebuilt, signer eeb79952...cf7.
+
 ## [2026-12-09] ClipDrop: keep one Wi-Fi Direct channel open (re-arm after a timed-out request)
 - Emulator re-run (run 48401767593): re-arm after an accepted transfer now worked ("createGroup waits for the previous
   group's removal" -> "removeGroup done" -> ready), but after a timed-out request createGroup still failed 0/ERROR.

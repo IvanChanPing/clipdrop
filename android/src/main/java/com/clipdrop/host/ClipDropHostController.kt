@@ -96,8 +96,9 @@ class ClipDropHostController(context: Context) {
                             n = files.size, bytes = files.sumOf { it.size },
                             bootstrapPort = bootstrapPort, bootstrapAttempt = attempt,
                             bootstrapSecret = secret,
+                            kind = InvocationUrl.kindOf(files.map { it.mime }),
                         )
-                        listener.onLog("send offer ready host=$host port=$port bootstrapPort=$bootstrapPort files=${files.size}")
+                        listener.onLog("send offer ready host=$host port=$port bootstrapPort=$bootstrapPort files=${files.size} kind=${InvocationUrl.kindOf(files.map { it.mime }) ?: "files"}")
                         listener.onHotspotUp(url, ssid, code, port)
                     } catch (t: Throwable) {
                         listener.onError("send host setup failed: ${t.message}")

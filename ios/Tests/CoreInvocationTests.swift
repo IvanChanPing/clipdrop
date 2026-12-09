@@ -26,6 +26,12 @@ final class CoreInvocationTests: XCTestCase {
         XCTAssertEqual(inv?.incomingCount, 3)
         XCTAssertEqual(inv?.incomingBytes, 12345)
     }
+    func testKindParsesAndDefaultsToFiles() {
+        XCTAssertEqual(Invocation(url: url(base + "&mode=send&n=2&kind=photos"))?.incomingKind, .photos)
+        XCTAssertEqual(Invocation(url: url(base + "&mode=send&n=2&kind=videos"))?.incomingKind, .videos)
+        XCTAssertEqual(Invocation(url: url(base + "&mode=send&n=2"))?.incomingKind, .files)   // older Android link
+        XCTAssertEqual(Invocation(url: url(base + "&mode=send&n=2&kind=bogus"))?.incomingKind, .files)
+    }
     func testNameDefaultsWhenAbsent() {
         XCTAssertEqual(Invocation(url: url("ssid=N&pass=p&host=h&port=1&code=c"))?.name, "device")
     }

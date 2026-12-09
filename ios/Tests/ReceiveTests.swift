@@ -79,6 +79,23 @@ final class ReceiveCoordinatorTests: XCTestCase {
         await coord.accept()
         XCTAssertEqual(store.existingNames(session: "S2"), ["a.jpg", "b.jpg"])
         XCTAssertEqual(coord.state.transfer, .done)
+        XCTAssertEqual(coord.state.itemKind, .photos)   // link had no kind; two JPEGs arrived
+    }
+
+    /// 2026-12-09: a .bin in the batch said "3 photos received"; the real types now decide at DONE.
+    @MainActor func testDoneLabelKindComesFromReceivedTypes() async {
+        let store = tempStore()
+        let bin = FakeByteSource.File(meta: .init(name: "blob.bin", mime: "application/octet-stream", size: 2,
+                                                  index: 1, count: 2), data: Data([9, 9]))
+        let src = FakeByteSource(sender: "Pixel", files: [file("a.jpg", 0, 2, [1, 2, 3]), bin])
+        let offer = OShareReceiveScreenState.Offer(sender: "Pixel", firstFile: "", count: 2, totalBytes: 5,
+                                                   kind: .photos)
+        let coord = ReceiveCoordinator(senderName: "Pixel", source: src, offer: offer,
+                                       store: store, sessionID: "S9")
+        XCTAssertEqual(coord.state.itemKind, .photos)   // the link's word until files arrive
+        await coord.accept()
+        XCTAssertEqual(coord.state.transfer, .done)
+        XCTAssertEqual(coord.state.itemKind, .files)    // the real types win at DONE
     }
 
     @MainActor func testUnavailableTransportNeverReportsDone() async {

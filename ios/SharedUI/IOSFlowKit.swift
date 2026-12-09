@@ -277,5 +277,31 @@ enum FlowMotion {
             .animation(bannerOut))
 }
 
-/// Plural helper for "1 photo" / "3 photos".
-func flowPhotoCount(_ n: Int) -> String { "\(n) photo\(n == 1 ? "" : "s")" }
+/// flowItemKind — what a batch is, so the count label says what was really sent (user 2026-12-09: the
+/// receive banner said "3 photos received" when one of the 3 was a .bin — "make it match").
+/// Rule: photos only when EVERY item is an image, videos only when every item is a video, else files.
+/// Sources: O+ Connect ConfirmSeedlingCard.n0 uses receive_success_picture_count only when the batch type
+/// contains "image", else receive_success_file_count; AOSP MediaProvider strings have separate photo / video
+/// wording and a generic fallback. "photos" (not O+'s "images") is the approved iOS design word.
+public enum FlowItemKind: String, Equatable {
+    case photos, videos, files
+
+    /// From MIME types ("image/jpeg", "video/mp4", …). Empty list or any other / empty type -> files.
+    static func of(mimes: [String]) -> FlowItemKind {
+        let m = mimes.map { $0.lowercased() }
+        if !m.isEmpty && m.allSatisfy({ $0.hasPrefix("image/") }) { return .photos }
+        if !m.isEmpty && m.allSatisfy({ $0.hasPrefix("video/") }) { return .videos }
+        return .files
+    }
+}
+
+/// Plural helper: "1 photo" / "3 photos", "1 video" / "2 videos", "1 file" / "3 files".
+func flowItemCount(_ n: Int, _ kind: FlowItemKind) -> String {
+    let one: String
+    switch kind {
+    case .photos: one = "photo"
+    case .videos: one = "video"
+    case .files: one = "file"
+    }
+    return "\(n) \(one)\(n == 1 ? "" : "s")"
+}

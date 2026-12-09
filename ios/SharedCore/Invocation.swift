@@ -34,6 +34,9 @@ struct Invocation: Equatable, Hashable {
     /// The Android can take Wi-Fi Aware (`aw=1`, set when it supports Aware pairing). The iPhone then tries a
     /// paired Wi-Fi Aware connection first and joins the hotspot only as the fallback (2026-12-09).
     let awareAvailable: Bool
+    /// What the incoming files are (mode=send `kind`: "photos" / "videos"; absent or anything else = .files),
+    /// so the offer can say "wants to send 3 photos" before any file header arrives (2026-12-09).
+    let incomingKind: FlowItemKind
 
     init?(url: URL) {
         guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
@@ -56,6 +59,7 @@ struct Invocation: Equatable, Hashable {
             secretBase64URL: v("bt")
         )
         self.awareAvailable = v("aw") == "1"
+        self.incomingKind = FlowItemKind(rawValue: v("kind") ?? "") ?? .files
     }
 }
 

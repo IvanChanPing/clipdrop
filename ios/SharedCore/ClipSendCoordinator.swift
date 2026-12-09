@@ -80,6 +80,8 @@ final class ClipSendCoordinator: ObservableObject {
     func picked(_ items: [PhotosPickerItem]) {
         picks = items
         state.pickedCount = items.count
+        // Same type the staging step sends as the file's MIME (supportedContentTypes.first), so the label matches.
+        state.pickedKind = FlowItemKind.of(mimes: items.map { $0.supportedContentTypes.first?.preferredMIMEType ?? "" })
         loadThumbnails(items)
         if items.isEmpty {
             state.phase = .launched
@@ -92,6 +94,7 @@ final class ClipSendCoordinator: ObservableObject {
     func pickedFiles(_ urls: [URL]) {
         fileURLs = urls
         state.pickedCount = urls.count
+        state.pickedKind = FlowItemKind.of(mimes: urls.map { UTType(filenameExtension: $0.pathExtension)?.preferredMIMEType ?? "" })
         loadFileThumbnails(urls)
         if urls.isEmpty {
             state.phase = .launched

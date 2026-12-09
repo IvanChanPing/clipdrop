@@ -81,7 +81,8 @@ public struct OShareReceiveScreen: View {
         if case .deviceList(_, let other) = state.panel.panel, let n = other.first?.name, !n.isEmpty { return n }
         return "Android"
     }
-    private var photos: String { state.fileCount > 0 ? flowPhotoCount(state.fileCount) : "photos" }
+    /// items — "3 photos" / "2 videos" / "3 files" (state.itemKind: the link's kind, then the real types at DONE).
+    private var items: String { state.fileCount > 0 ? flowItemCount(state.fileCount, state.itemKind) : state.itemKind.rawValue }
     private var sizeText: String {
         state.totalBytes > 0 ? ByteCountFormatter.string(fromByteCount: state.totalBytes, countStyle: .file) : ""
     }
@@ -305,7 +306,7 @@ public struct OShareReceiveScreen: View {
     private var pageTitle: String {
         if state.offer != nil { return sender }
         switch state.transfer {
-        case .done: return "\(photos.prefix(1).uppercased())\(photos.dropFirst()) received"
+        case .done: return "\(items.prefix(1).uppercased())\(items.dropFirst()) received"
         case .receiving: return "Receiving from \(sender)"
         case .canceling: return OShareStrings.canceling
         case .canceled: return OShareStrings.canceled
@@ -316,7 +317,7 @@ public struct OShareReceiveScreen: View {
 
     private var pageDetail: String {
         if state.offer != nil {
-            return sizeText.isEmpty ? "wants to share \(photos)" : "wants to share \(photos) · \(sizeText)"
+            return sizeText.isEmpty ? "wants to share \(items)" : "wants to share \(items) · \(sizeText)"
         }
         switch state.transfer {
         case .done: return "from \(sender) · saved in ClipDrop"
@@ -334,7 +335,7 @@ public struct OShareReceiveScreen: View {
         switch bannerKind {
         case .offer:
             FlowBanner(title: OShareStrings.panelTitle,
-                       subtitle: "\(sender) wants to send \(photos)",
+                       subtitle: "\(sender) wants to send \(items)",
                        trailing: { bannerThumb },
                        leftPill: (OShareStrings.decline, onDecline),
                        rightPill: (OShareStrings.accept, onAccept))
@@ -348,7 +349,7 @@ public struct OShareReceiveScreen: View {
                        })
         case .complete:
             FlowBanner(title: "\(OShareStrings.panelTitle) Complete",
-                       subtitle: "\(photos.prefix(1).uppercased())\(photos.dropFirst()) received",
+                       subtitle: "\(items.prefix(1).uppercased())\(items.dropFirst()) received",
                        trailing: {
                            Image(systemName: "checkmark.circle")
                                .font(.system(size: 30, weight: .semibold)).foregroundColor(.green)
@@ -429,7 +430,7 @@ struct OShareReceiveScreen_Previews: PreviewProvider {
                                          localDeviceName: "Mike's iPhone", localDeviceModel: "iPhone 15 Pro",
                                          panel: .deviceList(my: [], other: [sender]))
         let offer = OShareReceiveScreenState.Offer(sender: "Ivan", firstFile: "IMG_0001.jpg",
-                                                   count: 3, totalBytes: 12_345_678)
+                                                   count: 3, totalBytes: 12_345_678, kind: .photos)
         return Group {
             OShareReceiveScreen(state: .init(panel: panel, offer: offer)).preferredColorScheme(.light)
             OShareReceiveScreen(state: .init(

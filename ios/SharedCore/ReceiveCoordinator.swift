@@ -97,7 +97,7 @@ final class ReceiveCoordinator: ObservableObject {
                                                  index: 1, count: 2), data: Data([5, 6, 7]))
         let src = FakeByteSource(sender: "Pixel 8", files: [f0, f1])
         let offer = OShareReceiveScreenState.Offer(sender: "Pixel 8", firstFile: "IMG_0001.jpg",
-                                                   count: 2, totalBytes: 7)
+                                                   count: 2, totalBytes: 7, kind: .photos)
         return ReceiveCoordinator(senderName: "Pixel 8", source: src, offer: offer)
     }
 
@@ -108,7 +108,8 @@ final class ReceiveCoordinator: ObservableObject {
         // firstFile "" = unknown: the link carries only count + bytes; names arrive after Accept, so the
         // dialog uses the no-name wording instead of a "file" placeholder.
         let offer = OShareReceiveScreenState.Offer(sender: inv.name, firstFile: "",
-                                                   count: inv.incomingCount ?? 0, totalBytes: inv.incomingBytes ?? 0)
+                                                   count: inv.incomingCount ?? 0, totalBytes: inv.incomingBytes ?? 0,
+                                                   kind: inv.incomingKind)
         let factory = connectionProviderFactory
             ?? { OutboundSendConnectionProvider(host: inv.host, port: inv.port) }
         return ReceiveCoordinator(senderName: inv.name,
@@ -255,6 +256,9 @@ final class ReceiveCoordinator: ObservableObject {
             try await writeManifest()
             try Task.checkCancellation()
             if cancelRequested { throw ReceiveError.cancelled }
+            // The real types decide the complete label ("3 files received" when one is a .bin), not the link.
+            state.itemKind = FlowItemKind.of(mimes: committed.map { $0.mime })
+            DiagLog.log("receive kind=\(state.itemKind.rawValue) files=\(committed.count)")
             doneValidated = true
         }
     }
