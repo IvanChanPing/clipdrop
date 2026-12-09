@@ -38,6 +38,7 @@ object InvocationUrl {
         bootstrapPort: Int? = null,
         bootstrapAttempt: String? = null,
         bootstrapSecret: String? = null,
+        sessionId: String? = null,   // tap-to-receive session id (piece 3); iOS parser ignores unknown keys
     ): String {
         val sb = StringBuilder("https://$LINK_DOMAIN$PATH?")
         sb.append("ssid=").append(enc(ssid))
@@ -56,6 +57,7 @@ object InvocationUrl {
             sb.append("&ba=").append(enc(bootstrapAttempt))
             sb.append("&bt=").append(enc(bootstrapSecret))
         }
+        if (sessionId != null) sb.append("&sid=").append(enc(sessionId))
         return sb.toString()
     }
 

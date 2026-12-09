@@ -16,6 +16,22 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop "Receive from iPhone" — tap to receive (piece 3)
+- **What:** receive by default. `ClipDropService.setReceiveByDefault` (MainActivity button "Receive from iPhone: ON/OFF",
+  QS tile "Receive from iPhone"/"Receiving from iPhone", `BootReceiver` re-arms) runs one quiet foreground service.
+  `ArmedCredentials.mint` picks, while idle, a session ID, Wi-Fi Direct name `DIRECT-xy-<device>` + 12-char password,
+  code, two ports and reverse-bootstrap secret; their URL (+`sid`) goes into `SharedNdefHceService` with no radio on.
+  `SharedNdefHceService.TapListener` fires on the reader's NDEF read -> `ClipDropHostController.startArmed` ->
+  `WiDiNetworkManager.startWithCredentials` (2.4 GHz) -> listeners on the pre-chosen ports -> existing consent/MediaStore
+  flow -> `finishSession` re-arms with fresh values (120 s no-iPhone timeout re-arms too).
+- **Logs:** new bounded `ClipLog` -> https://204-168-163-118.sslip.io/imelog/clipdrop-android (bound to a validated
+  internet network so the Wi-Fi Direct group can't take the route). DiagLog untouched (still default-off, dead endpoint).
+- **Build fix:** manifest launcher + `ClipDropTileService` referenced `BridgeShareLauncherActivity`, which never existed
+  (added by 15da43e) -> back to `.ui.MainActivity`. First successful compile of this project.
+- **Verified:** `assembleDebug` + `testDebugUnitTest` green (35 tests, 6 new in `ArmedCredentialsTest`).
+- **Unverified (needs real phones):** iPhone reading the Android HCE tag in the background, iPhone joining the `DIRECT-`
+  network, group start time vs the clip opening, the whole tap. Android receive SCREEN and QR start are not built yet.
+
 ## [2026-09-12] Bidirectional ClipDrop source transport and v1 transcript
 Added the Android side of source-mode ClipDrop receive/send plumbing: Sharesheet entry, foreground-service receiver setup, hotspot direct listener, authenticated reverse listener, atomic one-shot offer claim, and streaming sender. The iOS/App Clip side now routes `mode=send`, pulls bytes with backpressure through `NetworkReceiveByteSource`, and accepts final OK only after coordinator count/byte/atomic-commit validation. The same batch closes central 10-second generation-checked teardown, freezes protocol-v1 plaintext client-init/role binding/finished proofs/encrypted TCP record envelope with golden vectors, and expands `ios/configure.sh` so real Team ID, bundle root, and production domain replace iOS/App Group/AASA and Android domain placeholders together.
 

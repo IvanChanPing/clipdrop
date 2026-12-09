@@ -8,14 +8,17 @@ import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
 import com.bridge.share.R;
-import com.bridge.share.ui.BridgeShareLauncherActivity;
+import com.bridge.share.ui.MainActivity;
 
 /**
  * Purpose: expose the existing {@link ClipDropService} as a one-tap Quick Settings action.
  * Invocation: Android binds this class for the manifest-declared QS tile and calls
  * {@link #onClick()} after a user tap.
- * Contract: an already-granted hotspot permission starts/stops the receiver without opening UI;
- * otherwise the first start opens {@link BridgeShareLauncherActivity}, where Android can request it.
+ * Piece 3 (2026-12-09): the tile is the "Receive from iPhone" on/off switch (receive by default). ON
+ * persists the setting and arms ClipDropService (tag published, no radio until an iPhone taps; re-armed
+ * after reboot); OFF stops it. Label: "Receive from iPhone" (off) / "Receiving from iPhone" (on).
+ * Contract: an already-granted nearby-Wi-Fi permission toggles it without opening UI;
+ * otherwise the first start opens {@link MainActivity} (its "Start ClipDrop receiver" button requests it), where Android can request it.
  * This action never reads or changes Bridge Share's separate three-state receive preference.
  * Visual: inactive says Start receiving; active says Stop receiving while the foreground receiver
  * is requested/running. Its notification distinguishes Starting, Ready, and Error states.
@@ -27,7 +30,7 @@ public final class ClipDropTileService extends TileService {
     @Override
     public void onStartListening() {
         super.onStartListening();
-        renderTile(ClipDropService.isRunning());
+        renderTile(ClipDropService.receiveByDefault(this));
     }
 
     private void renderTile(boolean active) {
@@ -44,8 +47,8 @@ public final class ClipDropTileService extends TileService {
     @Override
     public void onClick() {
         super.onClick();
-        if (ClipDropService.isRunning()) {
-            ClipDropService.Companion.stop(this);
+        if (ClipDropService.receiveByDefault(this)) {
+            ClipDropService.setReceiveByDefault(this, false);
             renderTile(false);
             return;
         }
@@ -53,8 +56,8 @@ public final class ClipDropTileService extends TileService {
             openPermissionSetup();
             return;
         }
-        ClipDropService.Companion.start(this, Build.MODEL);
-        renderTile(ClipDropService.isRunning());
+        ClipDropService.setReceiveByDefault(this, true);
+        renderTile(true);
     }
 
     /** A tile cannot request runtime permission, so first use opens the app's setup UI. */
@@ -68,7 +71,7 @@ public final class ClipDropTileService extends TileService {
 
     @SuppressWarnings("deprecation")
     private void openPermissionSetup() {
-        Intent intent = new Intent(this, BridgeShareLauncherActivity.class)
+        Intent intent = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             PendingIntent pendingIntent = PendingIntent.getActivity(

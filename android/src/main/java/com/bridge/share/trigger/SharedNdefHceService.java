@@ -52,6 +52,18 @@ public final class SharedNdefHceService extends HostApduService {
 
     private byte[] selectedFile;
     private byte[] sessionNdefFile;
+    /** Route snapshotted at SELECT ("clipdrop"/"bridge"/"none") and whether this read was reported. */
+    private String sessionRoute = "none";
+    private boolean tapReported;
+
+    /**
+     * ClipDrop tap-to-receive (piece 3): told ONCE per reader session, on the main thread, the moment a
+     * reader (the iPhone) reads ClipDrop's NDEF file. That read is "the tap" that starts the Wi-Fi Direct
+     * network; the URL it read was published while idle. Set by ClipDropService while armed.
+     */
+    public interface TapListener { void onClipDropTagRead(); }
+    private static volatile TapListener tapListener;
+    public static void setTapListener(TapListener listener) { tapListener = listener; }
 
     /** Enable/disable Bridge Share's stock-dispatch route without disturbing ClipDrop. */
     public static void setBridgeActive(Context context, boolean active) {
@@ -139,7 +151,12 @@ public final class SharedNdefHceService extends HostApduService {
             if (apdu[2] == 0x04) {
                 if (!selectMatches(apdu, NDEF_AID)) return FAIL;
                 sessionNdefFile = routeSnapshot();
+                sessionRoute = routeName();
+                tapReported = false;
                 selectedFile = null;
+                com.clipdrop.host.ClipLog.init(getApplicationContext());
+                com.clipdrop.host.ClipLog.log("hce", "SELECT NDEF route=" + sessionRoute
+                        + " ready=" + (sessionNdefFile != null));
                 com.bridge.share.diag.DiagLog.d(TAG,
                         "SELECT standard NDEF route=" + routeName()
                                 + " ready=" + (sessionNdefFile != null));
@@ -166,6 +183,12 @@ public final class SharedNdefHceService extends HostApduService {
             else if (eq(selectedFile, NDEF_FILE_ID)) src = sessionNdefFile;
             else return FAIL;
             if (src == null || offset > src.length) return FAIL;
+            if (src == sessionNdefFile && !tapReported && "clipdrop".equals(sessionRoute)) {
+                tapReported = true;
+                com.clipdrop.host.ClipLog.log("hce", "NDEF READ by reader -> tap");
+                TapListener l = tapListener;
+                if (l != null) l.onClipDropTagRead();
+            }
             int len = Math.min(le, src.length - offset);
             ByteArrayOutputStream out = new ByteArrayOutputStream(len + OK.length);
             out.write(src, offset, len);

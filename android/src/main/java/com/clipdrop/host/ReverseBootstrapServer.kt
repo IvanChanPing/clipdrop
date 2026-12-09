@@ -38,9 +38,10 @@ class ReverseBootstrapServer(
     @Volatile private var running = false
     private var server: ServerSocket? = null
 
-    fun start(): Int {
+    /** [port] 0 = ephemeral (classic flow); tap-to-receive passes the port already written into the tag. */
+    fun start(port: Int = 0): Int {
         check(expectedAttempt.size == 16 && secret.size == 32)
-        val socket = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(0)) }
+        val socket = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(port)) }
         server = socket
         running = true
         Thread({ acceptLoop(socket) }, "clipdrop-bootstrap-accept").apply { isDaemon = true; start() }

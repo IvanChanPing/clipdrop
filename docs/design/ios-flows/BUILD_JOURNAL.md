@@ -128,3 +128,60 @@ DECISION PENDING (user): share sheet (current, user's earlier pick) vs direct Fi
   minLength keeps the page 12pt below it; ViewThatFits falls back to a ScrollView when the page is too tall.
   UNVERIFIED until CI + hand run: compile; whether the folder URL opens that folder from a clip; ViewThatFits branch choice;
   screenshot renderer may not apply the measured banner height (hand run is the real check). No DBG lines added.
+- 14:24–14:35 UTC hand-click run 48321638251 (build 77080c3, CI 48319381410 green), all taps by hand (seq 88–116):
+  VERIFIED bug 1 fixed: Save to Files -> On My iPhone -> Save: log "copies=1 of 3", "returned[0] dir=false .../File Provider
+    Storage/from_android_blob.bin", "receive saved copies=1 files=3" -> guide shown (recvSaveGuide/recvOpenFiles/recvSaveAgain).
+  VERIFIED bug 3 fixed: shot 0096 — thumbnails ~12pt below the banner, whole guide fits down to the get-app link.
+  VERIFIED bug 2 fixed: Open Files -> "open files: requesting shareddocuments:///…/File%20Provider%20Storage/" result=true ->
+    Files opened ON "On My iPhone" showing the 3 files (shot 0098), "◀ ClipDropClip" back link. Step 2 "Tap a photo" matches.
+  VERIFIED rest of the guide: tap photo -> opened full screen with the toolbar hidden (one extra tap showed it) -> Share ->
+    "Save Image" -> Photos app: newest item = from_android_0, "Recent Days" card with the saved badge (shot 0116).
+  Harness note: once another app is in front, front() = springboard and coordinate taps DO reach that app (Files/Photos);
+    Photos is only in the App Library (System group) on this Simulator.
+  NEXT: full app (one-tap save to Photos), reminder notification, then piece 3 (Android).
+
+## 2026-12-09 — PIECE 3 (Android tap / connect) — map BEFORE code (user: "Now buil andr sid")
+Spec = DESIGN_FLOWS.md "Android side": receive by default (always listening), tap OR QR, tap carries a session ID,
+option A = Wi-Fi Direct with name+password chosen while idle, network starts only after the tap.
+VERIFIED prerequisites (this session):
+- Baseline android/ never compiled before: FAILED (manifest launcher + ClipDropTileService pointed at a never-added
+  BridgeShareLauncherActivity, introduced by 15da43e). Fixed -> back to existing .ui.MainActivity. Now BUILD SUCCESSFUL,
+  29/29 JVM tests (log /mnt/HC_Volume_105518598/tmp/clipdrop-build/baseline2.log). Worktree moved to the volume
+  (/mnt/HC_Volume_105518598/agent-work/clipsim-wt, /tmp/clipsim-wt is a symlink). Signer = ~/.android/debug.keystore EE:B7:99:52.
+- FGS background start (developer.android.com restrictions-bg-start, READ): no HCE exemption; allowed from user UI
+  (activity/tile/notification) and after BOOT_COMPLETED. Android 15 boot list forbids dataSync/camera/mediaPlayback/
+  phoneCall/mediaProjection/microphone only -> connectedDevice OK at boot. => "receive by default" = one quiet FGS
+  started from the app/tile and re-armed at boot; the HCE tap only signals the already-running service (same process).
+- HCE: SharedNdefHceService requireDeviceUnlock=false; Android forwards SELECT/READ to it when screen on.
+- iOS Invocation parser ignores unknown query keys -> adding `sid` is safe. ClipDropServer takes a fixed port;
+  ReverseBootstrapServer always binds 0 -> needs a port param.
+- Wi-Fi Direct: WiDiNetworkManager.createGroup(WifiP2pConfig networkName/passphrase, persistent off) exists (SHAREit port);
+  Android doc: createGroup "creates an access point" legacy clients join with name+passphrase. GO ip 192.168.49.1 per
+  ENGINE_SPEC (checked at runtime + logged).
+- DiagLog is default-OFF + points at a dead trycloudflare tunnel -> new bounded ClipLog -> imelog/clipdrop-android
+  (collector probe landed in diagnostics/phone-ai/imelog.log).
+ORDERED FLOW (Android):
+ 1 ARM (FGS "Ready to receive from iPhone"): mint sid(16 hex), ssid "DIRECT-xy-<name>" (<=32B, ASCII), pass 12 alnum,
+   code 6 digits, ports p (TCP) + bp (bootstrap) random 40000-59999, ba/bt, host 192.168.49.1 -> URL mode=recv + sid ->
+   SharedNdefHceService.publishClipDrop. No radio is touched.
+ 2 TAP: iPhone reads the NDEF file -> SharedNdefHceService (main thread) calls the service's tap listener once per armed session.
+ 3 NETWORK: createGroup with the pre-chosen name/pass (2.4 GHz) -> group ready -> check name/pass/GO ip -> bind
+   ClipDropServer(p) + ReverseBootstrapServer(bp) with the pre-minted code/ba/bt. Timeout 120 s with no consent -> re-arm.
+ 4 RECEIVE: existing consent notification (Accept/Decline) -> MediaStoreSink -> result.
+ 5 END: tear down group+servers, show result 10 s, then RE-ARM with fresh creds (never reuse a URL).
+ Entry points changed together: MainActivity button + ClipDrop QS tile -> arm/disarm toggle (pref, survives reboot);
+ BootReceiver re-arms; Android->iPhone send (Share) still uses LOHS and re-arms after if receive-by-default is on.
+UNVERIFIED (device only, all logged): iPhone background-reads Android HCE tag; iPhone joins DIRECT- network;
+group-up time vs clip open; whole tap on real phones. NOT in this slice: Android receive SCREEN (still notifications),
+QR start (QR needs "showing QR = start network"), option B Bluetooth.
+- 2026-12-09 ~15:10 UTC PIECE 3 slice 1 BUILT (local commit below, not pushed):
+  VERIFIED: assembleDebug + testDebugUnitTest green, 35 tests (6 new ArmedCredentialsTest); APK at repo root
+  clipdrop-debug.apk, signer eeb79952…cf7 (fixed key), package com.clipdrop.app, launcher com.bridge.share.ui.MainActivity.
+  Files: ClipLog.kt, ArmedCredentials.kt (+test), ClipDropService (arm/onTap/finishSession/receiveListener/setReceiveByDefault/
+  rearmAfterBoot, sticky restart re-arms, startForeground refusal logged), ClipDropHostController.startArmed,
+  WiDiNetworkManager.startWithCredentials, SharedNdefHceService.TapListener (first NDEF READ per SELECT), InvocationUrl sid,
+  ReverseBootstrapServer.start(port), MainActivity "Receive from iPhone: ON/OFF", tile labels, BootReceiver.
+  NOT VERIFIED (needs real phones; no device here, redroid forbidden, emulator has no NFC/P2P): every runtime step.
+  Device test also needs the clip on a real iPhone = Apple development signing + Settings > Developer > Local Experience
+  (reference_appclip_testing_without_review) — the existing Apple Team ID blocker.
+  NEXT: user OK to push; then slice 2 = Android receive SCREEN (no Android design exists yet — ask) + QR start.

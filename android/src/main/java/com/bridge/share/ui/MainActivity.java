@@ -22,6 +22,8 @@ public class MainActivity extends Activity {
     private android.widget.Button islandButton;
     private android.widget.Button batteryButton;
     private android.widget.Button diagButton;
+    /** "Receive from iPhone: ON/OFF" — standard grey Android button under the "Receive from iPhone" label. */
+    private android.widget.Button receiveFromIphoneButton;
 
     @Override
     protected void onResume() {
@@ -38,6 +40,15 @@ public class MainActivity extends Activity {
         }
         updateDiagButton();
         updateBatteryButton();
+        updateReceiveFromIphoneButton();
+    }
+
+    private void updateReceiveFromIphoneButton() {
+        if (receiveFromIphoneButton != null) {
+            receiveFromIphoneButton.setText(com.clipdrop.host.ClipDropService.receiveByDefault(this)
+                    ? "Receive from iPhone: ON (tap to turn off)"
+                    : "Receive from iPhone: OFF (tap to turn on)");
+        }
     }
 
     private void updateDiagButton() {
@@ -114,27 +125,32 @@ public class MainActivity extends Activity {
          * Verification boundary: source/static checks cover wiring; device rendering and taps
          * require a later authorized Android build.
          */
+        // Piece 3 (2026-12-09): this button is the "Receive from iPhone" on/off switch (receive by default):
+        // ON keeps ClipDrop listening for an iPhone tap in the background and survives reboot.
         TextView clipDropSubtitle = new TextView(this);
-        clipDropSubtitle.setText("Receive from iPhone App Clip");
+        clipDropSubtitle.setText("Receive from iPhone");
         clipDropSubtitle.setTextSize(15);
         clipDropSubtitle.setTextColor(Color.GRAY);
         clipDropSubtitle.setPadding(0, dp(28), 0, dp(8));
         root.addView(clipDropSubtitle);
 
         android.widget.Button startClipDrop = new android.widget.Button(this);
-        startClipDrop.setText("Start ClipDrop receiver");
         startClipDrop.setOnClickListener(v -> {
-            if (!hasClipDropHostPermission()) {
+            boolean on = com.clipdrop.host.ClipDropService.receiveByDefault(this);
+            if (!on && !hasClipDropHostPermission()) {
                 android.widget.Toast.makeText(this,
-                        "Allow the requested nearby permission so ClipDrop can create its local hotspot",
+                        "Allow Nearby devices so ClipDrop can start its Wi-Fi when an iPhone taps",
                         android.widget.Toast.LENGTH_LONG).show();
                 requestNeededPermissions();
                 return;
             }
-            com.clipdrop.host.ClipDropService.Companion.start(this, Build.MODEL);
+            com.clipdrop.host.ClipDropService.setReceiveByDefault(this, !on);
+            updateReceiveFromIphoneButton();
         });
         root.addView(startClipDrop, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        this.receiveFromIphoneButton = startClipDrop;
+        updateReceiveFromIphoneButton();
 
         android.widget.Button preview = new android.widget.Button(this);
         preview.setText("Preview send sheet");

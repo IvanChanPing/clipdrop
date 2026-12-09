@@ -135,6 +135,29 @@ public final class WiDiNetworkManager {
         manager.createGroup(channel(), config, createListener);
     }
 
+    /**
+     * ClipDrop tap-to-receive: host a group with a name + passphrase that were chosen while idle and are
+     * already inside the NFC tag the iPhone read (ArmedCredentials), instead of deriving them here.
+     * 2.4 GHz unless is5g. The config is NOT logged (it holds the passphrase).
+     */
+    public void startWithCredentials(Callback cb, String name, String pass, boolean is5g) {
+        this.callback = cb;
+        registerReceiver();
+        this.networkName = name;
+        this.passphrase = pass;
+        WifiP2pConfig config = new WifiP2pConfig.Builder()
+                .setNetworkName(name)
+                .setPassphrase(pass)
+                .setGroupOperatingBand(is5g ? WifiP2pConfig.GROUP_OWNER_BAND_5GHZ
+                        : WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
+                .enablePersistentMode(false)
+                .build();
+        Log.i(TAG, "doCreateGroup preset creds band=" + (is5g ? "5" : "2.4"));
+        this.pendingConfig = config;
+        this.clearedForBusy = false;
+        manager.createGroup(channel(), config, createListener);
+    }
+
     /** BUSY recovery: drop the lingering group, then retry createGroup ONCE. removeGroup's callback
      *  fires whether or not a group existed; a short settle delay lets the framework free the P2P
      *  channel before the retry. */

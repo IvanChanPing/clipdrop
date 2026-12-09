@@ -26,6 +26,7 @@ import com.clipdrop.proto.LatchConsentGate
 import com.clipdrop.proto.MediaStoreSink
 import com.clipdrop.proto.Meta
 import com.clipdrop.proto.OutgoingFile
+import com.bridge.share.conn.WiDiNetworkManager
 import java.util.concurrent.atomic.AtomicBoolean
 
 class ClipDropHostController(context: Context) {
@@ -36,6 +37,7 @@ class ClipDropHostController(context: Context) {
     private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
     private var server: ClipDropServer? = null
     private var bootstrapServer: ReverseBootstrapServer? = null
+    private var p2p: WiDiNetworkManager? = null
     @Volatile private var started = false
 
     /** All callbacks may arrive off the main thread; a UI listener must re-post. */
@@ -158,6 +160,54 @@ class ClipDropHostController(context: Context) {
         }
     }
 
+    /**
+     * Tap-to-receive (piece 3): the NFC tag already holds [creds]'s URL. Bring up a Wi-Fi Direct group with
+     * exactly that name + passphrase (2.4 GHz), then bind the direct listener and the App Clip reverse
+     * bootstrap on the ports already in the URL, with the code/attempt/secret minted while idle.
+     * [Listener.onHotspotUp] = network + listeners ready. Callbacks arrive on the main thread.
+     */
+    fun startArmed(creds: ArmedCredentials, listener: Listener) {
+        if (started) return
+        started = true
+        listener.onLog("tap: createGroup $creds")
+        val manager = WiDiNetworkManager(appCtx)
+        p2p = manager
+        try {
+            manager.startWithCredentials(object : WiDiNetworkManager.Callback {
+                override fun onGroupReady(networkName: String?, passphrase: String?, groupOwnerIp: String?) {
+                    if (server != null) return   // CONNECTION_CHANGED repeats when a client joins
+                    listener.onLog("group ready nameMatches=${networkName == creds.ssid} " +
+                        "passMatches=${passphrase == creds.passphrase} goIp=$groupOwnerIp")
+                    if (groupOwnerIp != ArmedCredentials.GROUP_OWNER_IP) {
+                        listener.onLog("WARN group owner ip $groupOwnerIp != URL host ${creds.host}")
+                    }
+                    try {
+                        val srv = ClipDropServer(port = creds.port, sessionFactory = { newSession(creds.code, listener) })
+                        srv.start()
+                        server = srv
+                        val reverse = ReverseBootstrapServer(
+                            creds.bootstrapAttempt,
+                            creds.bootstrapSecret,
+                            sessionFactory = { newSession(creds.code, listener) },
+                            onError = listener::onError,
+                        )
+                        reverse.start(creds.bootstrapPort)
+                        bootstrapServer = reverse
+                        listener.onLog("listeners up port=${creds.port} bp=${creds.bootstrapPort}")
+                        listener.onHotspotUp(creds.invocationUrl(), creds.ssid, creds.code, creds.port)
+                    } catch (t: Throwable) {
+                        listener.onError("listeners failed: ${t.message}")
+                    }
+                }
+                override fun onGroupFailed(reason: String?) {
+                    listener.onError("wifi direct group failed: $reason")
+                }
+            }, creds.ssid, creds.passphrase, false)
+        } catch (t: Throwable) {
+            listener.onError("createGroup threw: ${t.javaClass.simpleName} ${t.message}")
+        }
+    }
+
     /** One fresh session per inbound connection: fresh consent gate (published to the UI) + MediaStore sink. */
     private fun newSession(code: String, listener: Listener): ClipDropSession {
         val gate = LatchConsentGate()
@@ -181,6 +231,8 @@ class ClipDropHostController(context: Context) {
         try { server?.stop() } catch (_: Exception) {}
         try { bootstrapServer?.stop() } catch (_: Exception) {}
         try { reservation?.close() } catch (_: Exception) {}
+        try { p2p?.stop() } catch (_: Exception) {}
+        p2p = null
         server = null
         bootstrapServer = null
         reservation = null

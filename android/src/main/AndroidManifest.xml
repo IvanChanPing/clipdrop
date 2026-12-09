@@ -56,9 +56,8 @@
         android:theme="@android:style/Theme.Material.Light">
 
         <activity
-            android:name=".ui.BridgeShareLauncherActivity"
-            android:exported="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            android:name=".ui.MainActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
