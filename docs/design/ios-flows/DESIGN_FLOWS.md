@@ -12,8 +12,8 @@ Status words used below:
 ## Flow 1 · Full app opened from the Home Screen icon
 | # | Screen | Picture | Status |
 |---|---|---|---|
-| 1 | Home: "ClipDrop" title, gear, grey "Not connected" pill, "Tap or Scan to Connect" hero, "Scan QR Code" link, Received row + See All, Choose Photos | `01-app-home.png` | Proposed |
-| 2 | Connected: green "Connected to Pixel 8" pill, "Ready to Send", Choose Photos (this screen is kept for the full app) | `02-app-connected.png` | Approved |
+| 1 | Home: approved option C layout (glass hero, Ready to Send, Files \| Photos capsules) with a grey "Not connected" pill until the phones touch | `01-app-home.png` | Approved layout (user 2026-12-09: keep the approved design, not the new Home mockup) |
+| 2 | Connected: option C exactly — green "Connected to Pixel 8" pill, "Ready to Send", Files \| Photos (kept for the full app) | `02-app-connected.png` | Approved |
 | 3 | iOS photo picker | `03-app-picker.png` | Approved |
 | 4 | Sending to Pixel 8: thumbnails above the ring, ring fills, "42% · photo 2 of 3 · 5.2 of 12.3 MB", Cancel | `04-app-sending.png` | Approved |
 | 5 | Sent: green tick, "3 photos sent to Pixel 8", Done (back to Home) | `05-app-sent.png` | Approved |
