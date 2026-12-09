@@ -383,3 +383,22 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   CoreInvocationTests, ReceiveTests (.bin -> files at DONE). COMPILE-ONLY: no Swift on the box -> ios-build CI.
 - Android: InvocationUrl.kindOf + `kind` for mode=send; 50/50 JVM tests VERIFIED; APK rebuilt, same signer.
 - NOT changed (noted): the clip's save guide text ("Photos saved to the Files app", "Save Image") is photo-specific.
+
+### 2026-12-09 22:15 Android lint clean (user: "older lint errors") — 51 errors -> 0 (85 warnings left)
+- Receipts (3 searches each, sources opened, files /mnt/HC_Volume_105518598/tmp/clipkind/*.md):
+  VIBRATE: S1 exact SecurityException "Requires VIBRATE" (AOSP throw site) -> S2 broad haptics permission (haptics-apis
+  READ: "Playing any VibrationEffect requires the VIBRATE permission") -> S3 VIBRATE protection level normal (install-time).
+  Location: S1 exact "must be requested with ACCESS_COARSE_LOCATION" (runtime doc READ) -> S2 broad approximate/precise
+  (codelab READ: app should still work with approximate) -> S3 Wi-Fi Direct + approximate (wifi-permissions: <=12 uses FINE).
+  Band: S1 setGroupOperatingBand WrongConstant -> S2 band constants -> S3 constant values; javap android-35: 2GHZ=1 5GHZ=2.
+  Tile: S1 StartActivityAndCollapseDeprecated (behavior-changes-14 READ: Intent version throws) -> S2 tile launch older
+  versions (discovery TileServiceCompat) -> S3 TileServiceCompat ref READ (core 1.12.0); bytecode: >=34 PendingIntent, 24-33 Intent.
+  NewApi: S1 RuntimeShader null-check guard -> S2 lint SDK_INT detection (AOSP compat.md READ: @RequiresApi enforced by
+  NewApi; @SuppressLint NewApi "strongly discouraged") -> S3 class extends RuntimeShader @RequiresApi pattern.
+  MissingPermission: S1 startLocalOnlyHotspot/createGroup perms (wifi-permissions READ) -> S2 lint fix options -> S3
+  RequiresPermission anyOf/conditional; SDK annotations.zip READ: createGroup/connect allOf {NEARBY, FINE} conditional.
+  AppCompatCustomView: S1 lint message (Mozilla 1409550 READ) -> S2 AppCompatImageView vs ImageView (ref READ: extends
+  ImageView + tint) -> S3 AppCompat widget outside AppCompat theme; appcompat 1.7.0 bytecode: checkAppCompatTheme -> Log.e;
+  app theme = @android:style/Theme.Material.Light -> keep ImageView, suppress with reason.
+- VERIFIED: lintDebug 0 errors, testDebugUnitTest 50/50, assembleDebug OK, APK has VIBRATE + ACCESS_COARSE_LOCATION,
+  signer eeb79952...cf7. NOT run on the emulator yet (runtime permission paths compile-checked only).

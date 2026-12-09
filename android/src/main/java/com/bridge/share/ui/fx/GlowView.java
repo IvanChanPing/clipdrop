@@ -162,7 +162,7 @@ public class GlowView extends View {
 
     /** Seeds the non-animated uniforms with the LingguangEffect defaults. */
     private void seedStaticUniforms() {
-        if (barGlowShader == null) {
+        if (Build.VERSION.SDK_INT < 33 || barGlowShader == null) {
             return;
         }
         // paraboladims = {width, baseBend, thickness}
@@ -192,7 +192,7 @@ public class GlowView extends View {
      * view. Pass the real DisplayCutout centre so the blob lands on THIS device's camera.
      */
     public void setCameraAnchor(float fx, float fy) {
-        if (barGlowShader == null) {
+        if (Build.VERSION.SDK_INT < 33 || barGlowShader == null) {
             return;
         }
         barGlowShader.setFloatUniform("cameraCenter", fx, fy);
@@ -210,7 +210,7 @@ public class GlowView extends View {
     }
 
     private void applyCornerRadius(int h) {
-        if (barGlowShader == null || cornerRadiusPx <= 0f || h <= 0) {
+        if (Build.VERSION.SDK_INT < 33 || barGlowShader == null || cornerRadiusPx <= 0f || h <= 0) {
             return;
         }
         barGlowShader.setFloatUniform("cornerRadius", cornerRadiusPx / (float) h);
@@ -218,7 +218,7 @@ public class GlowView extends View {
     }
 
     private void pushAnimatedUniforms() {
-        if (barGlowShader == null) {
+        if (Build.VERSION.SDK_INT < 33 || barGlowShader == null) {
             return;
         }
         barGlowShader.setFloatUniform("glow_alpha", glowAlpha);
@@ -234,7 +234,7 @@ public class GlowView extends View {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        if (barGlowShader != null) {
+        if (Build.VERSION.SDK_INT >= 33 && barGlowShader != null) {
             barGlowShader.setFloatUniform("viewport", (float) w, (float) h);
             applyCornerRadius(h);
             pushAnimatedUniforms();
@@ -243,7 +243,7 @@ public class GlowView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (barGlowShader == null) {
+        if (Build.VERSION.SDK_INT < 33 || barGlowShader == null) {
             return;
         }
         pushAnimatedUniforms();
@@ -255,7 +255,7 @@ public class GlowView extends View {
      * 33 this immediately runs {@code onEnd} and does nothing else.
      */
     public void play(final Runnable onEnd) {
-        if (barGlowShader == null) {
+        if (Build.VERSION.SDK_INT < 33 || barGlowShader == null) {
             if (onEnd != null) {
                 onEnd.run();
             }

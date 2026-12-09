@@ -67,6 +67,12 @@ class ClipDropHostController(context: Context) {
         if (started) return
         require(files.isNotEmpty()) { "no files selected" }
         started = true
+        // startLocalOnlyHotspot needs NEARBY_WIFI_DEVICES (13+) or ACCESS_FINE_LOCATION (<=12); callers check first,
+        // but the user can revoke it meanwhile -> fail with a clear message (lint MissingPermission, 2026-12-09).
+        val wifiPermission = if (android.os.Build.VERSION.SDK_INT >= 33)
+            appCtx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        else appCtx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!wifiPermission) { started = false; listener.onError("nearby-devices/location permission missing"); return }
         listener.onLog("startLocalOnlyHotspot for send…")
         try {
             wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {
@@ -121,6 +127,12 @@ class ClipDropHostController(context: Context) {
     fun start(deviceName: String, listener: Listener) {
         if (started) return
         started = true
+        // startLocalOnlyHotspot needs NEARBY_WIFI_DEVICES (13+) or ACCESS_FINE_LOCATION (<=12); callers check first,
+        // but the user can revoke it meanwhile -> fail with a clear message (lint MissingPermission, 2026-12-09).
+        val wifiPermission = if (android.os.Build.VERSION.SDK_INT >= 33)
+            appCtx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        else appCtx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!wifiPermission) { started = false; listener.onError("nearby-devices/location permission missing"); return }
         listener.onLog("startLocalOnlyHotspot…")
         try {
             wifi.startLocalOnlyHotspot(object : WifiManager.LocalOnlyHotspotCallback() {

@@ -356,6 +356,8 @@ public class MainActivity extends Activity {
     private void requestNeededPermissions() {
         java.util.List<String> need = new java.util.ArrayList<>();
         // BLE scan needs location pre-31 (and is harmless to hold on 31+).
+        // Android 12+ ignores a FINE request made without COARSE (developer.android.com location runtime doc).
+        addIfMissing(need, android.Manifest.permission.ACCESS_COARSE_LOCATION);
         addIfMissing(need, android.Manifest.permission.ACCESS_FINE_LOCATION);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             addIfMissing(need, android.Manifest.permission.BLUETOOTH_SCAN);

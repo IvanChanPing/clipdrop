@@ -69,16 +69,14 @@ public final class ClipDropTileService extends TileService {
                 == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
-    @SuppressWarnings("deprecation")
     private void openPermissionSetup() {
         Intent intent = new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            PendingIntent pendingIntent = PendingIntent.getActivity(
-                    this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            startActivityAndCollapse(pendingIntent);
-        } else {
-            startActivityAndCollapse(intent);
-        }
+        // TileServiceCompat (androidx.core 1.12+; bytecode read 2026-12-09): PendingIntent call on Android 14+ (the Intent
+        // call throws there for apps targeting 34+), Intent call on 7-13 — the split this method did by hand, without a
+        // deprecated call in our code (lint StartActivityAndCollapseDeprecated). isMutable=false -> immutable PendingIntent.
+        androidx.core.service.quicksettings.TileServiceCompat.startActivityAndCollapse(this,
+                new androidx.core.service.quicksettings.PendingIntentActivityWrapper(
+                        this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT, false));
     }
 }

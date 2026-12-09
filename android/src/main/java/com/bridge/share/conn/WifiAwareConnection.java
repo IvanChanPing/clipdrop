@@ -156,6 +156,15 @@ public final class WifiAwareConnection implements Connection {
             }
         });
 
+        // Wi-Fi Direct/Aware/hotspot calls need NEARBY_WIFI_DEVICES (13+) or ACCESS_FINE_LOCATION (<=12) (SDK @RequiresPermission);
+        if (!(android.os.Build.VERSION.SDK_INT >= 33
+                ? ctx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                : ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            fail(cb, "wifi-aware: nearby-devices/location permission missing (host)");
+            return;
+        }
         PublishConfig config = new PublishConfig.Builder()
                 .setServiceName(serviceName)
                 .build();
@@ -219,6 +228,14 @@ public final class WifiAwareConnection implements Connection {
 
     private void subscribe(WifiAwareSession session, final ConnDescriptor desc,
                            final Listener cb) {
+        if (!(android.os.Build.VERSION.SDK_INT >= 33
+                ? ctx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                : ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            fail(cb, "wifi-aware: nearby-devices/location permission missing (client)");
+            return;
+        }
         SubscribeConfig config = new SubscribeConfig.Builder()
                 .setServiceName(desc.serviceName)
                 .build();

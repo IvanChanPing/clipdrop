@@ -130,7 +130,7 @@ public final class WiDiNetworkManager {
         WifiP2pConfig config = new WifiP2pConfig.Builder()
                 .setNetworkName(networkName)
                 .setPassphrase(passphrase)
-                .setGroupOperatingBand(is5g ? 2 : 1)
+                .setGroupOperatingBand(is5g ? WifiP2pConfig.GROUP_OWNER_BAND_5GHZ : WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
                 .enablePersistentMode(false)
                 .build();
         Log.i(TAG, "doCreateGroup config: " + config);
@@ -170,6 +170,16 @@ public final class WiDiNetworkManager {
     private void createGroupWhenFree(WifiP2pConfig config) {
         runWhenNoRemoval(() -> {
             if (pendingConfig != config) return;
+            // Wi-Fi Direct/Aware/hotspot calls need NEARBY_WIFI_DEVICES (13+) or ACCESS_FINE_LOCATION (<=12) (SDK @RequiresPermission);
+            if (!(android.os.Build.VERSION.SDK_INT >= 33
+                ? appCtx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                : appCtx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+                Log.w(TAG, "createGroup skipped: nearby-devices/location permission missing");
+                if (callback != null) callback.onGroupFailed("permission missing");
+                return;
+            }
             manager.createGroup(channel(), config, createListener);
         });
     }
@@ -233,6 +243,15 @@ public final class WiDiNetworkManager {
     private void retryCreateGroup() {
         main.postDelayed(() -> {
             if (pendingConfig == null) return;
+            if (!(android.os.Build.VERSION.SDK_INT >= 33
+                ? appCtx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                : appCtx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+                Log.w(TAG, "createGroup retry skipped: nearby-devices/location permission missing");
+                if (callback != null) callback.onGroupFailed("permission missing");
+                return;
+            }
             Log.i(TAG, "createGroup retry after BUSY clear");
             manager.createGroup(channel(), pendingConfig, createListener);
         }, 500);
@@ -245,6 +264,15 @@ public final class WiDiNetworkManager {
             NetworkInfo ni = intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO);
             if (ni != null && ni.isConnected()) {
                 groupUp = true;
+                if (!(android.os.Build.VERSION.SDK_INT >= 33
+                ? appCtx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                : appCtx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+                    Log.w(TAG, "requestGroupInfo skipped: nearby-devices/location permission missing");
+                    if (callback != null) callback.onGroupFailed("permission missing");
+                    return;
+                }
                 manager.requestGroupInfo(channel(), groupInfoListener);
             } else if (ni != null && groupUp) {
                 groupUp = false;

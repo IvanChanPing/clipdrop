@@ -987,6 +987,11 @@ class OverlayCard(
     // =====================================================================
 
     /** .thumb 46x46 radius 11 bg #3a3a3d ; preview_image (L31/L74) */
+    // Plain ImageView on purpose (lint AppCompatCustomView suppressed, 2026-12-09): the overlay runs on the app theme
+    // @android:style/Theme.Material.Light, not Theme.AppCompat, and AppCompatImageView's constructor calls
+    // ThemeUtils.checkAppCompatTheme, which logs an error for every view on a non-AppCompat theme. No tint/vector
+    // features are used here.
+    @android.annotation.SuppressLint("AppCompatCustomView")
     inner class ThumbView(ctx: Context) : ImageView(ctx) {
         private val clip = Path()
         private val r = dp(11f)

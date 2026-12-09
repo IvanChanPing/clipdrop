@@ -87,6 +87,13 @@ public class NfcLaunchActivity extends Activity {
             android.bluetooth.BluetoothAdapter ad = bm != null ? bm.getAdapter() : null;
             if (ad == null) return true;            // no BT hardware; nothing to enable
             if (ad.isEnabled()) return true;
+            // ACTION_REQUEST_ENABLE needs BLUETOOTH_CONNECT on Android 12+ (it threw SecurityException into the catch
+            // below, which also returned true). Same outcome, now explicit (lint MissingPermission, 2026-12-09).
+            if (android.os.Build.VERSION.SDK_INT >= 31 && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                com.bridge.share.diag.DiagLog.d("NfcLaunch", "Bluetooth off, BLUETOOTH_CONNECT not granted -> cannot ask");
+                return true;
+            }
             com.bridge.share.diag.DiagLog.d("NfcLaunch", "Bluetooth off -> requesting enable");
             startActivity(new android.content.Intent(
                     android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE));

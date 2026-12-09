@@ -18,6 +18,7 @@ import android.graphics.Color;
  * <p>{@link RuntimeShader} is API 33+; only construct this when
  * {@code Build.VERSION.SDK_INT >= 33}.
  */
+@androidx.annotation.RequiresApi(33)
 public final class RippleAnimation {
 
     private final ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);

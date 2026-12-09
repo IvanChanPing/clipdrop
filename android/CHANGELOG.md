@@ -16,6 +16,21 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop: lintDebug clean (51 errors -> 0)
+- REAL BUGS: VIBRATE was not declared -> TapFeedbackSound's Vibrator.vibrate threw SecurityException (caught, so the
+  tap haptic silently never ran); ACCESS_COARSE_LOCATION was not declared/requested with FINE (CoarseFineLocation;
+  Android 12+ location doc: "don't request ACCESS_FINE_LOCATION by itself"). Manifest + MainActivity request fixed.
+- MissingPermission x11: explicit NEARBY_WIFI_DEVICES (13+) / ACCESS_FINE_LOCATION (<=12) checks before createGroup,
+  requestGroupInfo, connect, Aware publish/subscribe, startLocalOnlyHotspot (SDK annotations: allOf both, conditional);
+  BLUETOOTH_CONNECT check before ACTION_REQUEST_ENABLE (12+). Missing -> the same failure path, with a clear message.
+- NewApi x35: GlowView/RippleView shader calls behind SDK_INT >= 33 (the shader is only ever created on 33+, so no
+  behaviour change); RippleShader + RippleAnimation @RequiresApi(33) (its own KDoc already said so).
+- StartActivityAndCollapseDeprecated: TileServiceCompat.startActivityAndCollapse (androidx.core 1.13.0; bytecode read:
+  PendingIntent on 34+, Intent on 24-33). WrongConstant: GROUP_OWNER_BAND_5GHZ/_2GHZ (javap: 2/1, same values).
+- AppCompatCustomView suppressed on OverlayCard.ThumbView WITH reason: app theme is Theme.Material.Light, and
+  AppCompatImageView's constructor calls ThemeUtils.checkAppCompatTheme (Log.e per view on non-AppCompat themes).
+- Research receipts in docs/design/ios-flows/BUILD_JOURNAL.md (2026-12-09 22:15). 50/50 JVM tests; signer eeb79952...cf7.
+
 ## [2026-12-09] ClipDrop: the iPhone count label matches the file types ("make it match")
 - InvocationUrl.kindOf(mimes) -> "photos" (all image/x), "videos" (all video/x), else null; build(kind=) adds
   `&kind=` for mode=send only. ClipDropHostController passes it from the shared files' MIME types and logs it.

@@ -59,7 +59,7 @@ public class RippleView extends View {
 
     @Override
     protected void onAttachedToWindow() {
-        if (rippleShader != null) {
+        if (Build.VERSION.SDK_INT >= 33 && rippleShader != null) {
             rippleShader.setPixelDensity(getResources().getDisplayMetrics().density);
         }
         super.onAttachedToWindow();
@@ -67,7 +67,7 @@ public class RippleView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (rippleShader == null) {
+        if (Build.VERSION.SDK_INT < 33 || rippleShader == null) {
             return;
         }
         if (canvas.isHardwareAccelerated()) {
@@ -83,31 +83,31 @@ public class RippleView extends View {
     public void setCenter(float x, float y) {
         this.centerX = x;
         this.centerY = y;
-        if (rippleShader != null) {
+        if (Build.VERSION.SDK_INT >= 33 && rippleShader != null) {
             rippleShader.setCenter(x, y);
         }
     }
 
     public void setColor(int argb) {
-        if (rippleShader != null) {
+        if (Build.VERSION.SDK_INT >= 33 && rippleShader != null) {
             rippleShader.setColor(argb);
         }
     }
 
     public void setSparkleStrength(float s) {
-        if (rippleShader != null) {
+        if (Build.VERSION.SDK_INT >= 33 && rippleShader != null) {
             rippleShader.setSparkleStrength(s);
         }
     }
 
     public void setMaxSize(float width, float height) {
-        if (rippleShader != null) {
+        if (Build.VERSION.SDK_INT >= 33 && rippleShader != null) {
             rippleShader.getRippleSize().setMaxSize(width, height);
         }
     }
 
     public void setSizeAtProgresses(RippleShader.SizeAtProgress... arr) {
-        if (rippleShader != null) {
+        if (Build.VERSION.SDK_INT >= 33 && rippleShader != null) {
             rippleShader.getRippleSize().setSizeAtProgresses(arr);
         }
     }
@@ -135,7 +135,7 @@ public class RippleView extends View {
      * immediately.
      */
     public void startRipple(final Runnable onEnd) {
-        if (rippleShader == null) {
+        if (Build.VERSION.SDK_INT < 33 || rippleShader == null) {
             if (onEnd != null) {
                 onEnd.run();
             }
@@ -151,7 +151,7 @@ public class RippleView extends View {
                 long playTime = a.getCurrentPlayTime();
                 float progress = (Float) a.getAnimatedValue();
                 RippleShader s = rippleShader;
-                if (s != null) {
+                if (Build.VERSION.SDK_INT >= 33 && s != null) {
                     s.setRawProgress(progress);
                     s.setDistortionStrength(1f - progress);
                     s.setTime(playTime);

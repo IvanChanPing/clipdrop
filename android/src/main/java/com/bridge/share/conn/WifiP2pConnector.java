@@ -147,6 +147,16 @@ public final class WifiP2pConnector {
             return;
         }
         logProcessState();
+        // Wi-Fi Direct/Aware/hotspot calls need NEARBY_WIFI_DEVICES (13+) or ACCESS_FINE_LOCATION (<=12) (SDK @RequiresPermission);
+        if (!(android.os.Build.VERSION.SDK_INT >= 33
+                ? appCtx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                : appCtx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            Log.w(TAG, "connect skipped: nearby-devices/location permission missing");
+            finish();
+            return;
+        }
         Log.i(TAG, "doConnectByWifiP2pConfig config: " + config);
         timeoutHandler.removeMessages(MSG_TIMEOUT);
         timeoutHandler.sendEmptyMessageDelayed(MSG_TIMEOUT, CONNECT_TIMEOUT_MS);

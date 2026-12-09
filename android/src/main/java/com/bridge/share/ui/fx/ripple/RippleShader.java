@@ -24,6 +24,7 @@ import android.view.animation.PathInterpolator;
  * {@code TapFxOverlay}) must only instantiate this class when
  * {@code Build.VERSION.SDK_INT >= 33}.
  */
+@androidx.annotation.RequiresApi(33)
 public final class RippleShader extends RuntimeShader {
 
     /** AGSL for the CIRCLE ripple, copied verbatim from AOSP RippleShader.CIRCLE_SHADER. */

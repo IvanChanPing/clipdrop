@@ -82,6 +82,15 @@ public final class HotspotConnection implements Connection {
             post(cb, () -> { if (cb != null) cb.onFailed("hotspot: no WifiManager"); });
             return;
         }
+        // Wi-Fi Direct/Aware/hotspot calls need NEARBY_WIFI_DEVICES (13+) or ACCESS_FINE_LOCATION (<=12) (SDK @RequiresPermission);
+        if (!(android.os.Build.VERSION.SDK_INT >= 33
+                ? ctx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED
+                : ctx.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                        == android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+            post(cb, () -> { if (cb != null) cb.onFailed("hotspot: nearby-devices/location permission missing"); });
+            return;
+        }
         if (cb != null) cb.onLog("Hotspot: startLocalOnlyHotspot…");
         // LocalOnlyHotspotCallback fires on the supplied handler's thread (main).
         wifi.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
