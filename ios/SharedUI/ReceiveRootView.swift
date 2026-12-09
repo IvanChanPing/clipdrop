@@ -74,7 +74,8 @@ struct ReceiveRootView: View {
                             saved: coord.savedToFiles,
                             saveHint: coord.saveUnconfirmed,
                             onGetApp: getAppAction,
-                            onOpenFiles: openFilesAction)
+                            onOpenFiles: openFilesAction,
+                            guideOpensFolder: isClip && coord.savedToFiles && ClipFilesOpener.savedFolder != nil)
     }
 }
 

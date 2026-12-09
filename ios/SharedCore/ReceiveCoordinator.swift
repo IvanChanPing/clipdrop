@@ -26,8 +26,8 @@ final class ReceiveCoordinator: ObservableObject {
     /// banner (approved design 2026-12-08). Made from the committed file with ImageIO off the main thread;
     /// a failure only leaves a grey slot and never affects the receive.
     @Published var thumbnails: [UIImage] = []
-    /// True once iOS confirmed a Files copy of every file in this session (export picker callback).
-    /// Drives the "Saved" label and keeps the clip from nagging again (saving flow, 2026-12-09).
+    /// True once iOS reported the Files save succeeded (export picker callback). Drives the after-save guide
+    /// and hides the banner's Save pill (saving flow, 2026-12-09).
     @Published var savedToFiles = false
 
     /// The committed files of this session, in receive order — what the clip's Save hands to the share sheet.
@@ -46,7 +46,11 @@ final class ReceiveCoordinator: ObservableObject {
     }
     func markSaved(copies: Int) {
         DiagLog.log("receive saved copies=\(copies) files=\(committed.count)")
-        if copies >= committed.count && copies > 0 { savedToFiles = true }
+        // Apple (documentPicker(_:didPickDocumentAt:)): the URL "refers to the new copy … at the selected
+        // destination … passed only to indicate success". The count need not match the files: hand run
+        // 48314083219 got copies=1 while Files held all 3, and the old copies>=count check hid the guide.
+        savedToFiles = true
+        saveUnconfirmed = false
     }
 
     static let maxControlFrame = 65536

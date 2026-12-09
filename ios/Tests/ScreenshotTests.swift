@@ -116,7 +116,7 @@ final class ScreenshotTests: XCTestCase {
                                  onSave: {}, onGetApp: {}))
         shot("14-clip-receive-saved",
              OShareReceiveScreen(state: .init(panel: recvPanel42, transfer: .done, fileCount: 3, totalBytes: 12_345_678),
-                                 onSave: {}, saved: true, onGetApp: {}, onOpenFiles: {}))
+                                 onSave: {}, saved: true, onGetApp: {}, onOpenFiles: {}, guideOpensFolder: true))
         shot("15-clip-receive-save-hint",
              OShareReceiveScreen(state: .init(panel: recvPanel42, transfer: .done, fileCount: 3, totalBytes: 12_345_678),
                                  onSave: {}, saveHint: true, onGetApp: {}, onOpenFiles: {}))

@@ -46,6 +46,11 @@ public struct OShareReceiveScreen: View {
     public let onGetApp: (() -> Void)?
     /// Clip only: "Open Files" in the after-save guide (opens the Files app). nil hides the button.
     public let onOpenFiles: (() -> Void)?
+    /// True when Open Files lands in the folder the photos were saved to (confirmed save): step 2 is "Tap a photo".
+    /// False (iOS reported "cancelled", folder unknown): Files opens on Recents, so step 2 says where to go.
+    public let guideOpensFolder: Bool
+    /// Measured height of the top banner, so the page never slides under it (see bannerClearance).
+    @State private var bannerHeight: CGFloat = 0
 
     public init(state: OShareReceiveScreenState,
                 offerStyle: OfferStyle = .banner,
@@ -59,13 +64,15 @@ public struct OShareReceiveScreen: View {
                 onOpen: (() -> Void)? = nil,
                 onSave: (() -> Void)? = nil, saved: Bool = false, saveHint: Bool = false,
                 onGetApp: (() -> Void)? = nil,
-                onOpenFiles: (() -> Void)? = nil) {
+                onOpenFiles: (() -> Void)? = nil,
+                guideOpensFolder: Bool = false) {
         self.state = state; self.offerStyle = offerStyle; self.onBack = onBack; self.onAccept = onAccept; self.onDecline = onDecline
         self.onRequestCancel = onRequestCancel; self.onConfirmCancel = onConfirmCancel
         self.onDismissCancel = onDismissCancel
         self.thumbnails = thumbnails; self.onOpen = onOpen
         self.onSave = onSave; self.saved = saved; self.saveHint = saveHint; self.onGetApp = onGetApp
         self.onOpenFiles = onOpenFiles
+        self.guideOpensFolder = guideOpensFolder
     }
 
     // — derived text / looks for the page and banner —
@@ -96,6 +103,9 @@ public struct OShareReceiveScreen: View {
             FlowBackground()
             page
             banner
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: BannerHeightKey.self, value: g.size.height)
+                })
                 .padding(.top, 6)
                 .transition(FlowMotion.bannerTransition)
                 .id(bannerKind)
@@ -116,6 +126,7 @@ public struct OShareReceiveScreen: View {
             }
         }
         .animation(FlowMotion.bannerIn, value: bannerKind)
+        .onPreferenceChange(BannerHeightKey.self) { bannerHeight = $0 }
         // cancelConfirmDialog — "Receiving is not complete. Cancel receiving?" + Continue / Cancel.
         .confirmationDialog(OShareStrings.receiveCancelTitle,
                             isPresented: Binding(get: { state.showCancelConfirm },
@@ -177,8 +188,22 @@ public struct OShareReceiveScreen: View {
     // green check when done, grey ✕/! when stopped), bold title + grey line, red Cancel capsule while active,
     // blue Done capsule once stopped (so a failed receive is never a dead end).
     private var page: some View {
+        // Fits → the centred layout; too tall (the after-save guide on a phone this size) → the same content in a
+        // scroll view, so nothing is pushed off the bottom (ViewThatFits picks the first child that fits).
+        ViewThatFits(in: .vertical) {
+            pageStack
+            ScrollView(.vertical, showsIndicators: false) { pageStack }
+        }
+    }
+
+    /// Room the page must keep below its 110pt top inset so it never slides under the banner (banner 6pt from the
+    /// top + its measured height + a 12pt gap). The complete banner with two pills is ~125pt, so 110 alone let the
+    /// guide's tall page put the thumbnails under it (hand run 48314083219). 0 when no banner is up.
+    private var bannerClearance: CGFloat { bannerHeight > 0 ? max(0, 6 + bannerHeight + 12 - 110) : 0 }
+
+    private var pageStack: some View {
         VStack(spacing: 0) {
-            Spacer(minLength: 0)
+            Spacer(minLength: bannerClearance)
             FlowThumbStrip(images: thumbnails, slots: min(max(state.fileCount, 1), 3),
                            dimmed: !(isReceiving || isDone))
                 .padding(.bottom, 30)
@@ -214,7 +239,11 @@ public struct OShareReceiveScreen: View {
                                 .font(.system(size: 15))
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("1. Tap **Open Files** below")
-                                Text("2. Tap a photo")
+                                if guideOpensFolder {
+                                    Text("2. Tap a photo")
+                                } else {
+                                    Text("2. Tap **Browse**, then the folder you picked")
+                                }
                                 Text("3. Tap **Share** (the square with an arrow), then **Save Image**")
                             }
                             .font(.system(size: 15))
@@ -347,6 +376,12 @@ public struct OShareReceiveScreen: View {
     }
 
     private var isReceiving: Bool { if case .receiving = state.transfer { return true }; return false }
+
+    /// Tallest banner currently drawn (old and new can overlap during the slide).
+    private struct BannerHeightKey: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+    }
 
     // offerDialog — the O+ receive-ack COUI alert dialog: receive.xml 164² thumbnail + receive_ack_message
     // + Decline/Accept, centered on a 22pt coui_color_surface.

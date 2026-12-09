@@ -99,3 +99,32 @@ DECISION PENDING (user): share sheet (current, user's earlier pick) vs direct Fi
 - Screenshots 14/15 now show the guide. CI + hand test pending.
 - 13:18 UTC: pushed 9a6cf70 + 941101f (user OK). NEXT: ios-build CI on 941101f -> view screenshots 13–15 -> dispatch clip-sim-remote and hand-click Open Files (read 'open files: result=' in imelog).
 - CI 48310785434 green; shot 14: step 3 truncated 'th…' + black check -> fixedSize vertical on steps + green check (receipt: forums 823675/132489, fatbobman, Apple fixedSize doc).
+- 13:52–13:57 UTC hand-click run 48314083219 (build 0f2db38), all taps by hand (seq 67–86):
+  VERIFIED: launch recv -> Accept -> complete screen with "Save to Files" | "Get the full app" side by side.
+  VERIFIED: Save to Files -> Files export -> On My iPhone -> Save: clip log "export: iOS returned copies=1 of 3", yet
+    On My iPhone then listed ALL 3 files (from_android_0.png, from_android_1.png, from_android_blob.bin). BUG (mine):
+    markSaved needs copies >= 3, so after a real save NO guide appeared (screen kept the two buttons).
+  VERIFIED: closing the export with Cancel -> "export: cancelled" -> guide + Open Files + Save again shown.
+  VERIFIED: Open Files from the clip -> log "open files: result=true"; Files app came up with "◀ ClipDropClip" back link,
+    BUT on the Recents tab showing "No Recents" — guide step 2 "Tap a photo" does not match; real path is
+    Browse -> (folder they picked, e.g. On My iPhone) -> photo.
+  SEEN: on the guide screen the top banner overlaps the top of the photo thumbnails (shot 0086).
+  HARNESS LIMIT: a coordinate tap brings the clip back to front, so Files-app steps cannot be driven from this session;
+    "home" also did not leave the clip, and `label Files` matched the clip's "Save to Files" (substring).
+  NEXT (needs user OK on wording): show the guide whenever the Files screen closes after a save (any copies count),
+    fix step 2 wording, banner overlap. 3-search receipt before each change.
+- USER 2026-12-09: guide screen as shown (current wording, banner overlap) is fine — no wording/layout change. Open: guide not shown after a real save (copies=1 of 3).
+- USER "Fix al bugs" -> fixing all 3 product bugs from run 48314083219 (wording kept where it is now true).
+  Receipts: B1 exact "forExporting didPickDocumentsAt returns only one URL" / broad "document picker export copies delegate urls count"
+  (Apple: "selected a document or a destination") / follow-up -> Apple didPickDocumentAt doc: URL "refers to the new copy … at the
+  selected destination … passed only to indicate success". B2 exact "shareddocuments opens Recents instead of folder" / broad "open
+  Files app folder from iOS app" (Apple support: Browse tab -> location; forum 86475: swap a file URL's scheme to shareddocuments) /
+  follow-up "shareddocuments file URL On My iPhone folder" (MacStories FS Bookmarks: scheme + encoded path reopens the folder).
+  B3 exact "ZStack top overlay banner overlaps VStack hardcoded top padding" (safeAreaInset / measured header) / broad "content
+  under floating header" / follow-up "ViewThatFits ScrollView fallback" (pitfall: Spacer layouts may fool it -> hand check).
+  FIX: (1) markSaved: any export callback = saved (no copies>=count). (2) exporter logs every returned URL + remembers its folder;
+  Open Files opens shareddocuments://<that folder>, falls back to plain if iOS says no; step 2 = "Tap a photo" only when the
+  folder is known, else "Tap Browse, then the folder you picked". (3) banner height measured (PreferenceKey) -> top Spacer
+  minLength keeps the page 12pt below it; ViewThatFits falls back to a ScrollView when the page is too tall.
+  UNVERIFIED until CI + hand run: compile; whether the folder URL opens that folder from a clip; ViewThatFits branch choice;
+  screenshot renderer may not apply the measured banner height (hand run is the real check). No DBG lines added.

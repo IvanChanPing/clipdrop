@@ -67,6 +67,11 @@ final class ClipFileExporter: NSObject, UIDocumentPickerDelegate {
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         DiagLog.log("export: iOS returned copies=\(urls.count) of \(expected)")
+        for (i, url) in urls.enumerated() { DiagLog.log("export: returned[\(i)] dir=\(url.hasDirectoryPath) \(url.path)") }
+        // The returned URL is the copy (or folder) at the place the user picked: Open Files goes there.
+        if let first = urls.first {
+            ClipFilesOpener.savedFolder = first.hasDirectoryPath ? first : first.deletingLastPathComponent()
+        }
         DiagLog.flush()
         Self.active = nil
         onSaved(urls.count)
@@ -82,15 +87,33 @@ final class ClipFileExporter: NSObject, UIDocumentPickerDelegate {
 
 /// "Open Files" in the after-save guide. `shareddocuments://` is the Files app's URL scheme; it is NOT documented
 /// by Apple (forums 86475, 699609; MacStories FS Bookmarks), and no Apple doc says whether an App Clip may open it,
-/// so the result is logged and flushed for the hand test. A false result leaves the written steps on screen.
+/// so the result is logged and flushed for the hand test. Plain `shareddocuments://` lands on Files' Recents tab
+/// (hand run 48314083219, "No Recents"); a file URL with its scheme swapped to `shareddocuments` opens that folder
+/// (forum 86475, MacStories), so after a confirmed save it opens the folder the user picked, else plain Files.
 @MainActor
 enum ClipFilesOpener {
+    /// Where the export copies went (from the picker callback); nil until a save was confirmed.
+    static var savedFolder: URL?
+
     static func open() {
-        guard let url = URL(string: "shareddocuments://") else { return }
-        DiagLog.log("open files: requesting")
-        UIApplication.shared.open(url, options: [:]) { ok in
+        guard let plain = URL(string: "shareddocuments://") else { return }
+        var target = plain
+        if let folder = savedFolder, var parts = URLComponents(url: folder, resolvingAgainstBaseURL: false) {
+            parts.scheme = "shareddocuments"
+            if let url = parts.url { target = url }
+        }
+        let requested = target   // a let, so the completion closure captures no mutable var (Swift 6)
+        DiagLog.log("open files: requesting \(requested.absoluteString)")
+        UIApplication.shared.open(requested, options: [:]) { ok in
             DiagLog.log("open files: result=\(ok)")
             DiagLog.flush()
+            guard !ok, requested != plain else { return }
+            Task { @MainActor in
+                UIApplication.shared.open(plain, options: [:]) { ok in
+                    DiagLog.log("open files: fallback plain result=\(ok)")
+                    DiagLog.flush()
+                }
+            }
         }
     }
 }
