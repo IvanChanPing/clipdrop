@@ -5,6 +5,12 @@
 # Started by hand only (user 2026-12-09: no scripted button presses; every tap is chosen from the screenshots).
 name: android-emu-remote
 on:
+  # GitHub only lets a workflow be started by hand once it is on the default branch or has run once (docs.github.com
+  # "Manually run a workflow"; cli/cli#5268). This push trigger fires only for this branch AND only when this file
+  # changes, so the run that registers it is a deliberate start; after that `gh workflow run ... --ref` works.
+  push:
+    branches: [claude/appclip-sim-transfer]
+    paths: [.github/workflows/android-emu-remote.yml]
   workflow_dispatch:
     inputs:
       api_level:
@@ -29,7 +35,7 @@ jobs:
       - name: Remote session (emulator)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ inputs.api_level }}
+          api-level: ${{ inputs.api_level || '34' }}
           target: google_apis
           arch: x86_64
           emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none
