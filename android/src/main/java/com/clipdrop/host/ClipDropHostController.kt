@@ -266,7 +266,11 @@ class ClipDropHostController(context: Context) {
         try { reservation?.close() } catch (_: Exception) {}
         try { p2p?.stop() } catch (_: Exception) {}
         p2p = null
-        try { aware?.stop() } catch (_: Exception) {}
+        // aware is only ever set on Android 14+ (startArmed); the check keeps this Android-14-only call off older
+        // releases for lint (NewApi) as well.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            try { aware?.stop() } catch (_: Exception) {}
+        }
         aware = null
         server = null
         bootstrapServer = null

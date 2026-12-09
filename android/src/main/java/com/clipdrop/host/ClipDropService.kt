@@ -28,7 +28,7 @@
 // card's stop button really cancels (the servers' stop() closes the live socket); callbacks from a stopped
 // controller are ignored (controller !== owner).
 // 2026-12-09 (user): Wi-Fi Aware is the MAIN path, Wi-Fi Direct the fallback. armNow marks the credentials aware
-// when ClipAwareHost.isSupported (tag carries aw=1); the host controller then publishes over Wi-Fi Aware next to
+// when ClipAwareSupport.isSupported (tag carries aw=1); the host controller then publishes over Wi-Fi Aware next to
 // the Wi-Fi Direct group, and the first-time pairing code is shown as a heads-up ("Pair with iPhone").
 package com.clipdrop.host
 
@@ -200,12 +200,12 @@ class ClipDropService : Service() {
             ClipLog.log("arm", "startForeground refused: ${t.javaClass.simpleName} ${t.message}")
         }
         if (controller != null) { ClipLog.log("arm", "busy (session running), not re-arming"); return }
-        val creds = ArmedCredentials.mint(Build.MODEL ?: "Android", aware = ClipAwareHost.isSupported(this))
+        val creds = ArmedCredentials.mint(Build.MODEL ?: "Android", aware = ClipAwareSupport.isSupported(this))
         armed = creds
         SharedNdefHceService.setTapListener { main.post { onTap() } }
         SharedNdefHceService.publishClipDrop(this, creds.invocationUrl())
         val always = networkAlways(this)
-        ClipLog.log("arm", "armed $creds wifi=${if (always) "all-the-time" else "on-tap"} wifiPermission=${hasWifiPermission()} wifiAware=[${ClipAwareHost.supportSummary(this)}]")
+        ClipLog.log("arm", "armed $creds wifi=${if (always) "all-the-time" else "on-tap"} wifiPermission=${hasWifiPermission()} wifiAware=[${ClipAwareSupport.supportSummary(this)}]")
         if (!always) return
         if (networkFailures >= MAX_NETWORK_FAILURES) {
             ClipLog.log("arm", "Wi-Fi failed $networkFailures times in a row -> this round starts it on the tap instead")

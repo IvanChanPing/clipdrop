@@ -9,7 +9,8 @@
 // com.bridge.share.conn.WifiAwareConnection (attach/publish/requestNetwork shape). Added: Android 14 Aware pairing
 // (AwarePairingConfig, onPairingSetupRequestReceived -> acceptPairingRequest), which no app of ours had, because the
 // iPhone side (Apple WiFiAware) only connects to PAIRED devices (DeviceDiscoveryUI DevicePicker).
-// HOW INVOKED: ClipDropHostController.startArmed when the armed credentials say aware=true (isSupported at arm time).
+// HOW INVOKED: ClipDropHostController.startArmed when the armed credentials say aware=true (ClipAwareSupport, below,
+// decides that at arm time on any Android version).
 // OBSERVABILITY: every step goes to Events.onLog -> ClipLog (imelog/clipdrop-android).
 // STATUS: compiles; nothing here has run on a phone. MAKE-OR-BREAK (device-only): the data link is requested OPEN —
 // Android's public API cannot derive link keys from the pairing (AOSP WifiAwareDataPathStateManager never uses the
@@ -75,6 +76,14 @@ class ClipAwareHost(context: Context, private val events: Events) {
     }
 
     private fun publish(s: WifiAwareSession, mgr: WifiAwareManager) {
+        // publish() needs NEARBY_WIFI_DEVICES on Android 13+ (SDK annotations: WifiAwareSession.publish
+        // @RequiresPermission). ClipDropService checks it before arming, but the user can revoke it while the
+        // attach is pending, so check again here; without it the Wi-Fi Direct fallback keeps running alone.
+        if (appCtx.checkSelfPermission(android.Manifest.permission.NEARBY_WIFI_DEVICES) !=
+            PackageManager.PERMISSION_GRANTED) {
+            events.onLog("aware: nearby-devices permission missing, not publishing")
+            return
+        }
         val suites = mgr.characteristics?.supportedPairingCipherSuites ?: 0
         val pairing = AwarePairingConfig.Builder()
             .setPairingSetupEnabled(true)
@@ -180,25 +189,6 @@ class ClipAwareHost(context: Context, private val events: Events) {
         /** Must equal the iPhone's Info.plist WiFiAwareServices key (Apple: "_name._tcp", name <= 15 chars). */
         const val SERVICE_NAME = "_clipdrop._tcp"
 
-        /** Wi-Fi Aware + Aware pairing present and enabled right now (Android 14+). */
-        @JvmStatic
-        fun isSupported(ctx: Context): Boolean {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
-            if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE)) return false
-            val m = ctx.getSystemService(WifiAwareManager::class.java) ?: return false
-            return m.isAvailable && m.characteristics?.isAwarePairingSupported == true
-        }
-
-        /** Why Wi-Fi Aware is or isn't used on this phone, for the log. */
-        @JvmStatic
-        fun supportSummary(ctx: Context): String {
-            val feature = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE)
-            val m = if (feature) ctx.getSystemService(WifiAwareManager::class.java) else null
-            val pairing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-                m?.characteristics?.isAwarePairingSupported else null
-            return "sdk=${Build.VERSION.SDK_INT} feature=$feature available=${m?.isAvailable} pairing=$pairing"
-        }
-
         private fun pairingSuite(supported: Int): Int = when {
             supported and Characteristics.WIFI_AWARE_CIPHER_SUITE_NCS_PK_PASN_128 != 0 ->
                 Characteristics.WIFI_AWARE_CIPHER_SUITE_NCS_PK_PASN_128
@@ -208,5 +198,32 @@ class ClipAwareHost(context: Context, private val events: Events) {
         }
 
         private fun newPin(): String = "%06d".format(SecureRandom().nextInt(1_000_000))
+    }
+}
+
+/**
+ * ClipAwareSupport — "can this phone use Wi-Fi Aware for ClipDrop right now?", callable on every Android version.
+ * Kept OUT of ClipAwareHost on purpose: that class is @RequiresApi(34), which also covers its companion, while
+ * ClipDropService asks this on Android 10+ when it arms (lint NewApi, 2026-12-09). Each Android 14 call below sits
+ * behind its own SDK_INT check.
+ */
+object ClipAwareSupport {
+    /** Wi-Fi Aware + Aware pairing present and enabled right now (Android 14+); the tag's aw=1 comes from this. */
+    @JvmStatic
+    fun isSupported(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        if (!ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE)) return false
+        val m = ctx.getSystemService(WifiAwareManager::class.java) ?: return false
+        return m.isAvailable && m.characteristics?.isAwarePairingSupported == true
+    }
+
+    /** Why Wi-Fi Aware is or isn't used on this phone, for the log. */
+    @JvmStatic
+    fun supportSummary(ctx: Context): String {
+        val feature = ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE)
+        val m = if (feature) ctx.getSystemService(WifiAwareManager::class.java) else null
+        val pairing = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+            m?.characteristics?.isAwarePairingSupported else null
+        return "sdk=${Build.VERSION.SDK_INT} feature=$feature available=${m?.isAvailable} pairing=$pairing"
     }
 }

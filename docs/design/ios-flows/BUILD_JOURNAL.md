@@ -1,15 +1,15 @@
 # Build journal — DESIGN_FLOWS.md spec (started 2026-12-09)
 
 ## CURRENT STATE / NEXT STEP
-- Pushed to GitHub: through 1deaa0e (Android tap-to-receive, Wi-Fi setting, receive card, Aware plan).
-- LOCAL (not pushed): Wi-Fi Aware piece 1 — Android ClipAwareHost (+ tag aw=1, listeners-first startArmed, PIN
-  heads-up) built + 37 JVM tests pass; iOS ClipAware.swift (ClipAwareConnector: NWBrowser + WASubscriberBrowser
-  descriptor -> NWConnection -> unchanged FileSender), ClipAwarePairButton (DeviceDiscoveryUI DevicePicker), runSend
-  tries Aware first then hotspot, Invocation.awareAvailable, project.yml WiFiAwareServices + wifi-aware entitlement.
-  iOS compile-UNVERIFIED until CI runs (needs a push).
-- NEXT: user OK to push -> read ios-build + clip-sim runs (Simulator has no Aware, so existing tests must stay green);
-  then device test once the user has: paid Apple account + Wi-Fi Aware capability (app + clip), iPhone 12+ iOS 26,
-  Android 14+ with Aware pairing. Piece 2 = timing (Aware window vs Wi-Fi Direct start), piece 3 = settings text.
+- Pushed to GitHub through f7c4e20 (Aware piece 1 d713be5, one gate c77e6a5, ClipAwareGateTests f7c4e20; ios-build
+  48356265920 green: 55 tests). LOCAL, not pushed: receive-prompt tests + lint fix (ClipAwareSupport) — see log 19:30.
+- "Test as much as you can" pass 2026-12-09 19:30 (no phones): Android 46/46 JVM tests; lint 0 issues in changed files;
+  Simulator hand session 48382763951 = send 2 photos + receive 3 files, hashes match both ways, gate logged Wi-Fi Direct.
+- NOT testable here: Wi-Fi Aware itself (real iPhone 12+/iOS 26 + Android 14 with Aware pairing + Apple capability);
+  the aw=1 path in the Simulator (fake peer's link has no aw; needs a workflow change + push); Android receive screens
+  at runtime (no Android run yet: would need a GitHub emulator harness + fake iPhone sender, also a push).
+- NEXT: user OK to push the 2 local commits; then optionally the Android emulator harness; piece 2 (Aware vs Wi-Fi
+  Direct timing) and piece 3 (settings text) after that.
 - RULES: 3-search receipt before fixes; never touch android/docs/PUBLIC_RELEASE_HEADSUP_JOURNAL.md; commits authored
   IvanChanPing noreply, no Claude trailer; push only on the user's OK; check API levels against the compileSdk jar.
 
@@ -299,3 +299,27 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   Simulator (no Aware) + aw=1 -> false. Runs in ios-build CI. First ios-build for c77e6a5 (48352264017) never started:
   "job was not acquired by Runner" (macos-15 arm64 capacity / Free plan 5 concurrent macOS jobs shared with other
   sessions' sim runs); re-run superseded by this push.
+### 2026-12-09 ios-build 48356265920 (f7c4e20) passed
+- 55 tests / 0 failures; ClipAwareGateTests 4/4 passed (log: /mnt/HC_Volume_105518598/tmp/ios-build-48356265920.full.log).
+
+### 2026-12-09 19:30 test pass (user: "Tes as much as u c")
+- VERIFIED Android (box): new ClipDropReceiveControllerTest 9/9; all 46 JVM tests pass (gradle testDebugUnitTest).
+- VERIFIED lint finding + fix: lintDebug flagged NewApi in my code (ClipDropService:203/208 called isSupported /
+  supportSummary in the companion of @RequiresApi(34) ClipAwareHost; ClipDropHostController:269 aware?.stop()) and
+  MissingPermission at ClipAwareHost publish(). Receipt: S1 exact NewApi Companion query -> developer.android.com
+  RequiresApi ref + AndroidX compat.md (annotation = requirement on the caller, NewApi enforces it, @SuppressLint
+  discouraged); S2 broad "NewApi RequiresApi version check older devices" -> compat.md delegation + xckevin minSdk
+  article (SDK_INT guard + small annotated holder); discovery @ChecksSdkIntAtLeast -> S3 -> ChecksSdkIntAtLeast ref +
+  dev.to/vtsen (fix callers with inline SDK_INT checks). Fix: ClipAwareSupport object (no annotation), stop() guard,
+  NEARBY_WIFI_DEVICES check in publish() (SDK annotations.zip: publish @RequiresPermission ACCESS/CHANGE_WIFI_STATE +
+  conditional FINE_LOCATION/NEARBY_WIFI_DEVICES). After: 0 lint issues in changed files; lintDebug still fails on OLDER
+  errors (GlowView/RippleShader NewApi 33, Bridge conn MissingPermission, ClipDropHostController:72/125 from Aug/Sep).
+  APK rebuilt to root, signer eeb79952...cf7 unchanged.
+- VERIFIED Simulator hand session (clip-sim-remote run 48382763951, every tap by hand via
+  /mnt/HC_Volume_105518598/coord/clipdrop-sim/cl2.sh = cl.sh with inotify instead of sleep): launch send -> picker ->
+  2 photos -> Add -> "Sent / 2 photos sent to Fake Android"; clip log "transport gate: android aware=false iphone
+  aware=false paired=false -> Wi-Fi Direct"; launch recv -> Accept -> "3 photos received"; run checks: Android got
+  the clip's 2 sha256 exactly, clip inbox has the 3 sent files exactly; run conclusion success. No "Pair with Android"
+  button shown (Simulator has no Wi-Fi Aware).
+- OBSERVED (pre-existing, not changed): receive offer/complete say "3 photos" although one file is a .bin; its
+  thumbnail is a blank grey tile.

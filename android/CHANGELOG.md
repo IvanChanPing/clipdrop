@@ -16,6 +16,20 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop: Wi-Fi Aware support check fixed for Android 10-13 (lint) + receive-prompt tests
+- Lint (`lintDebug`) reported NewApi errors in new code: `ClipDropService` called `ClipAwareHost.isSupported` /
+  `supportSummary` at arm time on Android 10+, but those lived in the companion of the `@RequiresApi(34)` class (the
+  annotation covers the companion too). Moved them to a new `ClipAwareSupport` object (same file, no annotation, each
+  Android 14 call behind its own `SDK_INT` check); `ClipDropHostController.stop()` calls `aware?.stop()` only on 34+.
+- `ClipAwareHost.publish()` now checks `NEARBY_WIFI_DEVICES` first (SDK annotations: `WifiAwareSession.publish`
+  `@RequiresPermission`); if it was revoked it logs "aware: nearby-devices permission missing" and does not publish,
+  leaving the Wi-Fi Direct fallback running.
+- New `ClipDropReceiveControllerTest` (9 JVM tests): first decision wins, decline after Accept = stop, nothing is
+  cancelled after the result, a late-bound screen gets the missed state. 46/46 JVM tests pass; lint: 0 issues left in
+  the changed files (older lint errors in GlowView / RippleShader / Bridge connection classes remain, so `lintDebug`
+  still fails on those). Root `clipdrop-debug.apk` rebuilt, same signer (SHA-256 eeb79952...cf7). Runtime on a real
+  Android 10-14 phone: not tested.
+
 ## [2026-12-09] ClipDrop: Wi-Fi Aware as the main path (Wi-Fi Direct = fallback), first piece
 - New `ClipAwareHost` (API 34+): publishes `_clipdrop._tcp` with Wi-Fi Aware pairing (code shown on the phone, first
   time only; cached + verified afterwards), then requests the Aware data link to the paired iPhone. Every step logs to
