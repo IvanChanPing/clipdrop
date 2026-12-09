@@ -176,9 +176,16 @@ final class ClipSimTransferUITests: XCTestCase {
         sleep(3)
         shot("save-02-files")
         dumpLabels(app, "files")
-        let filesSave = app.buttons["Save"]
-        if waitFor(filesSave, 10, app) { filesSave.tap(); log.append("tapped Files Save") }
-        else { log.append("no Files Save button") }
+        // More than one button is labelled "Save" (run 48217977335): log them all, then tap the Files one,
+        // i.e. a hittable "Save" that is not one of our own recv* controls.
+        let saves = app.buttons.matching(NSPredicate(format: "label == 'Save'"))
+        let saveEnd = Date().addingTimeInterval(10)
+        while Date() < saveEnd && saves.count == 0 { sleep(1) }
+        let all = saves.allElementsBoundByIndex
+        log.append("save buttons: " + all.map { "[\($0.identifier)] \($0.frame) hit=\($0.isHittable)" }.joined(separator: " | "))
+        if let filesSave = all.first(where: { !$0.identifier.hasPrefix("recv") && $0.isHittable }) {
+            filesSave.tap(); log.append("tapped Files Save")
+        } else { log.append("no Files Save button") }
         let saved = app.descendants(matching: .any)["recvSaved"]
         let savedSeen = waitFor(saved, 15, app)
         shot("save-03-after")
