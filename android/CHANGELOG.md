@@ -16,6 +16,22 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop: fixes from the Android emulator hand test (run 48395286504)
+- ClipDropSession: the HELLO "OK" is written inside the try; error/final replies are best-effort (a write to a gone
+  peer throws only from the 2nd write, JDK-4493377) so onSessionResult ALWAYS fires. Before: accept after the
+  iPhone left -> exception escaped -> ClipDropServer swallowed it -> service stuck on "Receiving…", never re-armed.
+  New ClipDropSessionDisconnectTest (failed on the old code, passes now).
+- ConsentGate.timedOut() (default false; LatchConsentGate from CountDownLatch.await's false): result "timeout" vs
+  "declined"; wire reply stays ERR:declined (PROTOCOL.md). Service status: "No answer — the request expired".
+- WiDiNetworkManager: stop() closes the channel only after removeGroup answers; the next createGroup (any manager
+  instance) waits for that removal (3 s fallback); createGroup 0/ERROR now gets the same one-shot removeGroup+retry
+  as BUSY (Briar #2379, AOSP Wifi d4eb9d10bc). Emulator had: createGroup 0/ERROR x3 right after a session.
+- MainActivity: content in a ScrollView (fillViewport); title "ClipDrop"; onResume -> ReceiveUi.openStagedOnce
+  opens the receive sheet once per waiting request (tapping the grouped notification opened the main screen).
+- Status line during a prompt: "Waiting for your answer" (was a 2nd "iPhone wants to send you files").
+- Labels: app_name / NFC service / island / share target / tile -> ClipDrop.
+- 49/49 JVM tests; root clipdrop-debug.apk rebuilt, same signer eeb79952...cf7, label ClipDrop. On-device: not re-run.
+
 ## [2026-12-09] ClipDrop: Wi-Fi Aware support check fixed for Android 10-13 (lint) + receive-prompt tests
 - Lint (`lintDebug`) reported NewApi errors in new code: `ClipDropService` called `ClipAwareHost.isSupported` /
   `supportSummary` at arm time on Android 10+, but those lived in the companion of the `@RequiresApi(34)` class (the

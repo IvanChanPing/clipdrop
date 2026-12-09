@@ -1,8 +1,17 @@
 # Build journal — DESIGN_FLOWS.md spec (started 2026-12-09)
 
 ## CURRENT STATE / NEXT STEP
-- Pushed to GitHub through f7c4e20 (Aware piece 1 d713be5, one gate c77e6a5, ClipAwareGateTests f7c4e20; ios-build
-  48356265920 green: 55 tests). LOCAL, not pushed: receive-prompt tests + lint fix (ClipAwareSupport) — see log 19:30.
+- Pushed to GitHub through 740fe9a (2026-12-09 ~19:45, user "Ye"): cb12459 receive-prompt tests + 740fe9a lint fix.
+- Pushed through 4f5fddc: emulator harness (91288bd) + push trigger (4f5fddc, GitHub needs a new workflow to run once
+  before `gh workflow run --ref` works). Hand session run 48395286504 (Android 14 emulator) DONE 2026-12-09 20:16-20:33.
+- EMULATOR FINDINGS (see log 20:35): (1) BUG main screen has no ScrollView -> "Keep on all the time" unreachable on a
+  small screen; (2) BUG accept after the iPhone already hung up -> REPLY_OK write outside try in ClipDropSession.handle,
+  ClipDropServer swallows it, onSessionResult never fires -> stuck "Receiving...", no re-arm (off/on clears it);
+  (3) re-arm right after a session: createGroup 0/ERROR x3 then "starts on the tap instead" (cause unverified);
+  (4) two prompt notifications (ClipDrop status "iPhone wants to send you files" + "Receive files?"), tapping the
+  collapsed group opens the main screen, not the sheet; (5) unanswered prompt logs error=declined (timeout).
+- 21:30 ALL FINDINGS FIXED locally (research receipts in log 21:30), 49/49 JVM tests, not pushed, not re-run on the emulator.
+- NEXT: user OK to push -> re-run android-emu-remote (now dispatchable by --ref) and re-check each fix by hand.
 - "Test as much as you can" pass 2026-12-09 19:30 (no phones): Android 46/46 JVM tests; lint 0 issues in changed files;
   Simulator hand session 48382763951 = send 2 photos + receive 3 files, hashes match both ways, gate logged Wi-Fi Direct.
 - NOT testable here: Wi-Fi Aware itself (real iPhone 12+/iOS 26 + Android 14 with Aware pairing + Apple capability);
@@ -323,3 +332,24 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   button shown (Simulator has no Wi-Fi Aware).
 - OBSERVED (pre-existing, not changed): receive offer/complete say "3 photos" although one file is a .bin; its
   thumbnail is a blank grey tile.
+### 2026-12-09 20:35 Android emulator hand session (run 48395286504, API 34, every tap by hand)
+- VERIFIED: install + permission dialogs (location, nearby, notifications, media, photos); arm on API 34 logs
+  wifiAware=[sdk=34 feature=false] (lint fix path, no crash); "Keep on all the time" -> listeners + Wi-Fi Direct
+  group ready; fake iPhone (heap-dump link) -> notification prompt; floating card (after granting Display over other
+  apps in Settings by hand) -> Accept -> stand-in got OK, app ok=true files=2, /sdcard/Pictures/ClipDrop/IMG_0000/0001
+  sha256 == sent files; pill with green check; Decline -> ERR:declined; wrong code -> ERR:badcode, no prompt.
+- Screen was 320x640: had to `wm size 1080x2400` (test device change) to reach the Wi-Fi radio -> finding (1).
+- Stand-in mimic_sender.py socket timeout 30 s < human tap time; real FileSender.helloReplyTimeout=120 s, Android
+  CONSENT_TIMEOUT_MS=110 s (consistent). Queuing several taps at once was refused by the permission check.
+- Shots: /mnt/HC_Volume_105518598/coord/clipdrop-sim/shots-android/ ; helper an.sh (inotify, no sleep).
+### 2026-12-09 21:30 fixes for the emulator findings (user: "Do extensive research to fix all of them")
+- Research (3 searches each, sources opened): ScrollView (developer.android.com ScrollView ref: one direct child,
+  setFillViewport; codepath guide); socket (JDK-4493377: first write to a closed peer succeeds, 2nd throws; Oracle
+  connection-release guide); Wi-Fi Direct (Briar #2379 removeGroup->wait->createGroup; AOSP Wifi d4eb9d10bc
+  supplicant keeps the group; SO 13252573 BUSY until the old group is removed; WifiP2pListener.onGroupRemoved);
+  notifications (Android group docs: auto-group, summary; Android Authority: Android 16 force-groups per app;
+  Google Nav SDK shared notifications); timeout (CountDownLatch.await false = elapsed; approval-pattern sources).
+- VERIFIED repro: ClipDropSessionDisconnectTest.senderLeavesBeforeAccept failed on the old code (no result), passes
+  after the fix. All 49 JVM tests pass. Lint: no new error class (WiDi MissingPermission moved lines, 4 -> 3).
+- UNVERIFIED until an emulator re-run: Wi-Fi Direct re-arm after a session, sheet opening from the grouped
+  notification, ScrollView on 320x640.
