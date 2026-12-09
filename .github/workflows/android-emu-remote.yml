@@ -1,0 +1,55 @@
+# Live, hand-driven session of the REAL ClipDrop Android app on a GitHub Android emulator (2026-12-09).
+# Installs the repo-root clipdrop-debug.apk — built and signed on the box with the app's fixed key (no build here, so
+# no signing key is needed in CI) — then tools/emu_remote.sh waits for one command at a time from the box and answers
+# each with a screenshot + the on-screen elements. Includes a fake iPhone (tools/mimic_sender.py) for the receive flow.
+# Started by hand only (user 2026-12-09: no scripted button presses; every tap is chosen from the screenshots).
+name: android-emu-remote
+on:
+  workflow_dispatch:
+    inputs:
+      api_level:
+        description: "Android API level of the emulator (34 = Android 14, 30 = Android 11)"
+        default: "34"
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v6
+      # From the android-emulator-runner README: let the emulator use KVM on the Linux runner.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: APK under test
+        run: ls -l clipdrop-debug.apk && sha256sum clipdrop-debug.apk
+      # One script line: the action runs every `script:` line as its own `sh -c`.
+      # -gpu software: swiftshader_indirect crashed in our iosmaps emulator runs (2026-12-09).
+      - name: Remote session (emulator)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ inputs.api_level }}
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu software -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash tools/emu_remote.sh
+      - name: Post logs to box
+        if: always()
+        run: |
+          mkdir -p out
+          grep -E "ClipDrop|ClipLog|clipdrop|AndroidRuntime|FATAL" out/logcat.txt > out/logcat-clipdrop.txt 2>/dev/null || true
+          for f in out/logcat-clipdrop.txt out/install.log out/iphone.log out/session.log; do
+            [ -f "$f" ] || continue
+            tail -c 300000 "$f" | curl -s -m 20 -o /dev/null -w "$f %{http_code}\n" -X POST \
+              -H "X-Device: gh-android-emu" --data-binary @- "https://204-168-163-118.sslip.io/imelog/clipdrop-emurc-$(basename "$f")" || true
+          done
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: android-emu-remote
+          path: |
+            out/*.txt
+            out/*.log
+          retention-days: 7
