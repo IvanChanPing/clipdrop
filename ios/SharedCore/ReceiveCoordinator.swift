@@ -37,6 +37,13 @@ final class ReceiveCoordinator: ObservableObject {
         let dir = store.filesDir(sessionID)
         return committed.map { dir.appendingPathComponent($0.name) }
     }
+    /// True when the Files screen closed but iOS did not confirm the copy (it reported "cancelled"), so the clip
+    /// shows the honest hint instead of "Saved" (user choice 2026-12-09).
+    @Published var saveUnconfirmed = false
+    func markSaveUnconfirmed() {
+        DiagLog.log("receive save unconfirmed (iOS reported cancelled) files=\(committed.count)")
+        if !savedToFiles { saveUnconfirmed = true }
+    }
     func markSaved(copies: Int) {
         DiagLog.log("receive saved copies=\(copies) files=\(committed.count)")
         if copies >= committed.count && copies > 0 { savedToFiles = true }

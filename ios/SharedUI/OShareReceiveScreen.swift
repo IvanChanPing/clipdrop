@@ -41,6 +41,8 @@ public struct OShareReceiveScreen: View {
     /// "Saved" note; `onGetApp` shows the polite "Get ClipDrop to save straight to Photos" link. nil = hidden.
     public let onSave: (() -> Void)?
     public let saved: Bool
+    /// Files closed without iOS confirming the copy: show the "you'll find your photos in the Files app" hint.
+    public let saveHint: Bool
     public let onGetApp: (() -> Void)?
 
     public init(state: OShareReceiveScreenState,
@@ -53,12 +55,13 @@ public struct OShareReceiveScreen: View {
                 onConfirmCancel: @escaping () -> Void = {},
                 onDismissCancel: @escaping () -> Void = {},
                 onOpen: (() -> Void)? = nil,
-                onSave: (() -> Void)? = nil, saved: Bool = false, onGetApp: (() -> Void)? = nil) {
+                onSave: (() -> Void)? = nil, saved: Bool = false, saveHint: Bool = false,
+                onGetApp: (() -> Void)? = nil) {
         self.state = state; self.offerStyle = offerStyle; self.onBack = onBack; self.onAccept = onAccept; self.onDecline = onDecline
         self.onRequestCancel = onRequestCancel; self.onConfirmCancel = onConfirmCancel
         self.onDismissCancel = onDismissCancel
         self.thumbnails = thumbnails; self.onOpen = onOpen
-        self.onSave = onSave; self.saved = saved; self.onGetApp = onGetApp
+        self.onSave = onSave; self.saved = saved; self.saveHint = saveHint; self.onGetApp = onGetApp
     }
 
     // — derived text / looks for the page and banner —
@@ -200,6 +203,20 @@ public struct OShareReceiveScreen: View {
                     } else if let onSave {
                         FlowCapsuleButton(title: "Save to Files", systemImage: "square.and.arrow.down", action: onSave)
                             .accessibilityIdentifier("recvSave")
+                        if saveHint {
+                            // saveHintText — two short grey centred lines under the blue button, shown when the Files
+                            // screen closed but iOS did not confirm the save (it can report "cancelled" after saving).
+                            VStack(spacing: 4) {
+                                Text("If you saved them, you'll find your photos in the Files app.")
+                                    .font(.system(size: 15, weight: .semibold))
+                                Text("To add one to Photos, open it, tap Share, then Save Image.")
+                                    .font(.system(size: 14))
+                            }
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("recvSaveHint")
+                        }
                     }
                     if let onGetApp {
                         Button(action: onGetApp) {

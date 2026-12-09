@@ -51,7 +51,11 @@ struct ReceiveRootView: View {
     private var saveAction: (() -> Void)? {
         guard isClip else { return nil }
         let coord = self.coord
-        return { ClipFileExporter.present(urls: coord.receivedFileURLs) { copies in coord.markSaved(copies: copies) } }
+        return {
+            ClipFileExporter.present(urls: coord.receivedFileURLs,
+                                     onSaved: { copies in coord.markSaved(copies: copies) },
+                                     onClosed: { coord.markSaveUnconfirmed() })
+        }
     }
     private var getAppAction: (() -> Void)? { isClip ? { ClipAppOffer.present() } : nil }
 
@@ -67,6 +71,7 @@ struct ReceiveRootView: View {
                             onDismissCancel: { coord.dismissCancel() },
                             onSave: saveAction,
                             saved: coord.savedToFiles,
+                            saveHint: coord.saveUnconfirmed,
                             onGetApp: getAppAction)
     }
 }

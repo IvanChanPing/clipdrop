@@ -42,19 +42,23 @@ final class ClipFileExporter: NSObject, UIDocumentPickerDelegate {
     private static var active: ClipFileExporter?
     private let expected: Int
     private let onSaved: (Int) -> Void
+    private let onClosed: () -> Void
 
-    private init(expected: Int, onSaved: @escaping (Int) -> Void) {
+    private init(expected: Int, onSaved: @escaping (Int) -> Void, onClosed: @escaping () -> Void) {
         self.expected = expected
         self.onSaved = onSaved
+        self.onClosed = onClosed
     }
 
-    /// `onSaved(copies)` runs only when iOS returns the exported copies; cancel calls nothing.
-    static func present(urls: [URL], onSaved: @escaping (Int) -> Void) {
+    /// `onSaved(copies)` runs when iOS returns the exported copies. `onClosed` runs when iOS reports "cancelled":
+    /// that report is NOT proof nothing was saved — hand-click run 48230725543 saw "cancelled" after Files had
+    /// written all 3 files, and the cancel callback also covers refused saves (noop PR #2359, Uno PR #25670).
+    static func present(urls: [URL], onSaved: @escaping (Int) -> Void, onClosed: @escaping () -> Void) {
         guard active == nil else { DiagLog.log("export: picker already open"); return }
         guard !urls.isEmpty else { DiagLog.log("export: no files to save"); return }
         guard let top = TopPresenter.controller else { DiagLog.log("export: no controller to present from"); return }
         let picker = UIDocumentPickerViewController(forExporting: urls, asCopy: true)
-        let exporter = ClipFileExporter(expected: urls.count, onSaved: onSaved)
+        let exporter = ClipFileExporter(expected: urls.count, onSaved: onSaved, onClosed: onClosed)
         picker.delegate = exporter
         active = exporter
         DiagLog.log("export: presenting Files export files=\(urls.count)")
@@ -63,13 +67,16 @@ final class ClipFileExporter: NSObject, UIDocumentPickerDelegate {
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         DiagLog.log("export: iOS returned copies=\(urls.count) of \(expected)")
+        DiagLog.flush()
         Self.active = nil
         onSaved(urls.count)
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        DiagLog.log("export: cancelled")
+        DiagLog.log("export: cancelled (files may still have been saved)")
+        DiagLog.flush()
         Self.active = nil
+        onClosed()
     }
 }
 
