@@ -285,3 +285,11 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   also 36), S3 AOSP AwarePairingConfig.java (Builder default mCipherSuites = PASN_128). Fix: drop the call.
 - Design choices: iPhone connects only to PAIRED Androids (Apple API); pairing via a small "Pair with Android" button
   (only on Aware iPhones); Android shows the code as a heads-up; both run Aware next to Wi-Fi Direct (timing = piece 2).
+
+## 2026-12-09 — USER: "one gate at the beginning that checks both devices have Wi-Fi Aware, not an error when it tries to
+## connect and then has to do it again"
+- ClipAwareConnector.gate(androidAware:) runs ONCE before any connection: Android aware (tag aw=1) AND iPhone aware
+  (WACapabilities) AND a paired device exists (first snapshot of WAPairedDevice.allDevices, 2 s cap) -> Wi-Fi Aware only;
+  otherwise Wi-Fi Direct only. runSend no longer falls back after an Aware failure: it shows the failure instead.
+- Android unchanged: it cannot learn the iPhone's capability before the tap (NFC is one-way), so it keeps offering both;
+  the iPhone, which knows both answers at the start, decides. Logged as "transport gate: ... -> <path>".

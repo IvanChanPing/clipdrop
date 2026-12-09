@@ -296,14 +296,14 @@ final class ClipSendCoordinator: ObservableObject {
         }
         guard attemptIsActive(attempt) else { return }
 
-        // Wi-Fi Aware FIRST (user 2026-12-09: Aware = main path, the Android's DIRECT- network = fallback). Only
-        // when the Android said it can (aw=1) and this iPhone supports it; connects only to an Android already
-        // PAIRED through Apple's device picker (ClipAwarePairButton). A miss or a failure falls through to the
-        // hotspot below; an Android that answered and said no (declined / bad code) does not.
+        // ONE gate before any connection (user 2026-12-09): Wi-Fi Aware only when BOTH phones have it (tag aw=1 +
+        // this iPhone) and they are already paired (ClipAwarePairButton / Apple's device picker); otherwise Wi-Fi
+        // Direct. Exactly one path is used: no attempt that fails and then retries over the other one.
         var awareSender: FileSender?
-        if invocation.awareAvailable {
+        let useAware = await ClipAwareConnector.gate(androidAware: invocation.awareAvailable)
+        guard attemptIsActive(attempt) else { return }
+        if useAware {
             setTile(.connecting)
-            DiagLog.log("aware: trying Wi-Fi Aware first")
             if let awareConnection = await ClipAwareConnector().pairedConnection(timeout: 8) {
                 guard attemptIsActive(attempt) else { awareConnection.cancel(); return }
                 let candidate = FileSender(connection: awareConnection, code: invocation.code)
@@ -336,14 +336,20 @@ final class ClipSendCoordinator: ObservableObject {
                     waitingForHello = false
                     candidate.cancel()
                     self.sender = nil
-                    DiagLog.log("aware: failed (\(error.localizedDescription)) -> Wi-Fi Direct fallback")
+                    DiagLog.log("aware: failed (\(error.localizedDescription))")
+                    if generation == attempt { setTile(.disconnected) }
+                    return
                 }
                 guard attemptIsActive(attempt) else { return }
+            } else {
+                DiagLog.log("aware: paired Android not found nearby")
+                if generation == attempt { setTile(.disconnected) }
+                return
             }
         }
 
-        // Join the Android hotspot (the fallback; skipped when Wi-Fi Aware connected above).
-        if awareSender == nil {
+        // Wi-Fi Direct: join the Android's network (the gate chose it; Wi-Fi Aware was not tried).
+        if !useAware {
         DiagLog.log("hotspot join requested")
         setTile(.connecting)
         do {

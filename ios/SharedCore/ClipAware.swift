@@ -11,9 +11,9 @@ import WiFiAware
 /// existing `FileSender` runs unchanged on the Aware connection.
 /// Invocation: `ClipSendCoordinator.runSend` when the tag says the Android supports it (`aw=1`);
 /// `ClipAwarePairButton` (home screen) for the one-time pairing.
-/// Contract: returns nil (and logs why) when unsupported, unpaired, not found in time, or the browse fails — the
-/// caller then joins the hotspot as before. The Simulator has no Wi-Fi Aware, so every simulator run takes the
-/// fallback and nothing changes there.
+/// Contract: `ClipAwareConnector.gate` decides ONCE, before any connection, between Wi-Fi Aware (both phones have it
+/// and are paired) and Wi-Fi Direct; the send then uses only that path (user 2026-12-09: no try-fail-retry). The
+/// Simulator has no Wi-Fi Aware, so the gate always picks Wi-Fi Direct there and nothing changes in simulator runs.
 /// Status: compile-checked in CI only; needs a real iPhone 12+ on iOS 26 with the Wi-Fi Aware capability.
 enum ClipAware {
     /// Must equal the Info.plist WiFiAwareServices key and the Android's ClipAwareHost.SERVICE_NAME.
@@ -32,6 +32,23 @@ enum ClipAware {
 /// Not actor-isolated on purpose (same as FileSender): its NWBrowser handlers run on its own serial queue.
 final class ClipAwareConnector {
     private let queue = DispatchQueue(label: "clipdrop.aware.browse")
+
+    /// THE gate (user 2026-12-09: "one gate at the beginning"): Wi-Fi Aware only when the Android has it (tag
+    /// aw=1), this iPhone has it, and the two are already paired. Checked once, before any connection attempt,
+    /// and logged either way; the caller then uses exactly that one path.
+    static func gate(androidAware: Bool) async -> Bool {
+        let iphoneAware = ClipAware.isSupported
+        var paired = false
+        #if canImport(WiFiAware)
+        if #available(iOS 26.0, *), androidAware, iphoneAware {
+            paired = await pairedDeviceExists(within: 2)
+        }
+        #endif
+        let use = androidAware && iphoneAware && paired
+        DiagLog.log("transport gate: android aware=\(androidAware) iphone aware=\(iphoneAware) paired=\(paired)"
+                    + " -> \(use ? "Wi-Fi Aware" : "Wi-Fi Direct")")
+        return use
+    }
 
     func pairedConnection(timeout: TimeInterval) async -> NWConnection? {
         #if canImport(WiFiAware)
@@ -66,6 +83,32 @@ extension ClipAware {
 
 @available(iOS 26.0, *)
 extension ClipAwareConnector {
+    /// True when the app has at least one paired Wi-Fi Aware device: the first snapshot of
+    /// WAPairedDevice.allDevices (a local list, no radio traffic), bounded by `seconds`.
+    static func pairedDeviceExists(within seconds: Double) async -> Bool {
+        await withTaskGroup(of: Bool?.self) { group in
+            group.addTask {
+                do {
+                    for try await devices in WAPairedDevice.allDevices {
+                        DiagLog.log("aware gate: paired devices \(devices.values.map { $0.name ?? "?" })")
+                        return !devices.isEmpty
+                    }
+                } catch {
+                    DiagLog.log("aware gate: paired list failed \(error)")
+                }
+                return false
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                return nil
+            }
+            let first: Bool? = await group.next() ?? nil
+            group.cancelAll()
+            if first == nil { DiagLog.log("aware gate: no paired-device answer in \(seconds)s") }
+            return first ?? false
+        }
+    }
+
     func browsePaired(timeout: TimeInterval) async -> NWConnection? {
         guard let provider = ClipAware.subscriberProvider(.allPairedDevices) else { return nil }
         let params = provider.configureParameters(NWParameters.tcp)
