@@ -109,15 +109,16 @@ final class ScreenshotTests: XCTestCase {
         shot("11-ios-app-connected",
              ClipHomeView(invocation: appInv, autoOpenPicker: false, offersInstall: false, showFilesButton: true))
         shot("12-ios-receive-offer-dark", OShareReceiveScreen(state: .init(panel: recvPanel, offer: offer)), dark: true)
-        // 13/14 clip saving flow (2026-12-09): Save to Files + get-app link, then the Saved note.
+        // 13–15 clip saving flow (2026-12-09): Save to Files + Get the full app, then the after-save guide
+        // (confirmed save / unconfirmed save) with Open Files.
         shot("13-clip-receive-save",
              OShareReceiveScreen(state: .init(panel: recvPanel42, transfer: .done, fileCount: 3, totalBytes: 12_345_678),
                                  onSave: {}, onGetApp: {}))
         shot("14-clip-receive-saved",
              OShareReceiveScreen(state: .init(panel: recvPanel42, transfer: .done, fileCount: 3, totalBytes: 12_345_678),
-                                 onSave: {}, saved: true, onGetApp: {}))
+                                 onSave: {}, saved: true, onGetApp: {}, onOpenFiles: {}))
         shot("15-clip-receive-save-hint",
              OShareReceiveScreen(state: .init(panel: recvPanel42, transfer: .done, fileCount: 3, totalBytes: 12_345_678),
-                                 onSave: {}, saveHint: true, onGetApp: {}))
+                                 onSave: {}, saveHint: true, onGetApp: {}, onOpenFiles: {}))
     }
 }

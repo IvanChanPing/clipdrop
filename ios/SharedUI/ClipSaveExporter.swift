@@ -80,6 +80,21 @@ final class ClipFileExporter: NSObject, UIDocumentPickerDelegate {
     }
 }
 
+/// "Open Files" in the after-save guide. `shareddocuments://` is the Files app's URL scheme; it is NOT documented
+/// by Apple (forums 86475, 699609; MacStories FS Bookmarks), and no Apple doc says whether an App Clip may open it,
+/// so the result is logged and flushed for the hand test. A false result leaves the written steps on screen.
+@MainActor
+enum ClipFilesOpener {
+    static func open() {
+        guard let url = URL(string: "shareddocuments://") else { return }
+        DiagLog.log("open files: requesting")
+        UIApplication.shared.open(url, options: [:]) { ok in
+            DiagLog.log("open files: result=\(ok)")
+            DiagLog.flush()
+        }
+    }
+}
+
 /// Shows the App Store overlay for the clip's own full app (the only app a clip may recommend, Apple docs).
 @MainActor
 enum ClipAppOffer {

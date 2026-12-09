@@ -44,6 +44,8 @@ public struct OShareReceiveScreen: View {
     /// Files closed without iOS confirming the copy: show the "you'll find your photos in the Files app" hint.
     public let saveHint: Bool
     public let onGetApp: (() -> Void)?
+    /// Clip only: "Open Files" in the after-save guide (opens the Files app). nil hides the button.
+    public let onOpenFiles: (() -> Void)?
 
     public init(state: OShareReceiveScreenState,
                 offerStyle: OfferStyle = .banner,
@@ -56,12 +58,14 @@ public struct OShareReceiveScreen: View {
                 onDismissCancel: @escaping () -> Void = {},
                 onOpen: (() -> Void)? = nil,
                 onSave: (() -> Void)? = nil, saved: Bool = false, saveHint: Bool = false,
-                onGetApp: (() -> Void)? = nil) {
+                onGetApp: (() -> Void)? = nil,
+                onOpenFiles: (() -> Void)? = nil) {
         self.state = state; self.offerStyle = offerStyle; self.onBack = onBack; self.onAccept = onAccept; self.onDecline = onDecline
         self.onRequestCancel = onRequestCancel; self.onConfirmCancel = onConfirmCancel
         self.onDismissCancel = onDismissCancel
         self.thumbnails = thumbnails; self.onOpen = onOpen
         self.onSave = onSave; self.saved = saved; self.saveHint = saveHint; self.onGetApp = onGetApp
+        self.onOpenFiles = onOpenFiles
     }
 
     // — derived text / looks for the page and banner —
@@ -194,36 +198,56 @@ public struct OShareReceiveScreen: View {
                 FlowCapsuleButton(title: OShareStrings.receiveCancel, style: .destructive, action: onRequestCancel)
                     .padding(.horizontal, 20).padding(.bottom, 28)
             } else if state.offer == nil && isDone && onSave != nil {
-                // saveCapsule — blue "Save to Files" (share sheet); "Saved" note after; optional get-app link.
+                // saveCapsule (2026-12-09, user-approved wording): before saving, "Save to Files" + "Get the full app"
+                // side by side. After the Files screen closes (confirmed or not — iOS can report "cancelled" after
+                // saving), the guide: where the photos are, 3 steps to get them into Photos, a big "Open Files".
                 VStack(spacing: 14) {
-                    if saved {
-                        Label("Saved", systemImage: "checkmark.circle.fill")
-                            .font(.system(size: 17, weight: .semibold)).foregroundColor(.green)
-                            .accessibilityIdentifier("recvSaved")
-                    } else if let onSave {
-                        FlowCapsuleButton(title: "Save to Files", systemImage: "square.and.arrow.down", action: onSave)
-                            .accessibilityIdentifier("recvSave")
-                        if saveHint {
-                            // saveHintText — two short grey centred lines under the blue button, shown when the Files
-                            // screen closed but iOS did not confirm the save (it can report "cancelled" after saving).
-                            VStack(spacing: 4) {
-                                Text("If you saved them, you'll find your photos in the Files app.")
-                                    .font(.system(size: 15, weight: .semibold))
-                                Text("To add one to Photos, open it, tap Share, then Save Image.")
-                                    .font(.system(size: 14))
+                    if saved || saveHint {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Photos saved to the Files app", systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundColor(.primary)
+                                .accessibilityIdentifier("recvSaved")
+                            Text("They're not in your Photos yet. To add them:")
+                                .font(.system(size: 15))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("1. Tap **Open Files** below")
+                                Text("2. Tap a photo")
+                                Text("3. Tap **Share** (the square with an arrow), then **Save Image**")
                             }
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.center)
-                            .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("recvSaveHint")
+                            .font(.system(size: 15))
                         }
-                    }
-                    if let onGetApp {
-                        Button(action: onGetApp) {
-                            Text("Get ClipDrop to save straight to Photos")
-                                .font(.system(size: 15, weight: .medium))
+                        .foregroundColor(.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("recvSaveGuide")
+                        if let onOpenFiles {
+                            FlowCapsuleButton(title: "Open Files", systemImage: "folder", action: onOpenFiles)
+                                .accessibilityIdentifier("recvOpenFiles")
                         }
-                        .accessibilityIdentifier("recvGetApp")
+                        if let onSave {
+                            // Real-cancel case: the user closed Files without saving, so let them try again.
+                            Button(action: onSave) {
+                                Text("Save to Files again").font(.system(size: 15, weight: .medium))
+                            }
+                            .accessibilityIdentifier("recvSaveAgain")
+                        }
+                        if let onGetApp {
+                            Button(action: onGetApp) {
+                                Text("Get ClipDrop to save them straight to Photos")
+                                    .font(.system(size: 15, weight: .medium))
+                            }
+                            .accessibilityIdentifier("recvGetApp")
+                        }
+                    } else if let onSave {
+                        HStack(spacing: 12) {
+                            FlowCapsuleButton(title: "Save to Files", action: onSave)
+                                .accessibilityIdentifier("recvSave")
+                            if let onGetApp {
+                                FlowCapsuleButton(title: "Get the full app", style: .secondary, action: onGetApp)
+                                    .accessibilityIdentifier("recvGetApp")
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal, 20).padding(.bottom, 28)

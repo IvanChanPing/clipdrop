@@ -178,7 +178,7 @@ final class ClipSimTransferUITests: XCTestCase {
         let target = filesSave
         target.tap()
         log.append("tapped Files Save")
-        let saved = app.descendants(matching: .any)["recvSaved"]
+        let saved = app.descendants(matching: .any)["recvSaveGuide"]
         let savedSeen = waitFor(saved, 15, app)
         shot("save-02-after")
         log.append("save result Saved shown=\(savedSeen)")

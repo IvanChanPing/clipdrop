@@ -84,3 +84,16 @@ DECISION PENDING (user): share sheet (current, user's earlier pick) vs direct Fi
 - 2026-12-09 user: "Honest hint", natural customer language. Receipt: S1 Apple community (open photo -> Share -> Save Image; multi: select -> Share -> "Save ## Images"), S2 HIG writing/offering-help search, S3 read HIG pages (plain words, 1-2 sentences, no "we", "tap", <=3 actions).
   Built (local, compile UNVERIFIED): export cancel -> coord.markSaveUnconfirmed() -> page shows under Save to Files: "If you saved them, you'll find your photos in the Files app." / "To add one to Photos, open it, tap Share, then Save Image." (id recvSaveHint). Export callbacks now DiagLog.flush() immediately. Screenshot 15-clip-receive-save-hint.
   Also VERIFIED by hand in session: Files -> open from_android_0 -> Share -> Save Image -> Photos gained a 4th gradient image (3 seeded before).
+
+## 2026-12-09 — after-save guide + Open Files (user approved the wording: "Ye")
+- Before saving: "Save to Files" (blue) and "Get the full app" (glass) side by side.
+- After the Files screen closes (iOS confirmed OR reported "cancelled", which it does even after saving): "Photos saved to
+  the Files app" / "They're not in your Photos yet. To add them:" / 1. Tap Open Files below / 2. Tap a photo / 3. Tap
+  Share (the square with an arrow), then Save Image / big blue "Open Files" / "Save to Files again" / get-app link.
+- Open Files = `UIApplication.shared.open(shareddocuments://)` in ClipFilesOpener; logs "open files: result=<bool>" + flush.
+- Research receipt: (1) exact "shareddocuments:// URL scheme open Files app iOS" -> developer.apple.com/forums/thread/86475,
+  /699609, macstories FS Bookmarks: scheme opens Files, undocumented. (2) broad "how can an iOS app open the Files app to a
+  folder" -> forums 86475, 712773, 769792: no official API, only this scheme. (3) follow-up "App Clip UIApplication open URL
+  scheme other app allowed restrictions" -> Apple doc launching-another-app-s-app-clip, forums 706266/749164: no documented
+  rule for a clip opening this scheme -> UNVERIFIED, hand test in the Simulator next.
+- Screenshots 14/15 now show the guide. CI + hand test pending.

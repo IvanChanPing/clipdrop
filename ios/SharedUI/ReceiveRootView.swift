@@ -58,6 +58,7 @@ struct ReceiveRootView: View {
         }
     }
     private var getAppAction: (() -> Void)? { isClip ? { ClipAppOffer.present() } : nil }
+    private var openFilesAction: (() -> Void)? { isClip ? { ClipFilesOpener.open() } : nil }
 
     private var screen: some View {
         OShareReceiveScreen(state: coord.state,
@@ -72,7 +73,8 @@ struct ReceiveRootView: View {
                             onSave: saveAction,
                             saved: coord.savedToFiles,
                             saveHint: coord.saveUnconfirmed,
-                            onGetApp: getAppAction)
+                            onGetApp: getAppAction,
+                            onOpenFiles: openFilesAction)
     }
 }
 
