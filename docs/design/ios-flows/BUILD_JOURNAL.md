@@ -10,7 +10,10 @@
 - Wi-Fi Aware: researched, NOT built (Apple managed entitlement + pairing UI + Android Aware pairing needed).
 - RULES: 3-stage web research receipt BEFORE EVERY change; never touch android/docs/PUBLIC_RELEASE_HEADSUP_JOURNAL.md;
   commits authored IvanChanPing noreply, no Claude trailer (repo is public on GitHub); push only on the user's OK.
-- NEXT: user answers (push both local commits?); then QR start, then option B Bluetooth, then full-app Photos save.
+- NEW (user 2026-12-09): Wi-Fi Aware = MAIN transport, Wi-Fi Direct = fallback. Plan + reuse inventory + setup list
+  in the last log entry. Nothing built for Aware yet.
+- NEXT: build Aware slice 1 (Android publish+pairing+PIN on the existing card+responder link; iOS DevicePicker+browser,
+  ported from aware-bridge AwareTransport) with fallback to the built Wi-Fi Direct path; push needs the user's OK.
 
 ## Log
 ### 2026-12-09 piece 1 — iPhone screens to the approved design
@@ -231,3 +234,44 @@ PRE-BUILD RISK PASS
 - Cancel must be real: ClipDropServer/ReverseBootstrapServer stop() now close the live socket.
 - Stale callbacks: receiveListener checks controller === owner (a late result from a canceled session can't kill the next one).
 - Verification: JVM tests + build here; device UI + iPhone join UNVERIFIED (no phone; no NFC/P2P in any test device I may use).
+
+## 2026-12-09 — USER: "Wi-Fi Aware = the MAIN option, Wi-Fi Direct = fallback; we can set up what it needs";
+## "don't research limits our own apps already handle — take an app we already made and make it work"
+Reuse inventory (VERIFIED by reading):
+- iOS: aware-bridge `ios/BridgeShare/Transport/AwareTransport.swift` (217 lines): WACapabilities gate, publish via
+  NetworkListener(.wifiAware(.connecting(to: service, from: paired))), subscribe via NetworkBrowser -> NetworkConnection,
+  .bulk mode, TLS() (ClipDrop must use TCP: Android side is a plain socket). Pairing UI NOT built there.
+- Android: this app's `com.bridge.share.conn.WifiAwareConnection` (attach/publish/subscribe/requestNetwork, PSK, Android
+  <-> Android only; no Aware pairing). aware-bridge/android has no Aware code.
+Docs read (only for what no app of ours covers = the iPhone<->Android pairing):
+- Apple "Building peer-to-peer apps" + "Connecting paired devices": pair FIRST with DeviceDiscoveryUI
+  DevicePicker(.wifiAware(.connecting(to: .userSpecifiedDevices, from: service))) on the subscriber (iPhone) /
+  DevicePairingView on the publisher; then NetworkBrowser .matching(predicate on WAPairedDevice) -> NetworkConnection.
+  Entitlement com.apple.developer.wifi-aware = ["Publish","Subscribe"]; Info.plist WiFiAwareServices {"_clipdrop._tcp":
+  {Subscribable:{}}}; no Simulator support (real iPhone 12+ on iOS 26 only).
+- Android (API 34+): PublishConfig.Builder.setPairingConfig(AwarePairingConfig.Builder().setPairingSetupEnabled(true)
+  .setPairingVerificationEnabled(true).setPairingCacheEnabled(true).setBootstrappingMethods(PIN_CODE_DISPLAY|...)
+  .setSupportedCipherSuites(...)); callbacks onBootstrappingSucceeded(peer, method), onPairingSetupRequestReceived(peer,
+  requestId) -> DiscoverySession.acceptPairingRequest(requestId, peer, alias, cipherSuite, password=PIN),
+  onPairingSetupSucceeded(peer, alias), onPairingVerificationSucceed(peer, alias); gate Characteristics
+  .isAwarePairingSupported() + getSupportedPairingCipherSuites().
+- AOSP main (reference read, not a search): WifiAwareStateManager passes the pairing NIK only to publish/subscribe;
+  WifiAwareDataPathStateManager has NO pairing/NPK use -> the data link's security on Android is app-supplied
+  (PMK / passphrase / open), not derived from the pairing.
+MAKE-OR-BREAK (device-only, flag before building on top): which data-link security the iPhone uses toward a PAIRED
+Android, and whether Android's public API can answer it. Built observable: every step logs on both sides (ClipLog /
+clip DiagLog); any failure or timeout -> Wi-Fi Direct fallback (already built).
+PLAN (slices, riskiest first):
+ 1. PROBE slice in the real apps: Android publishes _clipdrop._tcp with pairing (PIN shown on the existing receive card),
+    accepts pairing, requests the data link as responder, runs the ClipDrop protocol on it; tag carries aw=1 + an=<alias>.
+    iOS (full app + clip, #available(iOS 26)): if aw=1 and WACapabilities -> paired device named <alias>? connect : show
+    DevicePicker once (PIN) then connect; else / on failure / after timeout -> existing DIRECT- join. Pass check = both
+    logs show "aware connected" + a file received over Aware.
+ 2. Timing between the two: Android keeps Aware published for the iPhone's Aware window, then brings up the Wi-Fi Direct
+    group (P2P and NAN may not run together on some phones); iPhone tries Aware first, then joins DIRECT-.
+ 3. Settings: Wi-Fi Aware shows as the main option, Wi-Fi Direct as fallback (Android screen + both logs).
+USER SETUP NEEDED: Apple Developer Program (paid) + Wi-Fi Aware capability on the app AND App Clip identifiers (Xcode
+"Wi-Fi Aware" capability; managed per our 2026-07-13 notes) + signing for a device build; an iPhone 12+ on iOS 26; an
+Android 14+ phone with Wi-Fi Aware pairing (OnePlus 12 has Aware switched off -> it will always use Wi-Fi Direct).
+UNKNOWN still open: whether an App Clip may use WiFiAware/DeviceDiscoveryUI (not in Apple's "no functionality" list;
+no doc says yes) -> first device run of the clip answers it; the full app path does not depend on it.
