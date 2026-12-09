@@ -1,7 +1,7 @@
 // ClipSimTransferUITests.swift — drives the REAL ClipDrop App Clip in the Simulator against
 // tools/fake_android_peer.py (the stand-in Android phone), via .github/workflows/clip-sim-transfer.yml.
 //
-// WHAT: testSendToFakeAndroid — picker opens by itself ("Choose files" fallback) → pick 2 photos →
+// WHAT: testSendToFakeAndroid — picker opens by itself ("Choose Photos" fallback) → pick 2 photos →
 //       "Add" → transfer page → wait for "Done" (fails if it never appears).
 //       testReceiveFromFakeAndroid — offer dialog → "Accept" → wait for the transfer to end.
 // HOW THE LINK ARRIVES: the workflow sets TEST_RUNNER_CLIPDROP_SIM_URL; xcodebuild strips the prefix,
@@ -98,9 +98,9 @@ final class ClipSimTransferUITests: XCTestCase {
     func testSendToFakeAndroid() {
         continueAfterFailure = true
         let app = launchClip()
-        // The picker now opens by itself; "Choose files" is only a fallback if it didn't.
+        // The picker now opens by itself; "Choose Photos" is only a fallback if it didn't.
         let photos = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'"))
-        let choose = app.buttons["Choose files"]
+        let choose = app.buttons["Choose Photos"]
         if !waitFor(photos.firstMatch, 20, app) {
             log.append("picker did not auto-open")
             shot("send-01-no-picker"); dumpLabels(app, "no-picker")   // what was on screen instead (run 48061529667 had no picture)
@@ -175,7 +175,7 @@ final class ClipSimTransferUITests: XCTestCase {
         log.append("returned at \(Date()); app.state=\(app.state.rawValue)")
         shot("bg-02-after-return")
         dumpLabels(app, "after-return")
-        let received = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '100% received'")).firstMatch
+        let received = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '100% received' OR identifier == 'recvComplete'")).firstMatch
         let failed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Disconnected'")).firstMatch
         let end = Date().addingTimeInterval(120)
         while Date() < end && !received.exists && !failed.exists { handleAlerts(app); sleep(2) }
@@ -195,8 +195,8 @@ final class ClipSimTransferUITests: XCTestCase {
         dumpLabels(app, "offer")
         accept.tap()
         log.append("tapped Accept")
-        // The receive tile ends on "100% received" (OShareTransferState.done) or "Disconnected".
-        let received = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '100% received'")).firstMatch
+        // The receive page ends on the "recvComplete" title (approved design) or "Disconnected".
+        let received = app.staticTexts.containing(NSPredicate(format: "label CONTAINS '100% received' OR identifier == 'recvComplete'")).firstMatch
         let failed = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'Disconnected'")).firstMatch
         let end = Date().addingTimeInterval(120)
         var shots = 0

@@ -85,5 +85,29 @@ final class ScreenshotTests: XCTestCase {
 
         // 07 install-offer card
         shot("07-install-card-light", OShareInstallOfferCard().padding())
+
+        // 08–12 approved iOS design (docs/design/ios-flows): send ring at 42% with 3 picks, receive
+        // receiving + complete banners, full-app connected screen (Files | Photos).
+        let sendPanel42 = OSharePanelViewState(title: OShareStrings.panelTitle,
+                                               localDeviceName: "iPhone", localDeviceModel: "iPhone",
+                                               panel: .deviceList(my: [receiver], other: []))
+        shot("08-ios-sending-42",
+             ClipSendingView(state: OShareSendScreenState(panel: sendPanel42, pickedCount: 3, phase: .transferring),
+                             peerName: "Pixel 8"))
+        let recvTile42 = OShareDeviceTileState(id: "s", name: "Pixel 8", glyphAsset: "icon_mobile",
+                                               transfer: .receiving(percent: 42))
+        let recvPanel42 = OSharePanelViewState(title: OShareStrings.panelTitle,
+                                               localDeviceName: "iPhone", localDeviceModel: "iPhone",
+                                               panel: .deviceList(my: [], other: [recvTile42]))
+        shot("09-ios-receiving-42",
+             OShareReceiveScreen(state: .init(panel: recvPanel42, transfer: .receiving(percent: 42),
+                                               fileCount: 3, totalBytes: 12_345_678)))
+        shot("10-ios-receive-complete",
+             OShareReceiveScreen(state: .init(panel: recvPanel42, transfer: .done, fileCount: 3, totalBytes: 12_345_678),
+                                 onOpen: {}))
+        let appInv = Invocation(url: URL(string: "https://x/s?ssid=N&pass=p&host=h&port=1&code=c&name=Pixel%208")!)!
+        shot("11-ios-app-connected",
+             ClipHomeView(invocation: appInv, autoOpenPicker: false, offersInstall: false, showFilesButton: true))
+        shot("12-ios-receive-offer-dark", OShareReceiveScreen(state: .init(panel: recvPanel, offer: offer)), dark: true)
     }
 }

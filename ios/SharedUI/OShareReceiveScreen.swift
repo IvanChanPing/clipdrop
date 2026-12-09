@@ -8,6 +8,13 @@
 // centered 164² thumbnail (receive_dialog_* dimens) + receive_ack_message + Decline/Accept on a 22pt
 // coui_color_surface, over a scrim. FLAGGED: COUI dialog padding/side-margin/dim-amount are not in the
 // decompile; the first-file thumbnail is Phase-D bytes (neutral iOS placeholder here).
+// 2026-12-09 APPROVED iOS DESIGN (docs/design/ios-flows 09/10/11-recv-*.png): the page behind is now the
+// glass-hero page — received photos as thumbnails ABOVE the halo, the halo's ring fills while receiving,
+// title + grey line under it, red Cancel capsule while active. The default offer style is the dark
+// banner at the top (FlowBanner): offer "ClipDrop · <sender> wants to send 3 photos" Decline | Accept →
+// shrinks to "42% received · From <sender>" with a small ring + stop square → "ClipDrop Complete ·
+// 3 photos received" Close | Open. Banner changes animate in from the top (easeOut tween, no physics).
+// Test hooks: Accept/Decline button labels, title id "recvComplete" when done, "Disconnected" title.
 // STATUS: compile-only (macOS CI is the gate).
 import SwiftUI
 
@@ -26,50 +33,75 @@ public struct OShareReceiveScreen: View {
     public let onRequestCancel: () -> Void
     public let onConfirmCancel: () -> Void
     public let onDismissCancel: () -> Void
+    /// Small thumbnails of the received photos (first 3), produced by the coordinator after each file.
+    public let thumbnails: [UIImage]
+    /// "Open" on the complete banner (nil hides the pill). Wired by the saving flow.
+    public let onOpen: (() -> Void)?
 
     public init(state: OShareReceiveScreenState,
-                offerStyle: OfferStyle = .popup,
+                offerStyle: OfferStyle = .banner,
+                thumbnails: [UIImage] = [],
                 onBack: @escaping () -> Void = {},
                 onAccept: @escaping () -> Void = {},
                 onDecline: @escaping () -> Void = {},
                 onRequestCancel: @escaping () -> Void = {},
                 onConfirmCancel: @escaping () -> Void = {},
-                onDismissCancel: @escaping () -> Void = {}) {
+                onDismissCancel: @escaping () -> Void = {},
+                onOpen: (() -> Void)? = nil) {
         self.state = state; self.offerStyle = offerStyle; self.onBack = onBack; self.onAccept = onAccept; self.onDecline = onDecline
         self.onRequestCancel = onRequestCancel; self.onConfirmCancel = onConfirmCancel
         self.onDismissCancel = onDismissCancel
+        self.thumbnails = thumbnails; self.onOpen = onOpen
+    }
+
+    // — derived text / looks for the page and banner —
+    private var sender: String {
+        if let s = state.offer?.sender, !s.isEmpty { return s }
+        if case .deviceList(_, let other) = state.panel.panel, let n = other.first?.name, !n.isEmpty { return n }
+        return "Android"
+    }
+    private var photos: String { state.fileCount > 0 ? flowPhotoCount(state.fileCount) : "photos" }
+    private var sizeText: String {
+        state.totalBytes > 0 ? ByteCountFormatter.string(fromByteCount: state.totalBytes, countStyle: .file) : ""
+    }
+    private var isActive: Bool { [.pending, .connecting, .canceling].contains(state.transfer) || isReceiving }
+    private var isDone: Bool { state.transfer == .done }
+    private var isFailed: Bool { state.transfer == .canceled || state.transfer == .disconnected }
+
+    /// Which banner is up — also the animation key so each change slides in from the top.
+    private enum BannerKind: Equatable { case none, offer, progress, complete }
+    private var bannerKind: BannerKind {
+        if state.offer != nil { return offerStyle == .banner ? .offer : .none }
+        if isDone { return .complete }
+        if isActive { return .progress }
+        return .none
     }
 
     public var body: some View {
-        ZStack {
-            OSharePanelSheet {
-                OShareSharePanel(state: state.panel, onBack: onBack)
-                // Only while a transfer is under way — not after Done / Canceled / Disconnected.
-                if state.offer == nil, [.pending, .connecting].contains(state.transfer) || isReceiving {
-                    // cancelReceiveButton — plain O+ button shown during an accepted transfer.
-                    OShareButton(OShareStrings.cancel, kind: .plain, action: onRequestCancel)
-                        .padding(.horizontal, OShareDim.tipsContainerMargin)
-                        .padding(.bottom, OShareDim.tipsContainerMarginBottom)
-                }
-            }
+        ZStack(alignment: .top) {
+            FlowBackground()
+            page
+            banner
+                .padding(.top, 6)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .id(bannerKind)
             if let offer = state.offer {
                 switch offerStyle {
                 case .popup:
                     // scrim behind the alert dialog. FLAGGED: COUI dialog dim amount not extracted (40% std).
                     Color.black.opacity(0.4).ignoresSafeArea()
-                    offerDialog(offer)
+                    offerDialog(offer).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .sheet:
                     Color.black.opacity(0.4).ignoresSafeArea()
                     VStack(spacing: 0) { Spacer(minLength: 0); offerSheet(offer) }
                         .ignoresSafeArea(edges: .bottom)
                 case .banner:
-                    // No scrim: the clip's screen stays visible under the heads-up card.
-                    VStack(spacing: 0) { offerBanner(offer); Spacer(minLength: 0) }
-                        .padding(.horizontal, 10)
-                        .padding(.top, 6)
+                    // The offer banner is drawn by `banner` above (no scrim: the page stays visible).
+                    EmptyView()
                 }
             }
         }
+        .animation(.easeOut(duration: 0.35), value: bannerKind)
         // cancelConfirmDialog — "Receiving is not complete. Cancel receiving?" + Continue / Cancel.
         .confirmationDialog(OShareStrings.receiveCancelTitle,
                             isPresented: Binding(get: { state.showCancelConfirm },
@@ -127,50 +159,117 @@ public struct OShareReceiveScreen: View {
         )
     }
 
-    // offerBanner — OShare heads-up card: dark grey (#2C2C2E), blue logo, white title, grey subtitle,
-    // thumbnail on the right, then a grey Decline pill and a blue (#00A1FF) Accept pill.
-    private func offerBanner(_ offer: OShareReceiveScreenState.Offer) -> some View {
-        let cardBlue = Color(red: 0, green: 0xA1 / 255.0, blue: 1)
-        return VStack(spacing: 14) {
-            HStack(spacing: 11) {
-                Image(systemName: "dot.radiowaves.left.and.right")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(cardBlue)
-                    .frame(width: 36, height: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(OShareStrings.panelTitle)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.white)
-                    Text(OShareStrings.formatted(OShareStrings.receiveBannerSubtitle, "\(offer.count)", offer.sender))
-                        .font(.system(size: 13))
-                        .foregroundColor(Color(white: 0.62))
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 8)
-                offerThumb(44)
-            }
-            HStack(spacing: 10) {
-                bannerPill(OShareStrings.decline, fill: Color.white.opacity(0.16), action: onDecline)
-                bannerPill(OShareStrings.accept, fill: cardBlue, action: onAccept)
+    // receivePage — the glass-hero page behind the banner: thumbnails row, halo (ring while receiving,
+    // green check when done, grey ✕/! when stopped), bold title + grey line, red Cancel capsule while active,
+    // blue Done capsule once stopped (so a failed receive is never a dead end).
+    private var page: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            FlowThumbStrip(images: thumbnails, slots: min(max(state.fileCount, 1), 3),
+                           dimmed: !(isReceiving || isDone))
+                .padding(.bottom, 30)
+            FlowHalo(center: haloCenter, progress: isReceiving ? state.transfer.ringProgress : nil)
+            Text(pageTitle)
+                .font(.system(size: 26, weight: .bold))
+                .multilineTextAlignment(.center)
+                .padding(.top, 24)
+                .accessibilityIdentifier(isDone ? "recvComplete" : "recvTitle")
+            Text(pageDetail)
+                .font(.system(size: 16)).foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 8)
+            Spacer(minLength: 0)
+            if state.offer == nil && isActive {
+                // cancelCapsule — white frosted capsule with red "Cancel"; asks before stopping.
+                FlowCapsuleButton(title: OShareStrings.receiveCancel, style: .destructive, action: onRequestCancel)
+                    .padding(.horizontal, 20).padding(.bottom, 28)
+            } else if state.offer == nil && isFailed {
+                // closeCapsule — blue "Done" after a cancelled / dropped receive.
+                FlowCapsuleButton(title: OShareStrings.done, action: onBack)
+                    .padding(.horizontal, 20).padding(.bottom, 28)
             }
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(Color(red: 0x2C / 255.0, green: 0x2C / 255.0, blue: 0x2E / 255.0))
-        )
-        .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+        .padding(.horizontal, 24)
+        .padding(.top, 110)   // room for the banner at the top
     }
 
-    private func bannerPill(_ title: String, fill: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .background(Capsule().fill(fill))
+    private var haloCenter: FlowHaloCenter {
+        if isDone { return .success }
+        if state.transfer == .canceled { return .failed("xmark") }
+        if state.transfer == .disconnected { return .failed("exclamationmark") }
+        return .phone
+    }
+
+    private var pageTitle: String {
+        if state.offer != nil { return sender }
+        switch state.transfer {
+        case .done: return "\(photos.prefix(1).uppercased())\(photos.dropFirst()) received"
+        case .receiving: return "Receiving from \(sender)"
+        case .canceling: return OShareStrings.canceling
+        case .canceled: return OShareStrings.canceled
+        case .disconnected: return OShareStrings.disconnected
+        default: return "Connecting to \(sender)"
         }
-        .buttonStyle(.plain)
+    }
+
+    private var pageDetail: String {
+        if state.offer != nil {
+            return sizeText.isEmpty ? "wants to share \(photos)" : "wants to share \(photos) · \(sizeText)"
+        }
+        switch state.transfer {
+        case .done: return "from \(sender) · saved in ClipDrop"
+        case .receiving: return state.transfer.statusText
+        case .disconnected: return "The transfer stopped before it finished."
+        case .canceled, .canceling: return ""
+        default: return "Stay on this page."
+        }
+    }
+
+    // banner — dark rounded card at the top (approved Live-Activity look). Three versions: the offer with
+    // Decline | Accept, the slim progress banner with a small ring + stop square (tap = cancel), and the
+    // complete banner with Close | Open.
+    @ViewBuilder private var banner: some View {
+        switch bannerKind {
+        case .offer:
+            FlowBanner(title: OShareStrings.panelTitle,
+                       subtitle: "\(sender) wants to send \(photos)",
+                       trailing: { bannerThumb },
+                       leftPill: (OShareStrings.decline, onDecline),
+                       rightPill: (OShareStrings.accept, onAccept))
+        case .progress:
+            FlowBanner(title: state.transfer.statusText.isEmpty ? OShareStrings.connecting : state.transfer.statusText,
+                       subtitle: "From \(sender)",
+                       trailing: {
+                           Button(action: onRequestCancel) { FlowSmallRing(progress: state.transfer.ringProgress) }
+                               .buttonStyle(.plain)
+                               .accessibilityLabel(OShareStrings.receiveCancel)
+                       })
+        case .complete:
+            FlowBanner(title: "\(OShareStrings.panelTitle) Complete",
+                       subtitle: "\(photos.prefix(1).uppercased())\(photos.dropFirst()) received",
+                       trailing: {
+                           Image(systemName: "checkmark.circle")
+                               .font(.system(size: 30, weight: .semibold)).foregroundColor(.green)
+                       },
+                       leftPill: ("Close", onBack),
+                       rightPill: onOpen.map { (title: "Open", action: $0) })
+        case .none:
+            EmptyView()
+        }
+    }
+
+    // bannerThumb — small rounded square at the banner's right: first received photo, else a blue tile.
+    @ViewBuilder private var bannerThumb: some View {
+        if let first = thumbnails.first {
+            Image(uiImage: first).resizable().scaledToFill()
+                .frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.47, green: 0.75, blue: 1), Color(red: 0.18, green: 0.44, blue: 0.84)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 42, height: 42)
+                .overlay(Image(systemName: "photo").foregroundColor(.white.opacity(0.9)))
+        }
     }
 
     private var isReceiving: Bool { if case .receiving = state.transfer { return true }; return false }

@@ -140,9 +140,16 @@ public struct OShareReceiveScreenState: Equatable {
     /// renders tiles as-is) — keep them in sync from the one producer, never set two independently.
     public var transfer: OShareTransferState
     public var showCancelConfirm: Bool   // receiveCancelTitle dialog
+    /// Offered file count / bytes, kept after the offer is answered so the page can still say
+    /// "3 photos received" (approved design 2026-12-08). 0 = unknown (old links without count/bytes).
+    public var fileCount: Int
+    public var totalBytes: Int64
     public init(panel: OSharePanelViewState, offer: Offer? = nil,
-                transfer: OShareTransferState = .idle, showCancelConfirm: Bool = false) {
+                transfer: OShareTransferState = .idle, showCancelConfirm: Bool = false,
+                fileCount: Int? = nil, totalBytes: Int64? = nil) {
         self.panel = panel; self.offer = offer
         self.transfer = transfer; self.showCancelConfirm = showCancelConfirm
+        self.fileCount = fileCount ?? offer?.count ?? 0
+        self.totalBytes = totalBytes ?? offer?.totalBytes ?? 0
     }
 }

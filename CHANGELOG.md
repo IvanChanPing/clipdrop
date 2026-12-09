@@ -4,6 +4,8 @@
 
 - Records the true final ClipDrop Xcode CI boundary: GitHub run 34709451268 passed at 32ff387de6547ba0bdedefd1e76a671e504e9cbb with generated metadata assertions, unsigned App Clip and parent plus embedded clip builds, 26 tests with 0 failures, and 14 screenshot upload with byte-identical payload hashes to the prior visually inspected set. Node20, launch configuration, and interface-orientation warnings are gone; only informational AppIntents metadata-skip lines remain. Android build, signed App Clip invocation, real NFC/hotspot transfer, and production AASA remain unverified.
 
+- 2026-12-09 iPhone screens rebuilt to the approved design: send screen with photo thumbnails above a filling ring and a green "Sent"; receive screen with the dark banner (offer → "42% received" → "ClipDrop Complete") and thumbnails above the ring; app Home "Ready to Send" with Files | Photos (dimmed until the phones touch). Picker fallback button now says "Choose Photos".
+
 - 2026-12-08 20:40 Design (mockups only, no app change): docs/design/ios-flows/ — 17 screens for full-app home/send, clip send, receive banner, saving received photos (install card, reminder notification, welcome, Received list), plus DESIGN_FLOWS.md with decisions, Android receive-by-default + tap/QR session-ID plan, and open questions.
 
 - 2026-12-08 17:55 Final test run: brought Codex reliability fixes into claude/appclip-sim-transfer; send tests wait 30 s (not 2 s) for the fake hotspot join; send UI test saves a screenshot + screen labels when the picker does not open by itself.

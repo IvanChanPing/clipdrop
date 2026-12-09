@@ -12,6 +12,7 @@
 // by unit tests against a temp-dir store + FakeByteSource.
 import Foundation
 import Combine
+import UIKit
 
 enum ReceiveError: Error, Equatable {
     case badCount, badSize, badIndex, chunkWithoutStart, endWithoutStart, overrun, truncated
@@ -21,6 +22,10 @@ enum ReceiveError: Error, Equatable {
 @MainActor
 final class ReceiveCoordinator: ObservableObject {
     @Published var state: OShareReceiveScreenState
+    /// Small thumbnails of the first 3 received photos for the page's strip above the halo and the
+    /// banner (approved design 2026-12-08). Made from the committed file with ImageIO off the main thread;
+    /// a failure only leaves a grey slot and never affects the receive.
+    @Published var thumbnails: [UIImage] = []
 
     static let maxControlFrame = 65536
     static let maxFileSize: Int64 = 4 << 30    // 4 GiB (PROTOCOL.md Limits)
@@ -208,6 +213,14 @@ final class ReceiveCoordinator: ObservableObject {
             currentMeta = nil
             DiagLog.log("file committed index=\(m.index) size=\(m.size)")
             if !cancelRequested { updateProgress() }
+            if m.mime.hasPrefix("image/"), thumbnails.count < 3, let store {
+                let url = store.filesDir(sessionID).appendingPathComponent(name)
+                Task { [weak self] in
+                    let img = await Task.detached(priority: .utility) { FlowThumbnail.make(fileURL: url) }.value
+                    guard let self, let img, self.thumbnails.count < 3 else { return }
+                    self.thumbnails.append(img)
+                }
+            }
         case .done:
             guard currentMeta == nil else { throw ReceiveError.truncated }
             guard committed.count == (expectedCount ?? committed.count) else { throw ReceiveError.doneCountMismatch }

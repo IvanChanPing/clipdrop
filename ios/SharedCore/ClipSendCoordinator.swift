@@ -26,6 +26,11 @@ import CryptoKit
 @MainActor
 final class ClipSendCoordinator: ObservableObject {
     @Published var state: OShareSendScreenState
+    /// Small thumbnails of the first 3 picked photos for the send screen's strip above the ring
+    /// (approved design 2026-12-08). Videos/unknown types leave a grey slot. Loaded off the main thread
+    /// with ImageIO downsampling (FlowThumbnail), never affecting the transfer itself.
+    @Published var thumbnails: [UIImage] = []
+    private var thumbTask: Task<Void, Never>?
     let invocation: Invocation
 
     private var picks: [PhotosPickerItem] = []
@@ -75,6 +80,7 @@ final class ClipSendCoordinator: ObservableObject {
     func picked(_ items: [PhotosPickerItem]) {
         picks = items
         state.pickedCount = items.count
+        loadThumbnails(items)
         if items.isEmpty {
             state.phase = .launched
         } else if state.phase == .launched || state.phase == .picking {
@@ -86,10 +92,52 @@ final class ClipSendCoordinator: ObservableObject {
     func pickedFiles(_ urls: [URL]) {
         fileURLs = urls
         state.pickedCount = urls.count
+        loadFileThumbnails(urls)
         if urls.isEmpty {
             state.phase = .launched
         } else if state.phase == .launched || state.phase == .picking {
             state.phase = .ready
+        }
+    }
+
+    /// Thumbnails for picked photos: image items only, first 3, decoded + downsampled off the main thread.
+    /// A failed load just leaves that slot grey (logged); it never blocks or fails the send.
+    private func loadThumbnails(_ items: [PhotosPickerItem]) {
+        thumbTask?.cancel()
+        thumbnails = []
+        let first = Array(items.prefix(3))
+        thumbTask = Task { [weak self] in
+            var out: [UIImage] = []
+            for item in first {
+                if Task.isCancelled { return }
+                guard item.supportedContentTypes.contains(where: { $0.conforms(to: .image) }) else { continue }
+                guard let data = try? await item.loadTransferable(type: Data.self) else {
+                    DiagLog.log("thumbnail load failed"); continue
+                }
+                if let img = await Task.detached(priority: .utility, operation: { FlowThumbnail.make(from: data) }).value {
+                    out.append(img)
+                }
+            }
+            if Task.isCancelled { return }
+            self?.thumbnails = out
+        }
+    }
+
+    /// Thumbnails for picked Files that are images (security-scoped read, off the main thread).
+    private func loadFileThumbnails(_ urls: [URL]) {
+        thumbTask?.cancel()
+        thumbnails = []
+        let first = Array(urls.prefix(3))
+        thumbTask = Task { [weak self] in
+            let out = await Task.detached(priority: .utility) { () -> [UIImage] in
+                first.compactMap { u in
+                    let scoped = u.startAccessingSecurityScopedResource()
+                    defer { if scoped { u.stopAccessingSecurityScopedResource() } }
+                    return FlowThumbnail.make(fileURL: u)
+                }
+            }.value
+            if Task.isCancelled { return }
+            self?.thumbnails = out
         }
     }
 
@@ -111,6 +159,8 @@ final class ClipSendCoordinator: ObservableObject {
         sender?.cancel()
         picks = []
         fileURLs = []
+        thumbTask?.cancel()
+        thumbnails = []
         state.pickedCount = 0
         state.phase = .launched
         state.showInstallOffer = false

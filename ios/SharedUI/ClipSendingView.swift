@@ -1,14 +1,19 @@
-// ClipSendingView.swift — ClipDrop SharedUI (send-progress screen · user steer 2026-08-04)
+// ClipSendingView.swift — ClipDrop SharedUI (send-progress screen · approved iOS design 2026-12-08)
 //
-// WHAT: the SEND progress screen, grounded in the REAL O+ Connect iOS web UI screenshots the user
-// supplied (connect.oppo.com "File transfer" / "Receive files"): a large centred circular progress
-// ring with a big "68 %" in the middle, a bold status line ("Sending…") + a grey count subtitle, and a
-// single pill button at the bottom (white "Cancel" while sending). On success it becomes a blue
-// outlined check + "Transfer completed" + a Done / Install-offer action; on failure a "Try again" pill.
-// WHY: replaces the invented device-panel send screen for the clip with the user-requested ring look.
-// SEAM: pure function of OShareSendScreenState (like OShareSendScreen) so it previews/screenshots from a
-// static state; live updates come from ClipSendingHost, which observes the ClipSendCoordinator.
-// STATUS: compile-only (macOS CI is the gate); on-device UNVERIFIED.
+// WHAT: the SEND screen after photos are picked, drawn to the approved mockups
+// (docs/design/ios-flows 04-app-sending.png / 05-app-sent.png):
+//   top:    frosted status pill "Connected to <Android>" (green dot)
+//   middle: the picked photos as a row of thumbnails ABOVE the halo; the halo's blue ring fills with
+//           the progress; bold title + grey detail line under it
+//   bottom: white "Cancel" capsule with red text while sending; blue "Done" when finished
+// STATES: connecting / waiting for the Android to accept → "Connecting to <name>" / "Waiting for <name>
+//         to accept" (thumbnails dimmed, no ring); sending → ring + "Sending to <name>" + "42% · 3 photos";
+//         done → green check + "Sent" + "3 photos sent to <name>"; failed → grey ✕/! + "Canceled" /
+//         "Disconnected" and the existing Done / Try again rules.
+// KEPT FOR TESTS: button labels "Cancel", "Done" (id sendDone / tapAgainDone / canceledDone), "Try again",
+//         "Keep sending" — ClipSimTransferUITests matches these.
+// SEAM: pure function of OShareSendScreenState + thumbnails; ClipSendingHost observes the coordinator.
+// STATUS: compile-only until macOS CI; looks checked via ScreenshotTests + Simulator UI test screenshots.
 import SwiftUI
 
 struct ClipSendingView: View {
@@ -19,11 +24,15 @@ struct ClipSendingView: View {
     var onClose: () -> Void = {}
     var offersInstall: Bool = true
     var onHowToInstall: () -> Void = {}
-    /// "Keep sending" on the completed screen — back to the picker for another send (O+ has this link).
+    /// "Keep sending" on the completed screen — back to the picker for another send.
     var onKeepSending: () -> Void = {}
-    /// Recipient shown on the O+ peer-link screens (waiting-to-accept / connecting).
+    /// The Android's name from the link (shown in the pill and titles).
     var peerName: String = ""
     var localName: String = "iPhone"
+    /// Small thumbnails of the picked photos (first 3), loaded by the coordinator.
+    var thumbnails: [UIImage] = []
+
+    private var peer: String { peerName.isEmpty ? "Android" : peerName }
 
     // receiverTile — the single Android target tile; its OShareTransferState drives the ring + status.
     private var transfer: OShareTransferState {
@@ -31,120 +40,80 @@ struct ClipSendingView: View {
         return .idle
     }
     private var pct: Int { Int((transfer.ringProgress * 100).rounded()) }
-    private func fileCount(_ verb: String) -> String {
-        let n = max(state.pickedCount, 1)
-        return "\(n) file\(n == 1 ? "" : "s") \(verb)"
+    private var count: Int { max(state.pickedCount, 1) }
+    private var isWaiting: Bool {
+        state.phase != .done && state.phase != .failed &&
+            (state.waitingForSecondTap || transfer == .connecting || transfer == .pending || transfer == .idle)
     }
 
     var body: some View {
+        ZStack {
+            FlowBackground()
+            VStack(spacing: 0) {
+                // statusPill — top centre, "Connected to Pixel 8".
+                FlowStatusPill(text: "Connected to \(peer)").padding(.top, 12)
+                Spacer()
+                hero
+                Spacer()
+                bottom.padding(.horizontal, 20).padding(.bottom, 28)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: state.phase)
+    }
+
+    // hero — thumbnails row above the halo, then title + detail line.
+    private var hero: some View {
         VStack(spacing: 0) {
-            header
-            Spacer()
-            // ring transforms into the check on completion — crossfade (tween, not a physics spec).
-            ZStack {
-                switch state.phase {
-                // completed fades in only AFTER the ring has faded out (no 99/tick overlap).
-                case .done:   completed.transition(.asymmetric(
-                                  insertion: .opacity.animation(.easeInOut(duration: 0.25).delay(0.25)),
-                                  removal: .opacity))
-                case .failed: failed.transition(.opacity)
-                default:
-                    // O+ order: waiting-to-accept (consent) → connecting (hotspot) → progress ring.
-                    if state.waitingForSecondTap {
-                        OSharePeerLinkView(phase: .waitingAccept, localName: localName, peerName: peerName)
-                            .transition(.opacity)
-                    } else if transfer == .connecting || transfer == .pending {
-                        OSharePeerLinkView(phase: .connecting, localName: localName, peerName: peerName)
-                            .transition(.opacity)
-                    } else {
-                        progress.transition(.asymmetric(
-                            insertion: .opacity,
-                            removal: .opacity.animation(.easeInOut(duration: 0.25))))
-                    }
-                }
-            }
-            .animation(.easeInOut(duration: 0.35), value: state.phase)
-            Spacer()
-            bottom.padding(.horizontal, 24).padding(.bottom, 32)
+            FlowThumbStrip(images: thumbnails, slots: min(count, 3), dimmed: isWaiting)
+                .padding(.bottom, 30)
+            FlowHalo(center: haloCenter, progress: haloProgress)
+            Text(title)
+                .font(.system(size: 26, weight: .bold))
+                .multilineTextAlignment(.center)
+                .padding(.top, 24)
+            Text(detail)
+                .font(.system(size: 16))
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 8)
         }
-        .background(OShareColor.dialogSurface.ignoresSafeArea())
+        .padding(.horizontal, 24)
     }
 
-    // navHeader — shared O+ send-flow bar: back chevron + centred "Send files" (matches the real app).
-    private var header: some View { OShareSendHeader(onBack: onBack) }
-
-    // progressRing — grey full-circle track + blue rounded-cap arc trimmed to progress, big "NN %"
-    // centred; bold status line ("Sending…"/"Connecting…") + grey "N files in total" subtitle.
-    private var progress: some View {
-        VStack(spacing: 40) {
-            ZStack {
-                Circle().stroke(OShareColor.cardStroke, lineWidth: 12)
-                Circle().trim(from: 0, to: transfer.ringProgress)
-                    .stroke(OShareColor.primary, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.easeInOut(duration: 0.3), value: transfer.ringProgress)
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text("\(pct)").font(.system(size: 60, weight: .semibold))
-                    Text("%").font(.system(size: 22, weight: .semibold))
-                        .foregroundColor(OShareColor.helpUsage)
-                }
-                .foregroundColor(OShareColor.shareAppText)
-            }
-            .frame(width: 220, height: 220)
-
-            VStack(spacing: 6) {
-                Text(transfer == .connecting ? OShareStrings.connecting : OShareStrings.sending)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundColor(OShareColor.shareAppText)
-                // tapAgainHint (#3) — O+ "hold near the other device to send" while blocked on consent.
-                if state.waitingForSecondTap {
-                    Text(OShareStrings.clipTapAgainHint)
-                        .font(OShareFont.panelSubtitle)
-                        .foregroundColor(OShareColor.helpUsage)
-                        .multilineTextAlignment(.center)
-                } else {
-                    Text(fileCount("in total"))
-                        .font(OShareFont.panelSubtitle)
-                        .foregroundColor(OShareColor.helpUsage)
-                }
-            }
+    private var haloCenter: FlowHaloCenter {
+        switch state.phase {
+        case .done: return .success
+        case .failed: return .failed(transfer == .canceled ? "xmark" : "exclamationmark")
+        default: return .phone
         }
     }
 
-    // failedState (#4) — neutral X/! ring + a headline reflecting WHY: "Canceled" vs "Disconnected"/reason.
-    private var failed: some View {
-        let canceled = transfer == .canceled
-        return VStack(spacing: 40) {
-            ZStack {
-                Circle().stroke(OShareColor.helpUsage, lineWidth: 6).frame(width: 120, height: 120)
-                Image(systemName: canceled ? "xmark" : "exclamationmark")
-                    .font(.system(size: 54, weight: .semibold))
-                    .foregroundColor(OShareColor.helpUsage)
-            }
-            Text(canceled ? OShareStrings.canceled
-                          : (transfer.statusText.isEmpty ? OShareStrings.disconnected : transfer.statusText))
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundColor(OShareColor.shareAppText)
+    private var haloProgress: Double? {
+        if state.phase == .done || state.phase == .failed || isWaiting { return nil }
+        return transfer.ringProgress
+    }
+
+    private var title: String {
+        switch state.phase {
+        case .done: return "Sent"
+        case .failed:
+            if transfer == .canceled { return OShareStrings.canceled }
+            return transfer.statusText.isEmpty ? OShareStrings.disconnected : transfer.statusText
+        default:
+            if state.waitingForSecondTap { return "Waiting for \(peer) to accept" }
+            if isWaiting { return "Connecting to \(peer)" }
+            return "Sending to \(peer)"
         }
     }
 
-    // completedState — blue outlined checkmark + "Transfer completed" + "N files sent".
-    private var completed: some View {
-        VStack(spacing: 40) {
-            ZStack {
-                Circle().stroke(OShareColor.primary, lineWidth: 6).frame(width: 120, height: 120)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 54, weight: .semibold))
-                    .foregroundColor(OShareColor.primary)
-            }
-            VStack(spacing: 6) {
-                Text(OShareStrings.transferCompleted)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundColor(OShareColor.shareAppText)
-                Text(fileCount("sent"))
-                    .font(OShareFont.panelSubtitle)
-                    .foregroundColor(OShareColor.helpUsage)
-            }
+    private var detail: String {
+        switch state.phase {
+        case .done: return "\(flowPhotoCount(count)) sent to \(peer)"
+        case .failed: return state.needsNewTap ? "" : flowPhotoCount(count)
+        default:
+            if state.waitingForSecondTap { return OShareStrings.clipTapAgainHint }
+            if isWaiting { return "Stay on this page." }
+            return "\(pct)% · \(flowPhotoCount(count))"
         }
     }
 
@@ -152,37 +121,30 @@ struct ClipSendingView: View {
         switch state.phase {
         case .failed:
             if transfer == .canceled {
-                // doneButton (#5) — a deliberate cancel returns to the chooser, not a retry.
-                OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
+                // doneButton — a deliberate cancel returns to the start, not a retry.
+                FlowCapsuleButton(title: OShareStrings.done, action: onClose)
                     .accessibilityIdentifier("canceledDone")
             } else if state.needsNewTap {
-                // tapAgainHint — grey one-line hint + "Done" (user steer 2026-12-08: "Done", not "Got it";
-                // no Try again here because the Android already used this link's one-time code, so a
-                // retry needs the phones tapped together again).
+                // tapAgainHint — the Android already used this link's one-time code, so a retry needs a new tap.
                 VStack(spacing: 14) {
                     Text(OShareStrings.clipTapAgain)
-                        .font(OShareFont.panelSubtitle)
-                        .foregroundColor(OShareColor.helpUsage)
-                        .multilineTextAlignment(.center)
-                    OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
+                        .font(.system(size: 15)).foregroundColor(.secondary).multilineTextAlignment(.center)
+                    FlowCapsuleButton(title: OShareStrings.done, action: onClose)
                         .accessibilityIdentifier("tapAgainDone")
                 }
             } else {
                 // retryButton — blue capsule; re-runs the send.
-                OShareButton(OShareStrings.clipTryAgain, fillWidth: true, action: onRetry)
+                FlowCapsuleButton(title: OShareStrings.clipTryAgain, action: onRetry)
             }
         case .done:
-            // O+ completed screen: blue "Done" capsule + a "Keep sending" text link under it.
             VStack(spacing: 14) {
-                OShareButton(OShareStrings.done, fillWidth: true, action: onClose)
+                // doneButton — blue capsule, closes the send screen.
+                FlowCapsuleButton(title: OShareStrings.done, action: onClose)
                     .accessibilityIdentifier("sendDone")
-                // keepSendingLink — only while this link can still be used; after a completed send the
-                // Android's one-time code is spent, so sending more needs a new tap (Codex P1-7).
+                // keepSendingLink — only while this link can still be used (one-time code not spent).
                 if !state.needsNewTap {
                     Button(action: onKeepSending) {
-                        Text(OShareStrings.keepSending)
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(OShareColor.primary)
+                        Text(OShareStrings.keepSending).font(.system(size: 16, weight: .semibold)).foregroundColor(.blue)
                     }
                     .buttonStyle(.plain)
                 }
@@ -191,18 +153,8 @@ struct ClipSendingView: View {
                 }
             }
         default:
-            // cancelPill — white rounded pill (O+ web "Cancel"); aborts the in-flight send.
-            Button(action: onCancel) {
-                Text(OShareStrings.receiveCancel)
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(OShareColor.shareAppText)
-                    .frame(maxWidth: .infinity).frame(height: 52)
-                    .background(
-                        Capsule().fill(OShareColor.dialogSurface)
-                            .overlay(Capsule().stroke(OShareColor.cardStroke, lineWidth: 1))
-                    )
-            }
-            .buttonStyle(.plain)
+            // cancelCapsule — white frosted capsule with red "Cancel"; aborts the in-flight send.
+            FlowCapsuleButton(title: OShareStrings.receiveCancel, style: .destructive, action: onCancel)
         }
     }
 }
@@ -211,13 +163,12 @@ struct ClipSendingView: View {
 /// transfer progresses; presented full-screen by ClipHomeView after the user picks photos.
 struct ClipSendingHost: View {
     @ObservedObject var coord: ClipSendCoordinator
-    /// Opens the App Store for the full app — wires the install card's "How to install?" link, which
-    /// was a no-op before (fable whole-flow review #7).
+    /// Opens the App Store for the full app (install card's "How to install?" link).
     @Environment(\.openURL) private var openURL
-    /// Recipient name for the O+ peer-link screens (waiting-to-accept / connecting).
+    /// Recipient name for the titles and pill.
     var peerName: String = ""
     var onClose: () -> Void
-    /// "Keep sending" — return to the recipient picker for another send (O+ completed screen).
+    /// "Keep sending" — reopen the picker for another send.
     var onKeepSending: () -> Void = {}
 
     var body: some View {
@@ -229,20 +180,21 @@ struct ClipSendingHost: View {
                         offersInstall: coord.offersInstall,
                         onHowToInstall: { openURL(AppLinks.fullApp) },
                         onKeepSending: onKeepSending,
-                        peerName: peerName)
+                        peerName: peerName,
+                        thumbnails: coord.thumbnails)
     }
 }
 
 struct ClipSendingView_Previews: PreviewProvider {
     static var previews: some View {
-        let ring = OShareDeviceTileState(id: "a", name: "iPhone 15 Pro",
-                                         glyphAsset: "icon_mobile", transfer: .receiving(percent: 68))
+        let ring = OShareDeviceTileState(id: "a", name: "Pixel 8",
+                                         glyphAsset: "icon_mobile", transfer: .receiving(percent: 42))
         let panel = OSharePanelViewState(title: OShareStrings.fileTransfer,
                                          localDeviceName: "iPhone", localDeviceModel: "iPhone 15 Pro",
                                          panel: .deviceList(my: [ring], other: []))
         return Group {
-            ClipSendingView(state: .init(panel: panel, pickedCount: 1, phase: .transferring))
-            ClipSendingView(state: .init(panel: panel, pickedCount: 1, phase: .done))
+            ClipSendingView(state: .init(panel: panel, pickedCount: 3, phase: .transferring), peerName: "Pixel 8")
+            ClipSendingView(state: .init(panel: panel, pickedCount: 3, phase: .done), peerName: "Pixel 8")
         }
     }
 }
