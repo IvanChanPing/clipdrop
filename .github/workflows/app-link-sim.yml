@@ -1,0 +1,71 @@
+# app-link-sim.yml — does an installed full ClipDrop app open from the tag's link? (iOS Simulator, 2026-12-09)
+#
+# WHAT: builds the FULL app (scheme ClipDrop) for the Simulator with its universal-link domain pointed at the box's
+# test host clipdrop.204-168-163-118.sslip.io and a made-up app ID (CLPDRP0001.com.example.clipdrop — no Apple Team
+# ID exists yet). That host serves an apple-app-site-association naming exactly that app ID for /s*. The run installs
+# the app, opens a ClipDrop tag link with `simctl openurl`, and uploads screenshots + the swcd (link checker) log.
+# PASS = the full app's screen opens. Safari opening = iOS did not hand the link to the app (the log says why).
+# WHY: user 2026-12-09: "when it's installed the app should be opened through tapping again, like OShare".
+# HOW INVOKED: push to this file on claude/appclip-sim-transfer, or workflow_dispatch. Results go to the box:
+# uploads/linksim-*.jpg / linksim-*.txt (vol-upload).
+name: app-link-sim
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/appclip-sim-transfer]
+    paths: ['.github/workflows/app-link-sim.yml']
+jobs:
+  link:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      SIGN: CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=
+      HOST: clipdrop.204-168-163-118.sslip.io
+      PREFIX: CLPDRP0001
+      UP: https://204-168-163-118.sslip.io/vol-upload/upload
+    steps:
+      - uses: actions/checkout@v6
+      - name: Generate project, point the full app at the test link host (CI only)
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+          E=Parent/Parent.entitlements
+          /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.associated-domains" $E
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains array" \
+            -c "Add :com.apple.developer.associated-domains:0 string applinks:$HOST" $E
+          /usr/libexec/PlistBuddy -c "Add :application-identifier string $PREFIX.com.example.clipdrop" \
+            -c "Add :com.apple.developer.team-identifier string $PREFIX" $E
+          cat $E
+      - name: Boot Simulator, build + install the full app
+        run: |
+          mkdir -p out
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone 1[5-7]" | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}" | head -1)
+          [ -n "$UDID" ] || UDID=$(xcrun simctl list devices available | grep iPhone | grep -oE "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}" | head -1)
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop -sdk iphonesimulator \
+            -destination "id=$UDID" -derivedDataPath ../dd $SIGN | tail -3
+          cd .. && APP=$(find dd/Build/Products -maxdepth 2 -name ClipDrop.app | head -1); echo "APP=$APP"
+          codesign -d --entitlements :- "$APP" > out/entitlements.txt 2>&1; cat out/entitlements.txt
+          xcrun simctl install "$UDID" "$APP"
+          curl -s -m 15 "https://$HOST/.well-known/apple-app-site-association" | tee out/aasa.txt; echo
+      - name: Open the tag link (twice) and capture what opens
+        run: |
+          URL="https://$HOST/s?ssid=DIRECT-ab-Pixel&pass=abcdefgh1234&host=192.168.49.1&port=45000&code=123456&name=Pixel&mode=recv"
+          shot() { xcrun simctl io "$UDID" screenshot --type=jpeg "out/$1.jpg" && curl -s -m 20 -o /dev/null -F "file=@out/$1.jpg;filename=linksim-$1.jpg" "$UP"; }
+          sleep 20   # let swcd fetch the link file after install
+          xcrun simctl openurl "$UDID" "$URL"; sleep 10; shot 1-first-open
+          xcrun simctl terminate "$UDID" com.apple.mobilesafari || true
+          xcrun simctl terminate "$UDID" com.example.clipdrop || true
+          sleep 60   # second try after swcd has had time
+          xcrun simctl openurl "$UDID" "$URL"; sleep 10; shot 2-second-open
+          xcrun simctl spawn "$UDID" log show --last 10m --style compact \
+            --predicate 'process == "swcd" OR eventMessage CONTAINS[c] "clipdrop" OR eventMessage CONTAINS[c] "applinks"' > out/swcd.log 2>&1 || true
+          { echo "== entitlements"; cat out/entitlements.txt; echo "== aasa"; cat out/aasa.txt; echo; echo "== swcd log (tail)"; tail -n 300 out/swcd.log; } > out/linksim-report.txt
+          curl -s -m 20 -o /dev/null -w "report %{http_code}\n" -F "file=@out/linksim-report.txt;filename=linksim-report.txt" "$UP"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: app-link-sim
+          path: out/
