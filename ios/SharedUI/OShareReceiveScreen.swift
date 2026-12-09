@@ -204,10 +204,12 @@ public struct OShareReceiveScreen: View {
                 VStack(spacing: 14) {
                     if saved || saveHint {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("Photos saved to the Files app", systemImage: "checkmark.circle.fill")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundColor(.primary)
-                                .accessibilityIdentifier("recvSaved")
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                                Text("Photos saved to the Files app")
+                            }
+                            .font(.system(size: 17, weight: .semibold))
+                            .accessibilityIdentifier("recvSaved")
                             Text("They're not in your Photos yet. To add them:")
                                 .font(.system(size: 15))
                             VStack(alignment: .leading, spacing: 4) {
@@ -216,6 +218,9 @@ public struct OShareReceiveScreen: View {
                                 Text("3. Tap **Share** (the square with an arrow), then **Save Image**")
                             }
                             .font(.system(size: 15))
+                            // Full height for the wrapped steps: CI shot 14 cut step 3 to "th…" (parent offered too
+                            // little height; fixedSize vertical = Apple's ideal-height counter-proposal).
+                            .fixedSize(horizontal: false, vertical: true)
                         }
                         .foregroundColor(.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)

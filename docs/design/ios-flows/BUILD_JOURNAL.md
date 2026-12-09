@@ -97,3 +97,5 @@ DECISION PENDING (user): share sheet (current, user's earlier pick) vs direct Fi
   scheme other app allowed restrictions" -> Apple doc launching-another-app-s-app-clip, forums 706266/749164: no documented
   rule for a clip opening this scheme -> UNVERIFIED, hand test in the Simulator next.
 - Screenshots 14/15 now show the guide. CI + hand test pending.
+- 13:18 UTC: pushed 9a6cf70 + 941101f (user OK). NEXT: ios-build CI on 941101f -> view screenshots 13–15 -> dispatch clip-sim-remote and hand-click Open Files (read 'open files: result=' in imelog).
+- CI 48310785434 green; shot 14: step 3 truncated 'th…' + black check -> fixedSize vertical on steps + green check (receipt: forums 823675/132489, fatbobman, Apple fixedSize doc).
