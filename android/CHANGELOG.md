@@ -16,6 +16,15 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop: keep one Wi-Fi Direct channel open (re-arm after a timed-out request)
+- Emulator re-run (run 48401767593): re-arm after an accepted transfer now worked ("createGroup waits for the previous
+  group's removal" -> "removeGroup done" -> ready), but after a timed-out request createGroup still failed 0/ERROR.
+  System log: closing the app's channel -> "Client:com.clipdrop.app is removed" -> nl80211 deinit p2p-dev-wlan0 ->
+  next channel's createGroup hit "ioctl() failed [No such device]".
+- WiDiNetworkManager now uses ONE shared channel for the app (never closed by stop(); re-created only on
+  onChannelDisconnected). Research: Channel.close() docs ("connections created by the app can be removed"),
+  Briar hotspot MR 12 (wait for WIFI_P2P_STATE_ENABLED before createGroup).
+
 ## [2026-12-09] ClipDrop: fixes from the Android emulator hand test (run 48395286504)
 - ClipDropSession: the HELLO "OK" is written inside the try; error/final replies are best-effort (a write to a gone
   peer throws only from the 2nd write, JDK-4493377) so onSessionResult ALWAYS fires. Before: accept after the

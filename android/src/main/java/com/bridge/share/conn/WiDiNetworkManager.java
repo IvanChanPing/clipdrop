@@ -60,10 +60,6 @@ public final class WiDiNetworkManager {
     private boolean groupUp = false;         // CONNECTED seen for our group; main thread (onGroupLost)
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private final WifiP2pManager.ChannelListener channelListener = new WifiP2pManager.ChannelListener() {
-        @Override public void onChannelDisconnected() { Log.w(TAG, "channel disconnected"); }
-    };
-
     private final WifiP2pManager.ActionListener createListener = new WifiP2pManager.ActionListener() {
         @Override public void onSuccess() { Log.i(TAG, "createGroup onSuccess"); }
         @Override public void onFailure(int reason) {
@@ -258,11 +254,25 @@ public final class WiDiNetworkManager {
         }
     }
 
+    /**
+     * ONE Wi-Fi Direct channel for the whole app, kept open between sessions (ClipDrop 2026-12-09, Android 14
+     * emulator log): closing the app's last channel made WifiP2pService log "Client:com.clipdrop.app is removed"
+     * and tear down the P2P interface (nl80211 deinit p2p-dev-wlan0); the next session's new channel then hit
+     * createGroup 0/ERROR ("ioctl() failed [No such device]") while the interface was being rebuilt.
+     * Channel.close() docs: it tells the P2P service the app's connections "can be removed". Re-created when the
+     * framework drops it (onChannelDisconnected).
+     */
+    private static WifiP2pManager.Channel sharedChannel;
+
     private WifiP2pManager.Channel channel() {
-        synchronized (lock) {
-            if (channel == null) {
-                channel = manager.initialize(appCtx, appCtx.getMainLooper(), channelListener);
+        synchronized (REMOVAL_LOCK) {
+            if (sharedChannel == null) {
+                sharedChannel = manager.initialize(appCtx, appCtx.getMainLooper(), () -> {
+                    Log.w(TAG, "channel disconnected -> re-created on next use");
+                    synchronized (REMOVAL_LOCK) { sharedChannel = null; }
+                });
             }
+            channel = sharedChannel;
         }
         return channel;
     }
@@ -290,25 +300,20 @@ public final class WiDiNetworkManager {
         final WifiP2pManager.Channel ch = channel;
         channel = null;
         if (manager == null || ch == null) return;
-        // ClipDrop 2026-12-09: close the channel only AFTER removeGroup answers (closing it right away could drop
-        // the request), and hold the next session's createGroup until then (runWhenNoRemoval).
+        // ClipDrop 2026-12-09: the shared channel stays open (see sharedChannel); only the group is removed, and the
+        // next session's createGroup waits until removeGroup has answered (runWhenNoRemoval).
         final Runnable end = beginRemoval();
         WifiP2pManager.ActionListener done = new WifiP2pManager.ActionListener() {
-            @Override public void onSuccess() { Log.i(TAG, "removeGroup done"); closeAndEnd(ch, end); }
+            @Override public void onSuccess() { Log.i(TAG, "removeGroup done"); end.run(); }
             @Override public void onFailure(int reason) {
-                Log.i(TAG, "removeGroup answered " + reasonStr(reason) + " (no group?)"); closeAndEnd(ch, end);
+                Log.i(TAG, "removeGroup answered " + reasonStr(reason) + " (no group?)"); end.run();
             }
         };
         try {
             manager.removeGroup(ch, done);
         } catch (Exception e) {
-            closeAndEnd(ch, end);
+            end.run();
         }
-    }
-
-    private static void closeAndEnd(WifiP2pManager.Channel ch, Runnable end) {
-        try { ch.close(); } catch (Exception ignored) {}
-        end.run();
     }
 
     /** MHg.b(int): map a WifiP2pManager failure code to text. */
