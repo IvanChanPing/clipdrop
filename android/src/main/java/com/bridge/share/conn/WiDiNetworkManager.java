@@ -38,6 +38,9 @@ public final class WiDiNetworkManager {
         /** Group is up: hand these creds to the joiner (BLE/NFC). ip is the GO ip. */
         void onGroupReady(String networkName, String passphrase, String groupOwnerIp);
         void onGroupFailed(String reason);
+        /** ClipDrop (2026-12-09): the group that was up is gone (AOSP GroupCreatedState.exit broadcasts
+         *  DISCONNECTED: another app or the system took Wi-Fi Direct, Wi-Fi turned off, ...). */
+        default void onGroupLost() {}
     }
 
     private final Context appCtx;
@@ -54,6 +57,7 @@ public final class WiDiNetworkManager {
     private String passphrase;
     private WifiP2pConfig pendingConfig;     // last createGroup config, kept for a one-shot BUSY retry
     private boolean clearedForBusy = false;  // guard: at most one removeGroup+retry per start()
+    private boolean groupUp = false;         // CONNECTED seen for our group; main thread (onGroupLost)
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private final WifiP2pManager.ChannelListener channelListener = new WifiP2pManager.ChannelListener() {
@@ -132,6 +136,7 @@ public final class WiDiNetworkManager {
         Log.i(TAG, "doCreateGroup config: " + config);
         this.pendingConfig = config;
         this.clearedForBusy = false;
+        this.groupUp = false;
         manager.createGroup(channel(), config, createListener);
     }
 
@@ -155,6 +160,7 @@ public final class WiDiNetworkManager {
         Log.i(TAG, "doCreateGroup preset creds band=" + (is5g ? "5" : "2.4"));
         this.pendingConfig = config;
         this.clearedForBusy = false;
+        this.groupUp = false;
         manager.createGroup(channel(), config, createListener);
     }
 
@@ -187,7 +193,12 @@ public final class WiDiNetworkManager {
         if (WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION.equals(action)) {
             NetworkInfo ni = intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO);
             if (ni != null && ni.isConnected()) {
+                groupUp = true;
                 manager.requestGroupInfo(channel(), groupInfoListener);
+            } else if (ni != null && groupUp) {
+                groupUp = false;
+                Log.i(TAG, "group gone");
+                if (callback != null) callback.onGroupLost();
             }
         }
     }
@@ -218,6 +229,7 @@ public final class WiDiNetworkManager {
 
     /** MHg.k()/i(): remove the group and tear down. */
     public void stop() {
+        groupUp = false; // our own removeGroup is not a "group lost"
         if (manager != null && channel != null) {
             manager.removeGroup(channel, new WifiP2pManager.ActionListener() {
                 @Override public void onSuccess() {}

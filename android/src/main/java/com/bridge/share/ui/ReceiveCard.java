@@ -40,6 +40,8 @@ public final class ReceiveCard {
     private final View rowDivider;
     private final RoundedProgressBar progress;
     private final Actions actions;
+    /** Card title; ClipDrop sets "ClipDrop" through setAppTitle (2026-12-09). */
+    private String appTitle = "Bridge Share";
 
     public ReceiveCard(Context ctx, Actions actions) {
         this.ctx = ctx;
@@ -55,7 +57,7 @@ public final class ReceiveCard {
         view.setPadding(pad, pad, pad, pad);
 
         title = new TextView(ctx);
-        title.setText("Bridge Share");
+        title.setText(appTitle);
         title.setTextColor(0xFF111114);
         title.setTextSize(17);
         title.setTypeface(title.getTypeface(), Typeface.BOLD);
@@ -123,8 +125,15 @@ public final class ReceiveCard {
         actions.onAccept();
     }
 
+    /** ClipDrop (2026-12-09): title for a non-Bridge caller; null keeps "Bridge Share". */
+    public void setAppTitle(String t) {
+        if (t == null) return;
+        appTitle = t;
+        title.setText(t);
+    }
+
     public void setIncoming(IncomingTransfer t) {
-        title.setText("Bridge Share");
+        title.setText(appTitle);
         subtitle.setText(t.summary());
     }
 
@@ -133,10 +142,13 @@ public final class ReceiveCard {
         subtitle.setText(percent + "%");
     }
 
-    public void setComplete() {
+    public void setComplete() { setComplete(null); }
+
+    /** Complete state; {@code line} (e.g. "3 files received.") replaces the default text when non-null. */
+    public void setComplete(String line) {
         completed = true;
-        title.setText("Bridge Share");
-        subtitle.setText("1 file received");
+        title.setText(appTitle);
+        subtitle.setText(line != null ? line : "1 file received");
         progress.animate().alpha(0f).setDuration(150).withEndAction(() -> progress.setVisibility(View.GONE)).start();
         check.setScaleX(0.5f); check.setScaleY(0.5f); check.setAlpha(0f);
         check.setVisibility(View.VISIBLE);

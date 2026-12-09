@@ -41,7 +41,10 @@ class OverlayCard(
      *  and starts straight in the "Sending to <peerName>" progress state — used to mirror the
      *  receive pop-up on the SENDER side (driven by the send sheet via liveProgress/etc.). */
     val role: String = "receive",
-    val peerName: String = ""
+    val peerName: String = "",
+    /** ClipDrop (2026-12-09): Accept/Decline row title + line; null keeps the card.html literals. */
+    val ackTitle: String? = null,
+    val ackLine: String? = null
 ) : FrameLayout(ctx) {
 
     // ---- unit helpers : CSS px -> dp, CSS font px -> sp ----
@@ -105,6 +108,8 @@ class OverlayCard(
     private var collapsed = false        // L61
     private var expandLock = false       // L61
     private var progTimer: Runnable? = null
+    /** ClipDrop (2026-12-09): complete-state line, set by liveComplete(line); null = "1 file received.". */
+    private var completeLine: String? = null
 
     private val card: CardView
     private val cardBg = GradientDrawable()
@@ -390,7 +395,7 @@ class OverlayCard(
         clearInner()
         val thumb = ThumbView(context)
         card.inner.addView(
-            rowView("OnePlus Share", "1 file from \"OnePlus 15R\"", thumb)
+            rowView(ackTitle ?: "OnePlus Share", ackLine ?: "1 file from \"OnePlus 15R\"", thumb)
         )
         card.inner.addView(
             btnsView("Decline", { dismiss() }, "Accept", {
@@ -437,7 +442,7 @@ class OverlayCard(
         card.inner.addView(
             rowView(
                 if (role == "send") "Transfer sent" else "Transfer completed",
-                if (role == "send") "1 file sent." else "1 file received.",
+                if (role == "send") "1 file sent." else (completeLine ?: "1 file received."),
                 ring
             )
         )
@@ -499,7 +504,9 @@ class OverlayCard(
         setPillProgress(progress)
     }
 
-    fun liveComplete() {
+    /** [line] (ClipDrop, e.g. "3 files received.") replaces the default complete text when non-null. */
+    fun liveComplete(line: String? = null) {
+        if (line != null) completeLine = line
         com.bridge.share.diag.DiagLog.d("OverlayCard", "liveComplete")
         stopTimer()
         progress = 100

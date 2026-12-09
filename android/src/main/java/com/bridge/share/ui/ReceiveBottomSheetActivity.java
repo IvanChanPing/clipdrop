@@ -35,9 +35,10 @@ public class ReceiveBottomSheetActivity extends Activity implements ReceiveContr
         card = new ReceiveCard(this, new ReceiveCard.Actions() {
             @Override public void onAccept() { controller.accept(); }
             @Override public void onDeclineOrClose() { controller.decline(); card.view.dismiss(); }
-            @Override public void onOpen() { ReceiveService.openReceived(ReceiveBottomSheetActivity.this); card.view.dismiss(); }
+            @Override public void onOpen() { controller.openReceived(ReceiveBottomSheetActivity.this); card.view.dismiss(); }
         });
         card.view.setOnDismiss(this::finish);
+        card.setAppTitle(controller.appTitle()); // ClipDrop: "ClipDrop"; Bridge: null -> unchanged
 
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(300),
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM);
@@ -52,7 +53,7 @@ public class ReceiveBottomSheetActivity extends Activity implements ReceiveContr
 
     @Override public void onIncoming(IncomingTransfer t) { runOnUiThread(() -> card.setIncoming(t)); }
     @Override public void onProgress(int percent) { runOnUiThread(() -> card.setProgress(percent)); }
-    @Override public void onComplete() { runOnUiThread(() -> card.setComplete()); }
+    @Override public void onComplete() { runOnUiThread(() -> card.setComplete(controller.completeLine())); }
     @Override public void onCanceled() { runOnUiThread(() -> card.view.dismiss()); }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }

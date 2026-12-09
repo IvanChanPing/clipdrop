@@ -21,6 +21,8 @@ class ClipDropServer(
 ) {
     @Volatile private var running = false
     private var server: ServerSocket? = null
+    /** The live session socket; stop() closes it so a user cancel/teardown really ends the transfer (2026-12-09). */
+    @Volatile private var current: java.net.Socket? = null
 
     /** Bind + spawn the daemon accept thread; returns the actually-bound port. */
     fun start(bindAddr: InetAddress? = null): Int {
@@ -40,6 +42,8 @@ class ClipDropServer(
             } catch (e: Exception) {
                 if (running) continue else break   // close() during accept() -> exit
             }
+            current = sock
+            if (!running) { try { sock.close() } catch (_: Exception) {}; break }
             try {
                 sock.soTimeout = ClipDropProtocol.READ_TIMEOUT_MS
                 sock.tcpNoDelay = true
@@ -52,6 +56,7 @@ class ClipDropServer(
             } catch (e: Exception) {
                 // connection-level error — the listener stays up (bad-code/short/timeout are per-connection)
             } finally {
+                current = null
                 try { sock.close() } catch (_: Exception) {}
             }
         }
@@ -60,5 +65,6 @@ class ClipDropServer(
     fun stop() {
         running = false
         try { server?.close() } catch (_: Exception) {}
+        try { current?.close() } catch (_: Exception) {}
     }
 }

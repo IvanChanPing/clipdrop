@@ -16,6 +16,8 @@ public final class IncomingTransfer {
 
     /** "1 file from Pixel" / "3 files from Galaxy". */
     public String summary() {
+        // ClipDrop (2026-12-09) asks before the file list arrives, so its count is unknown (0).
+        if (fileCount <= 0) return "Files from " + (peerName == null ? "a device" : peerName);
         String n = fileCount == 1 ? "1 file" : fileCount + " files";
         return n + " from " + (peerName == null ? "a device" : peerName);
     }

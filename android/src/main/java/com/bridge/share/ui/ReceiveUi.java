@@ -39,8 +39,19 @@ public final class ReceiveUi {
     static ReceiveController consumePending() {
         ReceiveController c = pending;
         pending = null;
-        return c;
+        return c != null ? c : staged;
     }
+
+    /**
+     * ClipDrop (2026-12-09): a controller the sheet adopts when it is opened from a notification tap
+     * (a service may not start the sheet itself from the background). Unlike {@link #show}'s one-shot
+     * hand-off it stays until {@link #unstage}, so re-opening the notification never shows the demo.
+     */
+    private static ReceiveController staged;
+
+    public static void stage(ReceiveController c) { staged = c; }
+
+    public static void unstage(ReceiveController c) { if (staged == c) staged = null; }
 
     /** Preview entry: overlay path uses a DEMO controller; bottom sheet self-previews. */
     public static void preview(Context ctx) {

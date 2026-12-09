@@ -152,6 +152,23 @@ public class MainActivity extends Activity {
         this.receiveFromIphoneButton = startClipDrop;
         updateReceiveFromIphoneButton();
 
+        // "Wi-Fi for iPhone transfers" (2026-12-09, user: "as it does now, or all the time"): two radio rows
+        // under the Receive-from-iPhone button, built with this page's makeOption() like the Receiving radios.
+        TextView wifiModeLabel = new TextView(this);
+        wifiModeLabel.setText("Wi-Fi for iPhone transfers");
+        wifiModeLabel.setTextSize(13);
+        wifiModeLabel.setTextColor(Color.GRAY);
+        wifiModeLabel.setPadding(0, dp(12), 0, 0);
+        root.addView(wifiModeLabel);
+        final RadioGroup wifiMode = new RadioGroup(this);
+        final RadioButton wifiOnTap = makeOption(wifiMode, "Start when an iPhone taps (saves battery)");
+        final RadioButton wifiAlways = makeOption(wifiMode, "Keep on all the time (connects faster, uses more battery)");
+        root.addView(wifiMode);
+        if (com.clipdrop.host.ClipDropService.networkAlways(this)) wifiAlways.setChecked(true);
+        else wifiOnTap.setChecked(true);
+        wifiMode.setOnCheckedChangeListener((g, checkedId) ->
+                com.clipdrop.host.ClipDropService.setNetworkAlways(this, checkedId == wifiAlways.getId()));
+
         android.widget.Button preview = new android.widget.Button(this);
         preview.setText("Preview send sheet");
         preview.setOnClickListener(v ->

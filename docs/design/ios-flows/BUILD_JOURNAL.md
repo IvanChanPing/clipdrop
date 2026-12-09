@@ -1,11 +1,16 @@
 # Build journal — DESIGN_FLOWS.md spec (started 2026-12-09)
 
 ## CURRENT STATE / NEXT STEP
-- Order (user chose "all 3, in order"): 1) iPhone screens restyle, 2) saving flow, 3) Android tap/connect.
-- Piece 1 code written (no Mac here: compile happens in CI). Pushed to claude/appclip-sim-transfer;
-  ios-build (unit tests + ScreenshotTests 08-12) and clip-sim-transfer (Simulator send/receive) run on push.
-- RULE (user 2026-12-09): 3-stage web research receipt BEFORE EVERY change (piece 1 was pushed without it).
-- NEXT: read both runs; look at ScreenshotTests images 00/01/08-12 and the UI-test screenshots; then piece 2.
+- Order (user chose "all 3, in order"): 1) iPhone screens (done), 2) saving flow (clip part done, pushed 77080c3),
+  3) Android tap/connect (slice 1 = local 241e0ca; slice 2 = local commit after it, see the 2026-12-09 "on tap or all
+  the time" entry at the end). NOTHING from piece 3 is pushed yet — waiting on the user's OK.
+- Slice 2 (verified here: build OK, 36 JVM tests pass, APK at repo root, signer eeb79952...cf7): Wi-Fi setting
+  on-tap / all-the-time; receive prompt on Bridge Share's existing card/sheet via ClipDropReceiveController; real cancel.
+  Device behaviour UNVERIFIED (no phone).
+- Wi-Fi Aware: researched, NOT built (Apple managed entitlement + pairing UI + Android Aware pairing needed).
+- RULES: 3-stage web research receipt BEFORE EVERY change; never touch android/docs/PUBLIC_RELEASE_HEADSUP_JOURNAL.md;
+  commits authored IvanChanPing noreply, no Claude trailer (repo is public on GitHub); push only on the user's OK.
+- NEXT: user answers (push both local commits?); then QR start, then option B Bluetooth, then full-app Photos save.
 
 ## Log
 ### 2026-12-09 piece 1 — iPhone screens to the approved design
@@ -185,3 +190,44 @@ QR start (QR needs "showing QR = start network"), option B Bluetooth.
   Device test also needs the clip on a real iPhone = Apple development signing + Settings > Developer > Local Experience
   (reference_appclip_testing_without_review) — the existing Apple Team ID blocker.
   NEXT: user OK to push; then slice 2 = Android receive SCREEN (no Android design exists yet — ask) + QR start.
+
+## 2026-12-09 — User: (1) receive option "as it does now OR all the time", (2) Wi-Fi Aware when available, (3) "not allowed to build the receive screen from scratch — pick from what we already built"
+Interpretation of (1): a Wi-Fi setting — "start Wi-Fi when an iPhone taps" (current) vs "keep Wi-Fi ready all the time".
+Existing pieces found in the app (com.bridge.share.ui): ReceiveUi -> OverlayReceiver/OverlayCard (floating card + island pill,
+needs "Display over other apps") or ReceiveBottomSheetActivity/ReceiveCard (sheet), both driven by the ReceiveController
+interface (EngineReceiveController = Bridge's live one). Bridge ReceivePrefs Off/Always/10-min = Bridge's own receiver.
+conn/WifiAwareConnection.java (Bridge Aware publish/subscribe, PSK data path) also exists.
+Research receipts (sources opened; WebFetch unavailable -> curl/r.jina.ai):
+- Topic A always-on network. S1 "WifiP2pManager createGroup from foreground service background": WifiP2pManager ref + Wi-Fi Direct
+  guide READ: no app-state rule stated. AOSP main WifiP2pServiceImpl (extra, not a search): CREATE_GROUP checks only
+  NEARBY_WIFI_DEVICES; autonomous groups get NO idle timeout (setP2pGroupIdle only if !mAutonomousGroup); GroupCreatedState
+  exit -> DetailedState.DISCONNECTED + CONNECTION_CHANGED broadcast (= group gone). S2 "Wi-Fi Direct group owner keep running
+  background battery": GO acts as an AP (beacons, DHCP); S3 (from S2 "GO power-save services") TI e2e 302670 READ:
+  Opportunistic Power Save only saves when all clients sleep, GO wakes for a CTWindow after every beacon -> always-on costs battery.
+- Topic B Wi-Fi Aware. S1 "iOS 26 WiFiAware App Clip": Apple App Clip functionality doc READ — WiFiAware not in the
+  "no functionality" list, nothing says the clip may hold the wifi-aware entitlement (UNRESOLVED). WiFiAware doc READ: pairing
+  first via AccessorySetupKit or DeviceDiscoveryUI, then connections. Entitlement doc READ: array Publish/Subscribe.
+  S2 "Wi-Fi Aware iPhone Android interoperability pairing 2026": forum 801280 READ (Sep 2025, S25 both sides): iOS drops
+  Android publish "missing DCEA attribute"; 6-digit PIN pairing -> status 15; DTS: talk to the Android vendor.
+  S3 (from S2 "DCEA/PASN"): forum 845528 READ (Sep 12 2026): Android<->iOS Aware still unvalidated publicly.
+  Memory: user reported iPhone->Android Aware working first-hand (2026-07-13); user's OnePlus 12 has Aware disabled by OPLUS.
+  => NOT built: needs the managed Apple entitlement (paid account + Apple approval), a one-time pairing UI on the iPhone, and an
+  Android with Aware pairing (Wi-Fi Aware 4.0). Wi-Fi Direct stays the path.
+- Topic C prompt from background. S1 "start activity from foreground service background ... SYSTEM_ALERT_WINDOW": BAL doc READ —
+  a foreground service is NOT an exemption; exemptions = visible window, notification-tap PendingIntent, SYSTEM_ALERT_WINDOW granted.
+  S2 "show accept prompt from background service incoming file": time-sensitive notification doc READ (POST_NOTIFICATIONS, channel);
+  AOSP Bluetooth OPP pattern = notification that opens the accept screen. S3 (from S2 "full-screen intent"): source.android.com
+  fsi-limits READ — Android 14+ FSI default only for calling/alarm apps; denied -> heads-up for 60 s.
+  => Prompt = existing floating card when overlay is granted; else a HIGH-importance notification (Accept/Decline + tap opens the
+  existing bottom sheet). Never startActivity from the service.
+PRE-BUILD RISK PASS
+- Assumptions: createGroup from FGS allowed (AOSP main VERIFIED, OEM UNVERIFIED -> ClipLog shows failures); group stays up with
+  no client (AOSP VERIFIED); overlay add from service with permission (Bridge code path, device-proven per its comments).
+- Unknowns: system hotspot / cast may tear our group down (HalDeviceManager priority, memory 2026-11-03) -> new onGroupLost
+  callback ends the session and re-arms; 3 network failures in a row in always-on -> wait for a tap that round.
+- Preconditions: NEARBY_WIFI_DEVICES (checked, logged), POST_NOTIFICATIONS (MainActivity requests), overlay optional.
+- Entry points: every arm goes through armNow (button, tile, boot, sticky restart, finishSession, REARM); both receive
+  flows' consent goes through receiveListener -> showPrompt.
+- Cancel must be real: ClipDropServer/ReverseBootstrapServer stop() now close the live socket.
+- Stale callbacks: receiveListener checks controller === owner (a late result from a canceled session can't kill the next one).
+- Verification: JVM tests + build here; device UI + iPhone join UNVERIFIED (no phone; no NFC/P2P in any test device I may use).

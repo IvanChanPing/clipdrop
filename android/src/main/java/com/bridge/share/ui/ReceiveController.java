@@ -29,4 +29,22 @@ public interface ReceiveController {
      * nothing to dismiss it -> the screen "freezes" after the preview overlay disappears.
      */
     default boolean needsForegroundHop() { return true; }
+
+    // ---- Optional wording + Open action for a non-Bridge caller (ClipDrop, 2026-12-09). Bridge's own
+    // controllers keep these defaults, so its cards look and behave exactly as before. ----
+
+    /** Card title; null keeps the presenter's own ("Bridge Share" sheet / "OnePlus Share" card). */
+    default String appTitle() { return null; }
+
+    /** Sender label for the floating card's progress line ("From iPhone"); null keeps its own. */
+    default String peerName() { return null; }
+
+    /** Accept/Decline row text on the floating card; null keeps its own. */
+    default String incomingLine() { return null; }
+
+    /** Complete-state text, e.g. "3 files received."; null keeps the presenter's own. */
+    default String completeLine() { return null; }
+
+    /** "Open"/"View" on the complete state. Default: Bridge Share's last received file. */
+    default void openReceived(android.content.Context ctx) { ReceiveService.openReceived(ctx); }
 }

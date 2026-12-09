@@ -52,6 +52,7 @@ class MediaStoreSink(context: Context) : FileSink {
             override fun commit(): String {
                 os.flush(); os.close()
                 resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                lastSaved = uri to m   // the receive card's Open/View shows it (ClipDropReceiveController)
                 // Report the actual stored display name (MediaStore may have de-duped it).
                 return queryDisplayName(uri) ?: sanitizedName
             }
@@ -60,6 +61,12 @@ class MediaStoreSink(context: Context) : FileSink {
                 try { resolver.delete(uri, null, null) } catch (_: Exception) {}
             }
         }
+    }
+
+    companion object {
+        /** Last committed file: content Uri + MIME (2026-12-09, opened by the receive card's Open/View). */
+        @Volatile var lastSaved: Pair<Uri, String>? = null
+            private set
     }
 
     private fun queryDisplayName(uri: Uri): String? =

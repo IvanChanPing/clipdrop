@@ -46,7 +46,10 @@ object OverlayReceiver {
         card = OverlayCard(
             themed,
             onDismiss = { controller?.decline(); card?.post(remove) },
-            onOpen = { ReceiveService.openReceived(app); card?.post(remove) },
+            onOpen = {
+                if (controller != null) controller.openReceived(app) else ReceiveService.openReceived(app)
+                card?.post(remove)
+            },
             // PROVEN: connect() needs a foreground activity (importance 100); the FGS
             // (125) is refused. So a REAL Accept hops through a brief invisible foreground
             // activity to run connect() at 100, which dismisses itself on join — the
@@ -59,7 +62,11 @@ object OverlayReceiver {
                 if (c != null) {
                     if (c.needsForegroundHop()) TransferAcceptActivity.launch(app, c) else c.accept()
                 }
-            }
+            },
+            // ClipDrop (2026-12-09): texts come from the controller; Bridge's return null -> card.html literals.
+            peerName = controller?.peerName() ?: "",
+            ackTitle = controller?.appTitle(),
+            ackLine = controller?.incomingLine()
         )
         // Drive the card's live progress/complete/cancel from real engine events.
         controller?.bind(object : ReceiveController.Ui {
@@ -69,7 +76,7 @@ object OverlayReceiver {
                 val c = card ?: return
                 // Show the complete state, then auto-remove so the overlay can never
                 // hang on screen (user can tap OK/View sooner).
-                c.post { c.liveComplete(); c.postDelayed(remove, 8000) }
+                c.post { c.liveComplete(controller?.completeLine()); c.postDelayed(remove, 8000) }
             }
             override fun onCanceled() { val c = card; c?.post { c.liveCanceled(); c.postDelayed(remove, 2000) } }
         })

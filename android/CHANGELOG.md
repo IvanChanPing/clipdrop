@@ -16,6 +16,29 @@
 > `hotspot` — so the installable packages are `com.bridge.share.directapp.direct`
 > etc. Everything below this block is the inherited history from `shareit-bridge`.
 
+## [2026-12-09] ClipDrop: Wi-Fi "on tap or all the time" + receive prompt on the existing Bridge Share card
+- **Wi-Fi for iPhone transfers** (MainActivity, two radio rows under "Receive from iPhone"): "Start when an iPhone
+  taps (saves battery)" (default, as before) or "Keep on all the time (connects faster, uses more battery)".
+  `ClipDropService.networkAlways/setNetworkAlways`, `ACTION_REARM` (applies after a running transfer). All-the-time:
+  `armNow` starts the Wi-Fi Direct group for the credentials in the tag right away; after each session it re-arms with
+  fresh values; 3 failures in a row -> that round waits for the tap. AOSP read: CREATE_GROUP only checks
+  NEARBY_WIFI_DEVICES and autonomous groups get no idle timeout.
+- **Receive prompt = the receive screens already built** (user: no new receive screen). `ClipDropReceiveController`
+  (new) implements `ReceiveController`: with "Display over other apps" -> Bridge Share's floating card / island pill
+  (`OverlayReceiver`); without it -> a heads-up notification (new HIGH channel "ClipDrop receive requests") whose tap
+  opens `ReceiveBottomSheetActivity` (`ReceiveUi.stage/unstage`). Android blocks a service from starting an activity in
+  the background, so the sheet is never started directly. Card shows "ClipDrop", "Files from \"iPhone\"", live %,
+  "N files received.", Open = last saved file (`MediaStoreSink.lastSaved`).
+- Shared UI additions are opt-in defaults (`ReceiveController.appTitle/peerName/incomingLine/completeLine/openReceived`,
+  `ReceiveCard.setAppTitle/setComplete(line)`, `OverlayCard ackTitle/ackLine/liveComplete(line)`): Bridge's own cards
+  are unchanged.
+- **Cancel is real:** `ClipDropServer.stop()` / `ReverseBootstrapServer.stop()` now close the live session socket (new
+  JVM test `ClipDropServerStopTest`); stale callbacks from a stopped controller are ignored (`controller === owner`).
+- `WiDiNetworkManager.Callback.onGroupLost` (default no-op): group gone -> ClipDrop ends the session and re-arms.
+- Receive progress 0-100 across files (`Listener.onReceiveProgress`).
+- **Not built:** Wi-Fi Aware (needs Apple's managed entitlement + one-time pairing on the iPhone + an Android with
+  Aware pairing; the OnePlus 12 has Aware disabled). Build + 36 JVM tests pass; nothing tried on a phone yet.
+
 ## [2026-12-09] ClipDrop "Receive from iPhone" — tap to receive (piece 3)
 - **What:** receive by default. `ClipDropService.setReceiveByDefault` (MainActivity button "Receive from iPhone: ON/OFF",
   QS tile "Receive from iPhone"/"Receiving from iPhone", `BootReceiver` re-arms) runs one quiet foreground service.

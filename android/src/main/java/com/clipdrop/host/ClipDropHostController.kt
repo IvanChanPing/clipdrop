@@ -46,6 +46,8 @@ class ClipDropHostController(context: Context) {
         /** A sender connected with the right code; call [LatchConsentGate.accept]/[decline] to resolve. */
         fun onConsentRequest(gate: LatchConsentGate, senderRemote: String) {}
         fun onFileDone(finalName: String) {}
+        /** Receive progress 0..100 across all files (session thread; changes only). */
+        fun onReceiveProgress(percent: Int) {}
         fun onSendProgress(name: String, sent: Long, total: Long) {}
         fun onSessionResult(ok: Boolean, filesSaved: Int, error: String?) {}
         fun onError(message: String) {}
@@ -202,6 +204,9 @@ class ClipDropHostController(context: Context) {
                 override fun onGroupFailed(reason: String?) {
                     listener.onError("wifi direct group failed: $reason")
                 }
+                override fun onGroupLost() {
+                    listener.onError("wifi direct group ended")
+                }
             }, creds.ssid, creds.passphrase, false)
         } catch (t: Throwable) {
             listener.onError("createGroup threw: ${t.javaClass.simpleName} ${t.message}")
@@ -218,6 +223,13 @@ class ClipDropHostController(context: Context) {
             }
         }
         val events = object : ClipDropSession.Events {
+            private var lastPct = -1
+            override fun onFileProgress(meta: Meta, delivered: Long) {
+                if (meta.count <= 0) return
+                val part = if (meta.size > 0) delivered.toDouble() / meta.size else 1.0
+                val pct = ((meta.index + part) * 100.0 / meta.count).toInt().coerceIn(0, 100)
+                if (pct != lastPct) { lastPct = pct; listener.onReceiveProgress(pct) }
+            }
             override fun onFileDone(meta: Meta, finalName: String) { listener.onFileDone(finalName) }
             override fun onSessionResult(ok: Boolean, filesSaved: Int, error: String?) {
                 listener.onSessionResult(ok, filesSaved, error)

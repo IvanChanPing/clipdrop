@@ -19,6 +19,14 @@
 // and publishes their URL in the NFC tag with NO radio on. The iPhone reading the tag (SharedNdefHceService
 // TapListener) starts the Wi-Fi Direct group + listeners (ClipDropHostController.startArmed); every session
 // end re-arms with fresh values. All steps log to ClipLog (box collector imelog/clipdrop-android).
+// 2026-12-09 (user): "Wi-Fi for iPhone transfers" setting — start the Wi-Fi Direct network on the tap (default)
+// or keep it on all the time while receiving is on (networkAlways / setNetworkAlways; ACTION_REARM applies a
+// change, after a running transfer if one is in progress). The consent step now uses the receive screens we
+// already built (user rule: never a new one): ClipDropReceiveController drives Bridge Share's floating card
+// (OverlayReceiver, needs "Display over other apps") or, without that permission, a heads-up notification
+// whose tap opens ReceiveBottomSheetActivity (a service may not start an activity from the background). The
+// card's stop button really cancels (the servers' stop() closes the live socket); callbacks from a stopped
+// controller are ignored (controller !== owner).
 package com.clipdrop.host
 
 import android.app.Notification
@@ -39,6 +47,10 @@ import android.util.Log
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.bridge.share.trigger.SharedNdefHceService
+import com.bridge.share.ui.IncomingTransfer
+import com.bridge.share.ui.OverlayReceiver
+import com.bridge.share.ui.ReceiveBottomSheetActivity
+import com.bridge.share.ui.ReceiveUi
 import com.clipdrop.proto.LatchConsentGate
 import java.util.concurrent.atomic.AtomicLong
 import com.clipdrop.proto.OutgoingFile
@@ -52,6 +64,12 @@ class ClipDropService : Service() {
     /** Tap-to-receive credentials currently inside the NFC tag; null when not armed. */
     private var armed: ArmedCredentials? = null
     private val sessionGeneration = AtomicLong(0L)
+    /** The receive card/sheet for the current consent request (Bridge Share's existing receive UI). */
+    private var prompt: ClipDropReceiveController? = null
+    /** From the consent request until the session ends (a Wi-Fi setting change waits for it). */
+    private var inTransfer = false
+    /** All-the-time Wi-Fi: failures in a row; at MAX_NETWORK_FAILURES the next round waits for a tap instead. */
+    private var networkFailures = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -65,9 +83,16 @@ class ClipDropService : Service() {
         }
         when (intent?.action) {
             ACTION_STOP, ACTION_DISARM -> { teardown(); return START_NOT_STICKY }
-            ACTION_ARM -> { armNow(); return START_STICKY }
-            ACTION_ACCEPT -> { pendingGate?.accept(); pendingGate = null; updateStatus("Receiving…"); return START_STICKY }
-            ACTION_DECLINE -> { pendingGate?.decline(); pendingGate = null; updateStatus("Declined"); return START_STICKY }
+            ACTION_ARM -> { networkFailures = 0; armNow(); return START_STICKY }
+            ACTION_REARM -> { rearmForSettingChange(); return START_STICKY }
+            ACTION_ACCEPT -> {
+                prompt?.accept() ?: run { pendingGate?.accept(); pendingGate = null; updateStatus("Receiving…") }
+                return START_STICKY
+            }
+            ACTION_DECLINE -> {
+                prompt?.decline() ?: run { pendingGate?.decline(); pendingGate = null; updateStatus("Declined") }
+                return START_STICKY
+            }
             ACTION_SEND_FILES -> startSending(
                 intent.getStringExtra(EXTRA_NAME) ?: (Build.MODEL ?: "Android"),
                 intent.getParcelableArrayListExtra(EXTRA_URIS) ?: arrayListOf(),
@@ -153,6 +178,7 @@ class ClipDropService : Service() {
         try { controller?.stop() } catch (_: Exception) {}
         controller = null
         pendingGate = null
+        endPrompt()
         getSystemService(NotificationManager::class.java).cancel(CONSENT_NOTIF_ID)
         ClipLog.log("session", "ended -> re-arm")
         armNow()
@@ -174,26 +200,44 @@ class ClipDropService : Service() {
         armed = creds
         SharedNdefHceService.setTapListener { main.post { onTap() } }
         SharedNdefHceService.publishClipDrop(this, creds.invocationUrl())
-        ClipLog.log("arm", "armed $creds wifiPermission=${hasWifiPermission()}")
+        val always = networkAlways(this)
+        ClipLog.log("arm", "armed $creds wifi=${if (always) "all-the-time" else "on-tap"} wifiPermission=${hasWifiPermission()}")
+        if (!always) return
+        if (networkFailures >= MAX_NETWORK_FAILURES) {
+            ClipLog.log("arm", "Wi-Fi failed $networkFailures times in a row -> this round starts it on the tap instead")
+            return
+        }
+        startNetwork(creds, "all-the-time", withTimeout = false)
     }
 
     /** The iPhone read the tag: start the Wi-Fi Direct group + listeners for the published credentials. */
     private fun onTap() {
         val creds = armed ?: run { ClipLog.log("tap", "ignored: not armed"); return }
-        if (controller != null) { ClipLog.log("tap", "ignored: a session is already running"); return }
+        if (controller != null) {
+            ClipLog.log("tap", if (networkAlways(this)) "Wi-Fi already on (all-the-time)" else "ignored: a session is already running")
+            return
+        }
         if (!hasWifiPermission()) {
             ClipLog.log("tap", "blocked: nearby-devices/location permission missing")
             updateStatus("Open ClipDrop and allow Nearby devices to receive from iPhone")
             return
         }
-        ClipLog.log("tap", "start network sid=${creds.sessionId}")
         updateStatus("iPhone tapped — starting Wi-Fi…")
+        startNetwork(creds, "tap", withTimeout = true)
+    }
+
+    /** Bring up the Wi-Fi Direct group + listeners for the credentials already in the tag: on the tap, or at
+     * arm time in all-the-time mode. Only the tap path has the 2-minute "no iPhone joined" timeout. */
+    private fun startNetwork(creds: ArmedCredentials, reason: String, withTimeout: Boolean) {
+        if (!hasWifiPermission()) { ClipLog.log("net", "$reason: blocked, nearby-devices/location permission missing"); return }
+        ClipLog.log("net", "$reason: start network sid=${creds.sessionId}")
         val generation = sessionGeneration.incrementAndGet()
         val c = ClipDropHostController(this)
         controller = c
-        c.startArmed(creds, receiveListener(armedFlow = true))
+        c.startArmed(creds, receiveListener(armedFlow = true, owner = c))
+        if (!withTimeout) return
         main.postDelayed({
-            if (controller === c && pendingGate == null && sessionGeneration.get() == generation) {
+            if (controller === c && pendingGate == null && !inTransfer && sessionGeneration.get() == generation) {
                 ClipLog.log("tap", "timeout: no iPhone connected within ${CONNECT_TIMEOUT_MS / 1000}s")
                 updateStatus("No iPhone connected")
                 finishSession()
@@ -212,15 +256,18 @@ class ClipDropService : Service() {
         startInForeground(buildStatus("Starting…"))
         val c = ClipDropHostController(this)
         controller = c
-        c.start(deviceName, receiveListener(armedFlow = false))
+        c.start(deviceName, receiveListener(armedFlow = false, owner = c))
     }
 
-    /** iPhone-to-Android receive callbacks, shared by the classic hotspot flow and tap-to-receive. */
-    private fun receiveListener(armedFlow: Boolean) = object : ClipDropHostController.Listener {
+    /** iPhone-to-Android receive callbacks, shared by the classic hotspot flow and tap-to-receive. [owner] is the
+     * controller these belong to: once it is no longer `controller` (canceled / replaced) its callbacks are ignored. */
+    private fun receiveListener(armedFlow: Boolean, owner: ClipDropHostController) = object : ClipDropHostController.Listener {
             override fun onHotspotUp(invocationUrl: String, ssid: String, code: String, port: Int) {
+                if (controller !== owner) return
                 if (armedFlow) {
+                    networkFailures = 0
                     ClipLog.log("net", "network + listeners ready ssid=$ssid port=$port")
-                    updateStatus("Waiting for the iPhone to join $ssid…")
+                    updateStatus(if (networkAlways(this@ClipDropService)) READY_ALWAYS_TEXT else "Waiting for the iPhone to join $ssid…")
                     return
                 }
                 SharedNdefHceService.publishClipDrop(this@ClipDropService, invocationUrl)
@@ -230,16 +277,26 @@ class ClipDropService : Service() {
             override fun onConsentRequest(gate: LatchConsentGate, senderRemote: String) {
                 ClipLog.log("consent", "sender connected, asking the user")
                 main.post {
+                    if (controller !== owner) { ClipLog.log("consent", "stale session -> declined"); gate.decline(); return@post }
                     sessionGeneration.incrementAndGet()
                     pendingGate = gate
                     SharedNdefHceService.clearClipDrop(this@ClipDropService)
-                    notifyConsent(senderRemote)
+                    showPrompt(gate)
+                }
+            }
+            override fun onReceiveProgress(percent: Int) {
+                main.post {
+                    if (controller !== owner) return@post
+                    prompt?.postProgress(percent)
+                    updateStatus("Receiving — $percent%")
                 }
             }
             override fun onFileDone(finalName: String) { updateStatus("Saved $finalName") }
             override fun onSessionResult(ok: Boolean, filesSaved: Int, error: String?) {
                 ClipLog.log("result", "ok=$ok files=$filesSaved error=$error")
                 main.post {
+                    if (controller !== owner) { ClipLog.log("result", "stale session result ignored"); return@post }
+                    if (ok) prompt?.postComplete(filesSaved) else prompt?.postCanceled()
                     val completedGeneration = sessionGeneration.get()
                     updateStatus(if (ok) "Done — $filesSaved file(s)" else "Failed: ${error ?: "error"}")
                     settleThenTeardown(completedGeneration)
@@ -247,10 +304,76 @@ class ClipDropService : Service() {
             }
             override fun onError(message: String) {
                 ClipLog.log("error", message)
-                main.post { updateStatus("Error: $message"); settleThenTeardown() }
+                main.post {
+                    if (controller !== owner) return@post
+                    if (armedFlow && !inTransfer) networkFailures++
+                    prompt?.postCanceled()
+                    updateStatus("Error: $message")
+                    settleThenTeardown()
+                }
             }
             override fun onLog(line: String) { Log.d(TAG, line); ClipLog.log("host", line) }
         }
+
+    /** Consent: show the receive screens we already built (Bridge Share's) — never a new one. With "Display over
+     * other apps" the floating card; otherwise a heads-up notification whose tap opens the bottom sheet (Android
+     * blocks a service from starting an activity in the background; a notification tap is allowed). */
+    private fun showPrompt(gate: LatchConsentGate) {
+        endPrompt()
+        val rc = ClipDropReceiveController(gate, promptEvents)
+        prompt = rc
+        inTransfer = true
+        rc.postIncoming(IncomingTransfer(ClipDropReceiveController.PEER, 0, 0L, null))
+        updateStatus("${ClipDropReceiveController.PEER} wants to send you files")
+        if (ReceiveUi.overlayEnabled(this) && OverlayReceiver.show(this, rc)) {
+            ClipLog.log("ui", "prompt: floating card (draw-over-apps granted)")
+        } else {
+            ReceiveUi.stage(rc)
+            notifyConsent()
+            ClipLog.log("ui", "prompt: notification, tap opens the receive sheet (no draw-over-apps permission)")
+        }
+    }
+
+    private fun endPrompt() {
+        prompt?.let { ReceiveUi.unstage(it) }
+        prompt = null
+        inTransfer = false
+    }
+
+    private val promptEvents = object : ClipDropReceiveController.Events {
+        override fun onAccepted() {
+            ClipLog.log("consent", "accepted")
+            pendingGate = null
+            getSystemService(NotificationManager::class.java).cancel(CONSENT_NOTIF_ID)
+            updateStatus("Receiving…")
+        }
+        override fun onDeclined() {
+            ClipLog.log("consent", "declined")
+            pendingGate = null
+            getSystemService(NotificationManager::class.java).cancel(CONSENT_NOTIF_ID)
+            updateStatus("Declined")
+        }
+        override fun onCancelRequested() { cancelTransfer() }
+    }
+
+    /** The card's stop button: close the live connection, show "Canceled", then end the session as usual. */
+    private fun cancelTransfer() {
+        val c = controller ?: return
+        ClipLog.log("session", "canceled by the user")
+        controller = null   // late callbacks from c are ignored from here on
+        try { c.stop() } catch (_: Exception) {}
+        prompt?.postCanceled()
+        updateStatus("Canceled")
+        settleThenTeardown()
+    }
+
+    /** "Wi-Fi for iPhone transfers" changed while receiving is on: apply it now, or after a running transfer. */
+    private fun rearmForSettingChange() {
+        networkFailures = 0
+        if (inTransfer) { ClipLog.log("arm", "Wi-Fi setting changed; applies after this transfer"); return }
+        ClipLog.log("arm", "Wi-Fi setting changed -> re-arm (${if (networkAlways(this)) "all-the-time" else "on-tap"})")
+        finishSession()
+    }
 
     private fun teardown() {
         releaseReceiver()
@@ -271,6 +394,7 @@ class ClipDropService : Service() {
         try { controller?.stop() } catch (_: Exception) {}
         controller = null
         pendingGate = null
+        endPrompt()
     }
 
     override fun onDestroy() {
@@ -285,6 +409,8 @@ class ClipDropService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "ClipDrop transfer", NotificationManager.IMPORTANCE_LOW))
+            // HIGH so the receive request pops up (heads-up); the status channel stays quiet.
+            nm.createNotificationChannel(NotificationChannel(CONSENT_CHANNEL_ID, "ClipDrop receive requests", NotificationManager.IMPORTANCE_HIGH))
         }
     }
 
@@ -308,11 +434,17 @@ class ClipDropService : Service() {
         getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildStatus(text))
     }
 
-    private fun notifyConsent(senderRemote: String) {
-        val n = baseBuilder()
+    /** Receive request without draw-over-apps: heads-up on the HIGH channel. Accept/Decline act directly; tapping
+     * the body opens the existing receive sheet, which adopts the staged ClipDropReceiveController. */
+    private fun notifyConsent() {
+        val sheet = PendingIntent.getActivity(this, 4,
+            Intent(this, ReceiveBottomSheetActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val n = Notification.Builder(this, CONSENT_CHANNEL_ID)
             .setContentTitle("Receive files?")
-            .setContentText("A nearby device wants to send you files")
+            .setContentText("\"${ClipDropReceiveController.PEER}\" would like to send you files")
             .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentIntent(sheet)
             .addAction(0, "Accept", servicePi(ACTION_ACCEPT, 2))
             .addAction(0, "Decline", servicePi(ACTION_DECLINE, 3))
             .build()
@@ -331,6 +463,7 @@ class ClipDropService : Service() {
     companion object {
         private const val TAG = "ClipDrop"
         private const val CHANNEL_ID = "clipdrop_receive"
+        private const val CONSENT_CHANNEL_ID = "clipdrop_consent"
         private const val NOTIF_ID = 4201
         private const val CONSENT_NOTIF_ID = 4202
         private const val RESULT_VISIBLE_MS = 10_000L
@@ -341,6 +474,10 @@ class ClipDropService : Service() {
         const val ACTION_SEND_FILES = "com.clipdrop.host.action.SEND_FILES"
         const val ACTION_ARM = "com.clipdrop.host.action.ARM"
         const val ACTION_DISARM = "com.clipdrop.host.action.DISARM"
+        const val ACTION_REARM = "com.clipdrop.host.action.REARM"
+        private const val KEY_NETWORK_ALWAYS = "network_all_the_time"
+        private const val MAX_NETWORK_FAILURES = 3
+        private const val READY_ALWAYS_TEXT = "Ready — Wi-Fi on; hold an iPhone near this phone to receive"
         private const val PREFS = "clipdrop"
         private const val KEY_RECEIVE_DEFAULT = "receive_by_default"
         private const val CONNECT_TIMEOUT_MS = 120_000L
@@ -398,6 +535,24 @@ class ClipDropService : Service() {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_RECEIVE_DEFAULT, on).apply()
             if (on) arm(context) else stop(context)
+        }
+
+        /** "Wi-Fi for iPhone transfers": false = start the Wi-Fi Direct network when an iPhone taps (default, saves
+         * battery); true = keep it on all the time while receiving is on (no wait after the tap). */
+        @JvmStatic fun networkAlways(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_NETWORK_ALWAYS, false)
+
+        /** Called from the app screen (foreground), so a plain startService is allowed. */
+        @JvmStatic fun setNetworkAlways(context: Context, on: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_NETWORK_ALWAYS, on).apply()
+            ClipLog.init(context)
+            ClipLog.log("settings", "Wi-Fi for iPhone transfers = ${if (on) "all the time" else "on tap"}")
+            if (!receiveByDefault(context)) return
+            try {
+                context.startService(Intent(context, ClipDropService::class.java).setAction(ACTION_REARM))
+            } catch (t: RuntimeException) {
+                ClipLog.log("settings", "re-arm failed: ${t.javaClass.simpleName} ${t.message}")
+            }
         }
 
         /** BOOT_COMPLETED: re-arm with no user step (connectedDevice FGS is allowed from boot, Android 15 list). */

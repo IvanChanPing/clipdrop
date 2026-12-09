@@ -37,6 +37,8 @@ class ReverseBootstrapServer(
     private val consumed = AtomicBoolean(false)
     @Volatile private var running = false
     private var server: ServerSocket? = null
+    /** The live reverse session socket; stop() closes it (user cancel / teardown, 2026-12-09). */
+    @Volatile private var active: Socket? = null
 
     /** [port] 0 = ephemeral (classic flow); tap-to-receive passes the port already written into the tag. */
     fun start(port: Int = 0): Int {
@@ -51,6 +53,7 @@ class ReverseBootstrapServer(
     fun stop() {
         running = false
         try { server?.close() } catch (_: Exception) {}
+        try { active?.close() } catch (_: Exception) {}
     }
 
     private fun acceptLoop(serverSocket: ServerSocket) {
@@ -94,6 +97,7 @@ class ReverseBootstrapServer(
 
     private fun runSession(host: String, port: Int) {
         val socket = Socket()
+        active = socket
         try {
             socket.connect(InetSocketAddress(host, port), 8_000)
             socket.soTimeout = ClipDropProtocol.READ_TIMEOUT_MS
@@ -104,6 +108,7 @@ class ReverseBootstrapServer(
                 socket.remoteSocketAddress?.toString() ?: host,
             )
         } finally {
+            active = null
             try { socket.close() } catch (_: Exception) {}
         }
     }
