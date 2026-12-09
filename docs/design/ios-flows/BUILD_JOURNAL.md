@@ -293,3 +293,9 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   otherwise Wi-Fi Direct only. runSend no longer falls back after an Aware failure: it shows the failure instead.
 - Android unchanged: it cannot learn the iPhone's capability before the tap (NFC is one-way), so it keeps offering both;
   the iPhone, which knows both answers at the start, decides. Logged as "transport gate: ... -> <path>".
+
+## 2026-12-09 — iOS test for the gate (user: "Ye")
+- ios/Tests/ClipAwareGateTests.swift: no aw / aw=0 -> awareAvailable false; aw=1 -> true; gate(androidAware:false) == false;
+  Simulator (no Aware) + aw=1 -> false. Runs in ios-build CI. First ios-build for c77e6a5 (48352264017) never started:
+  "job was not acquired by Runner" (macos-15 arm64 capacity / Free plan 5 concurrent macOS jobs shared with other
+  sessions' sim runs); re-run superseded by this push.
