@@ -29,3 +29,21 @@
 - S2 broad "iOS notification appear animation": iOS 26 banners described as bouncy pop-ups from the top (Apple thread redirected, not read).
 - S3 derived "WWDC23 animate with springs duration bounce presets": transcript READ — iOS motion = duration ~0.5 s + bounce; 15% = "not very bouncy, brisk tail"; avoid >0.4.
 - Applied (user bans physics springs): FlowMotion in IOSFlowKit — in: move from top + scale 0.92→1 + fade, timingCurve(0.22,1.12,0.36,1.0) 0.5 s (slight overshoot); out: move up + fade, easeIn 0.25 s. UNVERIFIED vs a real iOS banner side by side; a Simulator screen recording of a real local notification would pin it.
+### 2026-12-09 piece 2 research receipt (saving flow) — CONFLICT FOUND, waiting on user
+- S1 exact "SwiftUI appStoreOverlay App Clip SKOverlay.AppClipConfiguration": Apple docs READ (SKOverlay, AppClipConfiguration, appStoreOverlay, recommending-your-app-to-app-clip-users): clip shows the system App Store card via `.appStoreOverlay(isPresented:) { SKOverlay.AppClipConfiguration(position: .bottom) }`; may only recommend its own full app; doc note: "Don't require users to install your app to complete a task." Forums: overlay may not show in TestFlight builds.
+- S2 broad "App Clip limitations user data how long stays on device": iOS deletes an unused clip AND its data; Apple support pages disagree (7/10/30 days).
+- S3 derived "App Clip removed after inactivity shared app group container ...": Apple DTS (forum): the shared App Group moves to the full app ONLY if the clip hasn't been deleted yet. HIG app-clips (READ): "Don't require people to install the full app ... to complete a task"; "Push notifications aren't a good way to ask people to install the app"; "Don't send purely promotional notifications"; "don't rely on the availability of data you previously stored".
+- => Approved design (install-to-save card + 'install the app' reminder notification) conflicts with HIG -> App Review risk + photos can be lost if the clip is removed before install. Proposed fix: clip completes the task itself via share sheet "Save to Files" (offered in clip per 12-07 probe; tap UNTESTED), app install = optional polite card; reminder notification task-focused ("3 photos waiting — tap to save") opening the clip, not the App Store.
+
+## 2026-12-09 — Piece 2 slice 1: clip "Save to Files" (user choice "Clip saves too")
+Research receipt:
+- S1 exact ("SwiftUI ShareLink multiple file URLs Save to Files App Clip UIActivityViewController"): ShareLink+Transferable has Save-to-Files bugs; plain URLs fine. Apple doc read: UIDocumentPickerViewController init(forExporting:asCopy:) exports/copies several files.
+- S2 broad ("save files to Files app from iOS app"): standard share sheet has Save to Files; or document picker export.
+- S3 derived (App Clip + UIActivityViewController Save to Files): no App Clip source on the web (forum 115029/130381 are normal apps: file must be local, not iCloud). Our own 12-07 Simulator probe: clip share sheet lists Save to Files (no Save Image). Tapping it UNTESTED -> the new UI test taps it.
+Built (local commit, compile UNVERIFIED until CI):
+- ReceiveCoordinator: receivedFileURLs (committed files in the App Group), savedToFiles, markSaved().
+- OShareReceiveScreen: onSave/saved/onGetApp; complete page shows "Save to Files" (id recvSave) -> "Saved" (recvSaved); "Get ClipDrop to save straight to Photos" link (recvGetApp); banner right pill "Save" in the clip.
+- ReceiveRootView(isClip:): share sheet over plain file URLs (FileShareSheet, marks saved only on completed), appStoreOverlay SKOverlay.AppClipConfiguration. ClipApp passes isClip: true.
+- UI test saveToFiles(): asserts share sheet offers Save to Files, taps it + Files "Save", logs whether "Saved" appears. Screenshots 13/14.
+Next: ephemeral reminder notification (research first), then full-app welcome + Photos save.
+CI: piece-1 ios-build 48207699322 = success; clip-sim 48207699190 still running at this point.

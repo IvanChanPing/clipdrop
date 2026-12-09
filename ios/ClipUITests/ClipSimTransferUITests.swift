@@ -154,6 +154,34 @@ final class ClipSimTransferUITests: XCTestCase {
     /// PROBE (user 2026-12-08): accept, leave the clip mid-receive (Home), stay away BG_SECONDS, come back,
     /// and record what survived. No pass/fail on the outcome: the workflow reads the clip log and the fake
     /// Android's result to see whether the same connection carried on or broke.
+    /// Saving flow (2026-12-09): the clip's "Save to Files" opens the share sheet. Asserts the sheet offers
+    /// Save to Files; then taps it and the Files "Save" button and records (not asserts) whether the clip
+    /// shows "Saved" — the Files UI inside a clip is undocumented, so this run is how we learn it.
+    private func saveToFiles(_ app: XCUIApplication) {
+        let save = app.buttons["recvSave"]
+        guard waitFor(save, 10, app) else { shot("save-00-no-button"); XCTFail("no Save to Files button"); return }
+        save.tap()
+        let end = Date().addingTimeInterval(15)
+        while Date() < end && !(app.buttons["Save to Files"].exists || app.cells["Save to Files"].exists) { sleep(1) }
+        shot("save-01-share-sheet")
+        dumpLabels(app, "share-sheet")
+        let offered = app.buttons["Save to Files"].exists || app.cells["Save to Files"].exists
+        log.append("save share-sheet offers Save to Files=\(offered)")
+        XCTAssertTrue(offered, "share sheet has no Save to Files")
+        guard offered else { return }
+        (app.buttons["Save to Files"].exists ? app.buttons["Save to Files"] : app.cells["Save to Files"]).tap()
+        sleep(3)
+        shot("save-02-files")
+        dumpLabels(app, "files")
+        let filesSave = app.buttons["Save"]
+        if waitFor(filesSave, 10, app) { filesSave.tap(); log.append("tapped Files Save") }
+        else { log.append("no Files Save button") }
+        let saved = app.descendants(matching: .any)["recvSaved"]
+        let savedSeen = waitFor(saved, 15, app)
+        shot("save-03-after")
+        log.append("save result Saved shown=\(savedSeen)")
+    }
+
     func testReceiveBackgroundMidway() {
         continueAfterFailure = true
         let app = launchClip()
@@ -212,6 +240,7 @@ final class ClipSimTransferUITests: XCTestCase {
             XCTAssertTrue(failed.exists && !received.exists, "expected the receive to fail (Disconnected)")
         } else {
             XCTAssertTrue(received.exists, "receive never reached 100% received")
+            if received.exists { saveToFiles(app) }
         }
     }
 }

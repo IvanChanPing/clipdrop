@@ -32,7 +32,7 @@ struct ClipApp: App {
                     if inv.mode == .send {
                         ReceiveRootView(coordinator: ReceiveCoordinator.forInvocation(inv) {
                             AppClipReverseConnector(request: request)
-                        }).id(inv)
+                        }, isClip: true).id(inv)
                     } else {
                         ClipHomeView(invocation: inv) {
                             AppClipReverseConnector(request: request)

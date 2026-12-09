@@ -37,6 +37,11 @@ public struct OShareReceiveScreen: View {
     public let thumbnails: [UIImage]
     /// "Open" on the complete banner (nil hides the pill). Wired by the saving flow.
     public let onOpen: (() -> Void)?
+    /// Clip-only saving flow (2026-12-09): "Save" opens the share sheet (Save to Files); `saved` swaps it for a
+    /// "Saved" note; `onGetApp` shows the polite "Get ClipDrop to save straight to Photos" link. nil = hidden.
+    public let onSave: (() -> Void)?
+    public let saved: Bool
+    public let onGetApp: (() -> Void)?
 
     public init(state: OShareReceiveScreenState,
                 offerStyle: OfferStyle = .banner,
@@ -47,11 +52,13 @@ public struct OShareReceiveScreen: View {
                 onRequestCancel: @escaping () -> Void = {},
                 onConfirmCancel: @escaping () -> Void = {},
                 onDismissCancel: @escaping () -> Void = {},
-                onOpen: (() -> Void)? = nil) {
+                onOpen: (() -> Void)? = nil,
+                onSave: (() -> Void)? = nil, saved: Bool = false, onGetApp: (() -> Void)? = nil) {
         self.state = state; self.offerStyle = offerStyle; self.onBack = onBack; self.onAccept = onAccept; self.onDecline = onDecline
         self.onRequestCancel = onRequestCancel; self.onConfirmCancel = onConfirmCancel
         self.onDismissCancel = onDismissCancel
         self.thumbnails = thumbnails; self.onOpen = onOpen
+        self.onSave = onSave; self.saved = saved; self.onGetApp = onGetApp
     }
 
     // — derived text / looks for the page and banner —
@@ -183,6 +190,26 @@ public struct OShareReceiveScreen: View {
                 // cancelCapsule — white frosted capsule with red "Cancel"; asks before stopping.
                 FlowCapsuleButton(title: OShareStrings.receiveCancel, style: .destructive, action: onRequestCancel)
                     .padding(.horizontal, 20).padding(.bottom, 28)
+            } else if state.offer == nil && isDone && onSave != nil {
+                // saveCapsule — blue "Save to Files" (share sheet); "Saved" note after; optional get-app link.
+                VStack(spacing: 14) {
+                    if saved {
+                        Label("Saved", systemImage: "checkmark.circle.fill")
+                            .font(.system(size: 17, weight: .semibold)).foregroundColor(.green)
+                            .accessibilityIdentifier("recvSaved")
+                    } else if let onSave {
+                        FlowCapsuleButton(title: "Save to Files", systemImage: "square.and.arrow.down", action: onSave)
+                            .accessibilityIdentifier("recvSave")
+                    }
+                    if let onGetApp {
+                        Button(action: onGetApp) {
+                            Text("Get ClipDrop to save straight to Photos")
+                                .font(.system(size: 15, weight: .medium))
+                        }
+                        .accessibilityIdentifier("recvGetApp")
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 28)
             } else if state.offer == nil && isFailed {
                 // closeCapsule — blue "Done" after a cancelled / dropped receive.
                 FlowCapsuleButton(title: OShareStrings.done, action: onBack)
@@ -252,7 +279,8 @@ public struct OShareReceiveScreen: View {
                                .font(.system(size: 30, weight: .semibold)).foregroundColor(.green)
                        },
                        leftPill: ("Close", onBack),
-                       rightPill: onOpen.map { (title: "Open", action: $0) })
+                       rightPill: onOpen.map { (title: "Open", action: $0) }
+                           ?? (saved ? nil : onSave.map { (title: "Save", action: $0) }))
         case .none:
             EmptyView()
         }

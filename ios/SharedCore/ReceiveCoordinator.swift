@@ -26,6 +26,18 @@ final class ReceiveCoordinator: ObservableObject {
     /// banner (approved design 2026-12-08). Made from the committed file with ImageIO off the main thread;
     /// a failure only leaves a grey slot and never affects the receive.
     @Published var thumbnails: [UIImage] = []
+    /// True once the person finished a share-sheet save (Save to Files etc.) of this session's files in the
+    /// clip. Drives the "Saved" label and keeps the clip from nagging again (saving flow, 2026-12-09).
+    @Published var savedToFiles = false
+
+    /// The committed files of this session, in receive order — what the clip's Save hands to the share sheet.
+    /// Plain file URLs on purpose: ShareLink/Transferable has Save-to-Files bugs, plain URLs do not.
+    var receivedFileURLs: [URL] {
+        guard let store else { return [] }
+        let dir = store.filesDir(sessionID)
+        return committed.map { dir.appendingPathComponent($0.name) }
+    }
+    func markSaved() { savedToFiles = true; DiagLog.log("receive saved via share sheet count=\(committed.count)") }
 
     static let maxControlFrame = 65536
     static let maxFileSize: Int64 = 4 << 30    // 4 GiB (PROTOCOL.md Limits)
