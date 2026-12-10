@@ -8,6 +8,8 @@
 # WHY: user 2026-12-09: "when it's installed the app should be opened through tapping again, like OShare".
 # HOW INVOKED: push to this file on claude/appclip-sim-transfer, or workflow_dispatch. Results go to the box:
 # uploads/linksim-*.jpg / linksim-*.txt (vol-upload).
+# 2026-12-10: ?mode=developer added. Run 2 proof: Apple CDN answers 404 "SWCERR00301 Timeout" for this host (its crawler
+# never reaches the box; no 17.x IP in any Caddy log), so swcd fetches the link file straight from the host instead.
 name: app-link-sim
 on:
   workflow_dispatch:
@@ -32,7 +34,7 @@ jobs:
           E=Parent/Parent.entitlements
           /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.associated-domains" $E
           /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains array" \
-            -c "Add :com.apple.developer.associated-domains:0 string applinks:$HOST" $E
+            -c "Add :com.apple.developer.associated-domains:0 string applinks:$HOST?mode=developer" $E
           /usr/libexec/PlistBuddy -c "Add :application-identifier string $PREFIX.com.example.clipdrop" \
             -c "Add :com.apple.developer.team-identifier string $PREFIX" $E
           cat $E
