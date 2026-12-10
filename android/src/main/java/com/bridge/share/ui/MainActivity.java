@@ -47,7 +47,8 @@ public class MainActivity extends Activity {
     }
 
     /** Purpose: show the armed QR and matching typed fields, starting the existing network path.
-     * Invocation: Show QR code. Contract: one URL feeds QR and plain text; secrets never enter logs.
+     * Invocation: Show QR code. Contract: QR and readable fields share manualConnectText(armedUrl);
+     * NFC retains the invocation URL; secrets never enter logs.
      * Visual: QR above six labelled 18sp lines in a scrollable dialog, then Done.
      * Verification: ManualConnectTextTest covers text; real dialog click path requires Android UI testing. */
     private void showReceiveQr() {
@@ -67,7 +68,8 @@ public class MainActivity extends Activity {
         box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
         box.setPadding(dp(24), dp(24), dp(24), dp(8));
         android.widget.ImageView qr = new android.widget.ImageView(this);
-        qr.setImageBitmap(com.clipdrop.host.QrEncoder.INSTANCE.encode(url, dp(220)));
+        String connectionText = com.clipdrop.host.InvocationUrl.INSTANCE.manualConnectText(url);
+        qr.setImageBitmap(com.clipdrop.host.QrEncoder.INSTANCE.encode(connectionText, dp(220)));
         qr.setContentDescription("ClipDrop QR code");
         box.addView(qr, new LinearLayout.LayoutParams(dp(220), dp(220)));
         TextView title = new TextView(this);
@@ -84,7 +86,7 @@ public class MainActivity extends Activity {
         content.setPadding(0, dp(8), 0, 0);
         box.addView(content);
         TextView manualFields = new TextView(this);
-        manualFields.setText(com.clipdrop.host.InvocationUrl.INSTANCE.manualConnectText(url));
+        manualFields.setText(connectionText);
         manualFields.setTextSize(18);
         manualFields.setTextIsSelectable(true);
         manualFields.setPadding(0, dp(16), 0, dp(16));
@@ -233,7 +235,7 @@ public class MainActivity extends Activity {
         root.addView(awareLine);
 
         // showQrButton (QR start, 2026-12-09) — standard grey button "Show QR code": opens a dialog laid out like
-        // O+ Connect's ios_qr_dialog (QR image on top, title, one line below) with the same link as the NFC tag,
+        // O+ Connect's ios_qr_dialog (QR image on top, title, one line below) with six-line connection text,
         // and tells the service the QR is showing, which starts the Wi-Fi like a tap does.
         android.widget.Button showQr = new android.widget.Button(this);
         showQr.setText("Show QR code");
