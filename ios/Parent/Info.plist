@@ -22,5 +22,8 @@
   <!-- Manual connect uses the existing direct connection to the Android host. -->
   <key>NSLocalNetworkUsageDescription</key>
   <string>ClipDrop connects to the Android phone to send and receive files.</string>
+  <!-- Scan QR uses video only to fill the six manual connection fields. -->
+  <key>NSCameraUsageDescription</key>
+  <string>ClipDrop uses the camera to scan the Android connection QR code.</string>
 </dict>
 </plist>

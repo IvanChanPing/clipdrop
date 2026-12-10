@@ -39,10 +39,10 @@ struct ParentApp: App {
     }
 }
 
-/// Purpose: type exactly the six labelled values Android shows beside its QR.
-/// Invocation: launching the full app from its icon; Connect validates before invoking onConnect.
+/// Purpose: type or scan exactly the six labelled values Android shows beside its QR.
+/// Invocation: icon launch; Scan QR fills the form; Connect validates before invoking onConnect.
 /// Contract: fields stay local; diagnostics record attempt/rejection/routing without credentials.
-/// Visual: native scrolling form, six labelled rows, blue Connect and red inline validation message.
+/// Visual: native scrolling form, Scan QR, six labelled rows, blue Connect and red inline errors.
 /// Verification: ManualInvocationTests covers validation; iPhone keyboard/layout needs UI testing.
 struct ParentHomeView: View {
     let onConnect: (Invocation) -> Void
@@ -53,12 +53,19 @@ struct ParentHomeView: View {
     @State private var code = ""
     @State private var mode = ""
     @State private var validationMessage: String?
+    @State private var showsQRScanner = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Text("On Android, turn on Receive from iPhone and tap Show QR code. Type the values shown below the QR here.")
+                    Text("On Android, turn on Receive from iPhone and tap Show QR code. Scan QR or type the values shown below the QR here.")
+                    Button("Scan QR") {
+                        validationMessage = nil
+                        DiagLog.log("qr-scan started")
+                        DiagLog.flush()
+                        showsQRScanner = true
+                    }.accessibilityIdentifier("scanQR")
                 }
                 Section("Android connection") {
                     TextField("SSID", text: $ssid).accessibilityIdentifier("manualSSID")
@@ -81,7 +88,36 @@ struct ParentHomeView: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .navigationTitle("ClipDrop")
+            .sheet(isPresented: $showsQRScanner) {
+                QRScanView(onScan: fillFromQR, onError: { message in
+                    showsQRScanner = false
+                    validationMessage = message
+                })
+            }
         }
+    }
+
+    /// Purpose: populate all six visible boxes from one decoded QR without connecting.
+    /// Invocation: QRScanView's single-result callback on the main queue.
+    /// Contract: parse before changing any field; errors preserve typed values; logs omit payloads.
+    /// Verification: QRTextEngineTests covers parsing; camera-to-form UI requires an iPhone.
+    private func fillFromQR(_ text: String) {
+        showsQRScanner = false
+        do {
+            let fields = try QRTextEngine.parse(text)
+            ssid = fields.ssid
+            pass = fields.password
+            host = fields.host
+            port = fields.port
+            code = fields.code
+            mode = fields.mode
+            validationMessage = nil
+            DiagLog.log("qr-scan parsed ok")
+        } catch {
+            validationMessage = error.localizedDescription
+            DiagLog.log("qr-scan parse error")
+        }
+        DiagLog.flush()
     }
 
     /// Purpose: report typed validation separately from actual connection results.
