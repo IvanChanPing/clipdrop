@@ -46,6 +46,129 @@ final class CoreInvocationTests: XCTestCase {
         XCTAssertEqual(Invocation(url: url(base + "&mode=bogus"))?.mode, .recv)
     }
 
+    // Same inert credential/field fixture as Android InvocationUrlTest; legacy tests above stay separate.
+    private let clipPrefix = "https://clipdrop.example/s"
+    private let clipQuery = "ssid=DIRECT-ab-Pixel8&pass=A1b2C3d4E5f6&host=192.168.49.1" +
+        "&port=52171&code=000123&name=Pixel%208&mode=recv&bp=52172" +
+        "&ba=00112233445566778899aabbccddeeff&bt=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
+    private func strict(_ raw: String) -> Invocation.ClipEntry {
+        Invocation.appClipEntry(rawURL: raw, trustedHost: "clipdrop.example")
+    }
+
+    private func clipSession(_ query: String) throws -> Invocation {
+        guard case .session(let invocation) = strict(clipPrefix + "?" + query) else {
+            XCTFail("Expected valid inert session fixture")
+            throw NSError(domain: "ClipEntryTest", code: 1)
+        }
+        return invocation
+    }
+
+    func testStrictEntryCrossLanguageFixtureAndIdentity() throws {
+        let inv = try clipSession(clipQuery + "&sid=0123456789abcdef&aw=1")
+        XCTAssertEqual(inv.mode, .recv)
+        XCTAssertEqual(inv.code, "000123")
+        XCTAssertEqual(inv.name, "Pixel 8")
+        XCTAssertTrue(inv.awareAvailable)
+        XCTAssertEqual(inv, try clipSession(clipQuery + "&sid=fedcba9876543210&aw=1"))
+        XCTAssertEqual(try inv.reverseBootstrap?.makeRequest(host: inv.host).body(listenerPort: 43210).count, 54)
+        let reverseOrder = clipQuery.split(separator: "&").reversed().joined(separator: "&")
+        XCTAssertEqual(try clipSession(reverseOrder), try clipSession(clipQuery))
+        let send = try clipSession(clipQuery.replacingOccurrences(of: "mode=recv", with: "mode=send") +
+            "&n=3&bytes=0&kind=photos")
+        XCTAssertEqual(send.mode, .send)
+        XCTAssertEqual(send.incomingCount, 3)
+        XCTAssertEqual(send.incomingBytes, 0)
+        XCTAssertEqual(send.incomingKind, .photos)
+    }
+
+    func testStrictEntryLandingAndExactEnvelope() {
+        XCTAssertEqual(strict(clipPrefix), .landing)
+        XCTAssertEqual(Invocation.appClipEntry(rawURL: clipPrefix, trustedHost: ""), .invalid("configuration"))
+        for prefix in ["http://clipdrop.example/s", "https://other.example/s", "https://CLIPDROP.example/s",
+                       "https://user@clipdrop.example/s", "https://clipdrop.example:443/s",
+                       "https://clipdrop.example/s/", "https://clipdrop.example/s/other",
+                       "https://clipdrop.example/something", "https://clipdrop.example/%73",
+                       "https://clipdrop.example/S"] {
+            if case .invalid = strict(prefix + "?" + clipQuery) {} else { XCTFail("Envelope accepted") }
+        }
+        XCTAssertEqual(strict(clipPrefix + "?" + clipQuery + "#fragment"), .invalid("envelope"))
+        XCTAssertEqual(strict(clipPrefix + "?"), .invalid("query"))
+    }
+
+    func testStrictEntryEncodingDuplicatesAndUnknownKeys() throws {
+        let escaped = clipQuery.replacingOccurrences(of: "ssid=DIRECT-ab-Pixel8", with: "ssid=%20%2B%26%3D%25%23%2A~%C3%A9")
+        XCTAssertEqual(try clipSession(escaped).ssid, " +&=%#*~é")
+        XCTAssertEqual(try clipSession(clipQuery.replacingOccurrences(of: "name=Pixel%208", with: "name=A+B")).name, "A+B")
+        XCTAssertEqual(try clipSession(clipQuery + "&future=value"), try clipSession(clipQuery))
+        XCTAssertEqual(try clipSession(clipQuery + "&future_2=value"), try clipSession(clipQuery))
+        for suffix in ["&ssid=other", "&%73sid=other", "&future=one&future=two", "&bare", "&bad=%GG",
+                       "&bad=%FF", "&bad=%00", "&bad=%0A", "&=value", "&"] {
+            if case .invalid = strict(clipPrefix + "?" + clipQuery + suffix) {} else { XCTFail("Invalid query accepted") }
+        }
+    }
+
+    func testStrictEntryRejectsEveryMalformedKnownField() {
+        let bad: [(String, [String])] = [
+            ("ssid", ["", String(repeating: "x", count: 33), "%00"]),
+            ("pass", ["short", String(repeating: "x", count: 64), "%C3%A9abcdefg"]),
+            ("host", ["8.8.8.8", "127.0.0.1", "169.254.1.1", "192.168.049.1", "172.32.0.1", "::1"]),
+            ("port", ["0", "65536", "01", "+1", "١", " 1"]),
+            ("code", ["12345", "1234567", "١٢٣٤٥٦"]),
+            ("name", ["", String(repeating: "x", count: 65), "%0A"]),
+            ("mode", ["", "other"]),
+            ("bp", ["0", "65536", "52171", "01"]),
+            ("ba", [String(repeating: "A", count: 32), "a"]),
+            ("bt", [String(repeating: "A", count: 42) + "B", String(repeating: "A", count: 43) + "="])
+        ]
+        for (key, values) in bad {
+            for value in values {
+                let changed = clipQuery.split(separator: "&").map { item in
+                    item.hasPrefix(key + "=") ? key + "=" + value : String(item)
+                }.joined(separator: "&")
+                if case .invalid = strict(clipPrefix + "?" + changed) {} else { XCTFail("Invalid field accepted: \(key)") }
+            }
+        }
+        for suffix in ["&n=1", "&bytes=0", "&kind=photos", "&sid=ABC", "&aw=0"] {
+            if case .invalid = strict(clipPrefix + "?" + clipQuery + suffix) {} else { XCTFail("Invalid recv metadata accepted") }
+        }
+    }
+
+    func testStrictEntryBoundsDefaultsAndPartialBootstrap() throws {
+        // Strict web configuration must not gate icon-launched typed connect.
+        let typed = try Invocation.typed(ssid: "Network", pass: "password12", host: "192.168.49.1",
+                                         port: "52171", code: "000123", mode: "recv")
+        XCTAssertNil(typed.reverseBootstrap)
+        XCTAssertEqual(typed.code, "000123")
+        let legacy = clipQuery.replacingOccurrences(of: "&name=Pixel%208", with: "")
+            .replacingOccurrences(of: "&mode=recv", with: "")
+        XCTAssertEqual(try clipSession(legacy).name, "device")
+        XCTAssertEqual(try clipSession(legacy).mode, .recv)
+        let send = clipQuery.replacingOccurrences(of: "mode=recv", with: "mode=send")
+        XCTAssertNil(try clipSession(send).incomingCount)
+        XCTAssertNil(try clipSession(send).incomingBytes)
+        XCTAssertEqual(try clipSession(send).incomingKind, .files)
+        for suffix in ["&n=0", "&n=2147483648", "&n=01", "&bytes=-1", "&bytes=9223372036854775808", "&kind=other"] {
+            if case .invalid = strict(clipPrefix + "?" + send + suffix) {} else { XCTFail("Invalid send metadata accepted") }
+        }
+        let largest = try clipSession(send + "&n=2147483647&bytes=9223372036854775807&kind=files")
+        XCTAssertEqual(largest.incomingCount, 2147483647)
+        XCTAssertEqual(largest.incomingBytes, Int64.max)
+        for missing in ["bp", "ba", "bt"] {
+            let partial = clipQuery.split(separator: "&").filter { !$0.hasPrefix(missing + "=") }.joined(separator: "&")
+            if case .invalid = strict(clipPrefix + "?" + partial + "&aw=1") {} else { XCTFail("Partial bootstrap accepted") }
+        }
+        let raw = clipPrefix + "?" + clipQuery + "&future="
+        XCTAssertNoThrow(try clipSession(clipQuery + "&future=" + String(repeating: "x", count: 1024 - raw.utf8.count)))
+        XCTAssertEqual(strict(raw + String(repeating: "x", count: 1025 - raw.utf8.count)), .invalid("size/encoding"))
+        let unicode = clipQuery.replacingOccurrences(of: "ssid=DIRECT-ab-Pixel8",
+            with: "ssid=" + String(repeating: "%F0%9F%9A%80", count: 8))
+        XCTAssertEqual(try clipSession(unicode).ssid.utf8.count, 32)
+        for host in ["10.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.0.1"] {
+            XCTAssertEqual(try clipSession(clipQuery.replacingOccurrences(of: "192.168.49.1", with: host)).host, host)
+        }
+    }
+
     func testReverseBootstrapRequestRejectsUnsafeCandidatesAndBoundsBody() throws {
         XCTAssertThrowsError(try ReverseBootstrapRequest(candidates: [], expectedPath: "/bootstrap") { _ in Data([1]) })
         XCTAssertThrowsError(try ReverseBootstrapRequest(

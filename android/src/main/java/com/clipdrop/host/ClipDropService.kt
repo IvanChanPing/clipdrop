@@ -191,7 +191,11 @@ class ClipDropService : Service() {
         armNow()
     }
 
-    /** Receive by default: publish a fresh tag (credentials chosen now) with no radio on. Never reuses a URL. */
+    /** Purpose: publish a fresh validated session with no radio on, sharing exact bytes with the QR.
+     * Invocation: receive-by-default arming/re-arming.
+     * Contract: validate before publishing or retaining credentials; a field-only error remains visible
+     * in the existing status notification and auto-uploaded ClipLog. Never publish an invalid fallback.
+     * Verification: builder/armed URL JVM tests; notification interaction requires Android UI. */
     private fun armNow() {
         ClipLog.init(this)
         ensureChannel()
@@ -204,10 +208,18 @@ class ClipDropService : Service() {
         }
         if (controller != null) { ClipLog.log("arm", "busy (session running), not re-arming"); return }
         val creds = ArmedCredentials.mint(Build.MODEL ?: "Android", aware = ClipAwareSupport.isSupported(this))
+        val url = try { creds.invocationUrl() } catch (e: IllegalArgumentException) {
+            armed = null
+            armedUrl = null
+            SharedNdefHceService.clearClipDrop(this)
+            updateStatus("Unable to publish App Clip link: ${e.message}")
+            ClipLog.log("arm", "URL validation rejected: ${e.message}")
+            return
+        }
         armed = creds
-        armedUrl = creds.invocationUrl()
+        armedUrl = url
         SharedNdefHceService.setTapListener { main.post { onTap() } }
-        SharedNdefHceService.publishClipDrop(this, creds.invocationUrl())
+        SharedNdefHceService.publishClipDrop(this, url)
         val always = networkAlways(this)
         ClipLog.log("arm", "armed $creds wifi=${if (always) "all-the-time" else "on-tap"} wifiPermission=${hasWifiPermission()} wifiAware=[${ClipAwareSupport.supportSummary(this)}]")
         if (!always) return

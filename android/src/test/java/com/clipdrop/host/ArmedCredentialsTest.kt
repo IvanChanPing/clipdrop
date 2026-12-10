@@ -47,7 +47,7 @@ class ArmedCredentialsTest {
 
     @Test fun invocationUrlCarriesTheSessionAndThePresetNetwork() {
         val c = ArmedCredentials.mint("OnePlus 12")
-        val q = query(c.invocationUrl())
+        val q = query(c.invocationUrl("clipdrop.example"))
         assertEquals(c.ssid, q["ssid"])
         assertEquals(c.passphrase, q["pass"])
         assertEquals("192.168.49.1", q["host"])
@@ -77,7 +77,7 @@ class ArmedCredentialsTest {
     }
 
     @Test fun wifiAwareFlagIsInTheTagOnlyWhenSupported() {
-        assertEquals("1", query(ArmedCredentials.mint("x", aware = true).invocationUrl())["aw"])
-        assertFalse(query(ArmedCredentials.mint("x").invocationUrl()).containsKey("aw"))
+        assertEquals("1", query(ArmedCredentials.mint("x", aware = true).invocationUrl("clipdrop.example"))["aw"])
+        assertFalse(query(ArmedCredentials.mint("x").invocationUrl("clipdrop.example")).containsKey("aw"))
     }
 }

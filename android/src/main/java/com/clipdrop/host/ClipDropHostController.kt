@@ -62,6 +62,8 @@ class ClipDropHostController(context: Context) {
      * Host a prepared Android offer. iOS remains the TCP client in the installed-app path; the
      * App Clip uses the authenticated reverse listener. Both listeners share one atomic claim so
      * only one connection can consume the selected files.
+     * Contract: sum sizes with overflow detection before URL publication; URL errors use the existing
+     * onError path without including secret-bearing arguments. Verification: InvocationUrlTest.
      */
     fun startSending(deviceName: String, files: List<OutgoingFile>, listener: Listener) {
         if (started) return
@@ -99,7 +101,7 @@ class ClipDropHostController(context: Context) {
                         bootstrapServer = reverse
                         val url = InvocationUrl.build(
                             ssid, pass, host, port, code, deviceName, mode = "send",
-                            n = files.size, bytes = files.sumOf { it.size },
+                            n = files.size, bytes = InvocationUrl.totalBytes(files.map { it.size }),
                             bootstrapPort = bootstrapPort, bootstrapAttempt = attempt,
                             bootstrapSecret = secret,
                             kind = InvocationUrl.kindOf(files.map { it.mime }),

@@ -11,12 +11,128 @@ enum ShareMode: String, Hashable {
 }
 
 /// Parsed from the App Clip invocation URL:
-/// https://<domain>/s?ssid=..&pass=..&host=..&port=..&code=..&name=..&mode=..&n=..&bytes=..
-/// `mode` defaults to `recv` (iPhone sends); `n`/`bytes` are the incoming-payload summary shown when
-/// the iPhone receives (mode=send). Mac-build-UNVERIFIED (written without an Xcode compile).
+/// https://<configured-host>/s?ssid=..&pass=..&host=..&port=..&code=..&name=..&mode=..
+/// &n=..&bytes=..&kind=..&bp=..&ba=..&bt=..&sid=..&aw=1
+/// Android-relative mode=recv means iPhone sends; missing mode defaults to recv. Strict App Clip
+/// entry bounds decoded UTF-8 fields and the entire serialized ASCII URL separately (1024 bytes).
+/// sid is validated and discarded; it deliberately does not participate in Invocation equality.
 // Hashable so SwiftUI can key a view on it — ClipApp uses `.id(inv)` to force a fresh
 // ClipHomeView/ClipSendCoordinator when a different invocation arrives (fable #6).
 struct Invocation: Equatable, Hashable {
+    static let maxInvocationURLBytes = 1024
+
+    enum ClipEntry: Equatable {
+        case landing
+        case session(Invocation)
+        case invalid(String) // field identifier only; never credentials or incoming text
+    }
+
+    /// Purpose: validate the external App Clip boundary without changing direct/manual parsing.
+    /// Invocation: ClipApp.handle for both web activity and open-URL callbacks.
+    /// Contract: trustedHost comes from build/test configuration, never the incoming URL. Accept only
+    /// exact HTTPS /s, bounded ASCII serialization, unique well-formed UTF-8 query items and canonical
+    /// field formats. Require private IPv4 and complete reverse credentials even with aw=1. Unknown
+    /// keys are ignored after duplicate/control/size checks; legacy missing send summaries stay nil.
+    /// Verification: CoreInvocationTests strict-entry fixtures plus unchanged typed/shared tests.
+    static func appClipEntry(rawURL: String, trustedHost: String) -> ClipEntry {
+        guard validLinkHost(trustedHost) else { return .invalid("configuration") }
+        guard rawURL.utf8.count <= maxInvocationURLBytes,
+              rawURL.utf8.allSatisfy({ $0 >= 0x21 && $0 <= 0x7e }) else { return .invalid("size/encoding") }
+        let prefix = "https://\(trustedHost)/s"
+        guard rawURL == prefix || rawURL.hasPrefix(prefix + "?"),
+              !rawURL.contains("#") else { return .invalid("envelope") }
+        if rawURL == prefix { return .landing }
+        let query = rawURL.dropFirst(prefix.count + 1)
+        guard !query.isEmpty else { return .invalid("query") }
+        var fields: [String: String] = [:]
+        for item in query.split(separator: "&", omittingEmptySubsequences: false) {
+            let pair = item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2, let key = String(pair[0]).removingPercentEncoding, !key.isEmpty,
+                  key.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) ||
+                      [UInt8(45), 46, 95, 126].contains($0) }),
+                  let value = String(pair[1]).removingPercentEncoding,
+                  !value.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) })
+            else { return .invalid("query") }
+            guard fields[key] == nil else { return .invalid("duplicate") }
+            fields[key] = value
+        }
+        func text(_ key: String, _ range: ClosedRange<Int>) -> Bool {
+            guard let value = fields[key] else { return false }
+            return range.contains(value.utf8.count)
+        }
+        func number(_ key: String, max: UInt64, min: UInt64 = 0) -> Bool {
+            guard let value = fields[key], !value.isEmpty,
+                  value.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
+                  let n = UInt64(value), n >= min, n <= max, String(n) == value else { return false }
+            return true
+        }
+        func hex(_ value: String?, count: Int) -> Bool {
+            guard let value, value.utf8.count == count else { return false }
+            return value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+        }
+        guard text("ssid", 1...32) else { return .invalid("ssid") }
+        guard text("pass", 8...63), fields["pass"]!.utf8.allSatisfy({ (32...126).contains($0) })
+        else { return .invalid("pass") }
+        guard let host = fields["host"], privateIPv4(host) else { return .invalid("host") }
+        guard number("port", max: 65535, min: 1) else { return .invalid("port") }
+        guard let code = fields["code"], code.utf8.count == 6,
+              code.utf8.allSatisfy({ (48...57).contains($0) }) else { return .invalid("code") }
+        if fields["name"] != nil && !text("name", 1...64) { return .invalid("name") }
+        let mode = fields["mode"] ?? "recv"
+        guard ShareMode(rawValue: mode) != nil else { return .invalid("mode") }
+        if mode == "recv" {
+            guard fields["n"] == nil, fields["bytes"] == nil, fields["kind"] == nil
+            else { return .invalid("summary") }
+        } else {
+            if fields["n"] != nil && !number("n", max: 2147483647, min: 1) { return .invalid("n") }
+            if fields["bytes"] != nil && !number("bytes", max: 9223372036854775807) { return .invalid("bytes") }
+            if let kind = fields["kind"], !["photos", "videos", "files"].contains(kind) {
+                return .invalid("kind")
+            }
+        }
+        guard number("bp", max: 65535, min: 1), fields["bp"] != fields["port"] else { return .invalid("bp") }
+        guard hex(fields["ba"], count: 32) else { return .invalid("ba") }
+        guard let secret = fields["bt"], secret.utf8.count == 43,
+              secret.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) ||
+                  (48...57).contains($0) || $0 == 45 || $0 == 95 }),
+              let data = Data(base64URL: secret), data.count == 32,
+              data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "") == secret
+        else { return .invalid("bt") }
+        if fields["sid"] != nil && !hex(fields["sid"], count: 16) { return .invalid("sid") }
+        if let aware = fields["aw"], aware != "1" { return .invalid("aw") }
+        guard let url = URL(string: rawURL), let invocation = Invocation(url: url),
+              invocation.reverseBootstrap != nil else { return .invalid("session") }
+        return .session(invocation)
+    }
+
+    /// Purpose: validate an explicitly supplied DNS configuration, not infer a trusted authority.
+    /// Invocation: strict App Clip entry. Contract: lowercase ASCII labels, no IP literal, <=63 bytes.
+    /// Verification: strict-entry authority/configuration tests.
+    static func validLinkHost(_ host: String) -> Bool {
+        guard (1...63).contains(host.utf8.count), host.contains("."),
+              !host.utf8.allSatisfy({ (48...57).contains($0) || $0 == 46 }) else { return false }
+        return host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
+            func alnum(_ byte: UInt8) -> Bool { (97...122).contains(byte) || (48...57).contains(byte) }
+            guard let first = label.utf8.first, let last = label.utf8.last,
+                  alnum(first), alnum(last) else { return false }
+            return label.utf8.allSatisfy { alnum($0) || $0 == 45 }
+        }
+    }
+
+    private static func privateIPv4(_ host: String) -> Bool {
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4 else { return false }
+        let bytes = parts.compactMap { part -> UInt8? in
+            guard !part.isEmpty, part.utf8.allSatisfy({ (48...57).contains($0) }),
+                  let n = UInt8(part), String(n) == part else { return nil }
+            return n
+        }
+        guard bytes.count == 4 else { return false }
+        return bytes[0] == 10 || bytes[0] == 172 && (16...31).contains(bytes[1]) ||
+            bytes[0] == 192 && bytes[1] == 168
+    }
+
     let ssid: String
     let pass: String
     let host: String

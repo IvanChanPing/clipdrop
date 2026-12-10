@@ -35,6 +35,8 @@ targets:
       properties:
         # Manual connect uses the existing direct local-network transfer path in the parent only.
         NSLocalNetworkUsageDescription: ClipDrop connects to the Android phone to send and receive files.
+        # Scan QR camera purpose must survive XcodeGen regenerating the parent plist.
+        NSCameraUsageDescription: ClipDrop uses the camera to scan the Android connection QR code.
         WiFiAwareServices:          # Wi-Fi Aware main path (2026-12-09); name = Android ClipAwareHost.SERVICE_NAME
           _clipdrop._tcp:
             Subscribable: {}
@@ -72,8 +74,10 @@ targets:
       # Invocation: `xcodegen generate` before the App Clip or standalone spike is built.
       # Contract: Local HTTP bootstrap stays narrowly allowed; ephemeral prompts stay disabled;
       #   launch is storyboard-free; all multitasking orientations remain supported.
+      # ClipDropLinkHost is validation configuration only, not URL registration; no parent web routing.
       # Verification: ios-build.yml asserts these generated keys before compiling.
       properties:
+        ClipDropLinkHost: "$(CLIPDROP_LINK_HOST)"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSAppClip:
@@ -93,12 +97,17 @@ targets:
       properties:
         com.apple.developer.parent-application-identifiers: ["$(AppIdentifierPrefix)com.example.clipdrop"]
         com.apple.developer.networking.HotspotConfiguration: true
-        com.apple.developer.associated-domains: [appclips:example.com]
+        com.apple.developer.associated-domains: ["appclips:$(CLIPDROP_LINK_HOST)"]
         com.apple.security.application-groups: [group.com.example.clipdrop]
         com.apple.developer.wifi-aware: [Subscribe]   # needs the Wi-Fi Aware capability on the Apple account
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop.Clip
+        # Purpose: one explicitly provisioned website, matching Android -PclipLinkHost.
+        # Invocation: supply CLIPDROP_LINK_HOST via Xcode build settings before signing.
+        # Contract: empty configuration fails strict entry; do not infer a host from an invocation.
+        # Verification: CoreInvocationTests injects a fixture host; no deployment domain selected.
+        CLIPDROP_LINK_HOST: ""
     dependencies:
       - package: Lottie
   ClipDropSpike:                    # standalone spike — Local Experience testing without the parent
@@ -114,6 +123,7 @@ targets:
       path: AppClip/Info.plist
       # Keep the shared generated plist identical when this standalone target owns generation.
       properties:
+        ClipDropLinkHost: "$(CLIPDROP_LINK_HOST)"
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSAppClip:

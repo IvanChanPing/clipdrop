@@ -17,6 +17,12 @@ android {
         // The bridge-share-direct `engine` flavor dimension (direct/aware/hotspot) is removed —
         // ClipDrop is ONE app with ONE engine. ConnectionFactory.create() reads BuildConfig.ENGINE.
         buildConfigField "String", "ENGINE", "\"HOTSPOT\""
+        // Purpose: explicit App Clip website configuration; no domain is selected by this repository.
+        // Invocation: -PclipLinkHost=<controlled lowercase DNS host> when building for deployment.
+        // Contract: empty configuration fails publication in InvocationUrl; never fall back to a test host.
+        // Verification: InvocationUrlTest injects a fixture host and checks missing/invalid configuration.
+        buildConfigField "String", "CLIP_LINK_HOST", groovy.json.JsonOutput.toJson(
+            providers.gradleProperty("clipLinkHost").getOrElse(""))
     }
 
     buildFeatures { buildConfig true; aidl true } // aidl: IRadioShell for the in-app Shizuku radio path

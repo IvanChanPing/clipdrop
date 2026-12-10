@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <!-- Validation configuration only; no URL scheme or invocation registration. XcodeGen owns this key. -->
+  <key>ClipDropLinkHost</key>        <string>$(CLIPDROP_LINK_HOST)</string>
   <key>CFBundleName</key>            <string>ClipDrop</string>
   <key>CFBundleDisplayName</key>     <string>ClipDrop</string>
   <key>CFBundleShortVersionString</key> <string>0.1</string>

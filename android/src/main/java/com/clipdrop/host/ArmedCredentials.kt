@@ -30,11 +30,14 @@ class ArmedCredentials(
     /** Wi-Fi Aware with pairing is available: the tag carries aw=1 and the iPhone tries Aware first. */
     val aware: Boolean = false,
 ) {
-    /** The App Clip invocation URL written into the NFC tag (mode=recv: the iPhone sends). */
-    fun invocationUrl(): String = InvocationUrl.build(
+    /** Purpose: publish the preset session through the bounded URL owner (recv: iPhone sends).
+     * Invocation: armNow/startArmed; tests inject their website host.
+     * Contract: never mint credentials for rendering; missing deployment configuration rejects publication.
+     * Verification: ArmedCredentialsTest checks parity of all serialized preset fields. */
+    fun invocationUrl(linkHost: String = InvocationUrl.LINK_DOMAIN): String = InvocationUrl.build(
         ssid, passphrase, host, port, code, deviceName, mode = "recv",
         bootstrapPort = bootstrapPort, bootstrapAttempt = bootstrapAttempt,
-        bootstrapSecret = bootstrapSecret, sessionId = sessionId, aware = aware,
+        bootstrapSecret = bootstrapSecret, sessionId = sessionId, aware = aware, linkHost = linkHost,
     )
 
     override fun toString(): String = "sid=$sessionId ssid=$ssid port=$port bp=$bootstrapPort host=$host aw=$aware"

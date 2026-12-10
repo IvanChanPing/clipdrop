@@ -5,6 +5,6 @@
     ]
   },
   "appclips": {
-    "apps": ["TEAMID.com.example.clipdrop.Clip"]
+    "apps": ["<APP_IDENTIFIER_PREFIX>.com.example.clipdrop.Clip"]
   }
 }

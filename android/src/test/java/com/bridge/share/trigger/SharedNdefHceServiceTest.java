@@ -39,6 +39,32 @@ public final class SharedNdefHceServiceTest {
         assertArrayEquals(uri.getBytes(StandardCharsets.UTF_8), slice(file, 10));
     }
 
+    /** Purpose: lock the short/long transition and full App Clip budget to actual NDEF bytes.
+     * Invocation: host-side unit suite. Contract: one U record, absolute URI identifier, correct NLEN;
+     * a 1024-byte URL occupies a 1034-byte Type-4 file. Verification: exact payload round-trip. */
+    @Test
+    public void invocationBudgetAndShortRecordBoundary() {
+        String prefix = "https://clipdrop.example/s?future=";
+        for (int length : new int[] {254, 255, 1024}) {
+            String uri = prefix + repeat('x', length - prefix.length());
+            byte[] file = SharedNdefHceService.buildUriNdefFile(uri);
+            boolean shortRecord = length == 254;
+            int payloadOffset = shortRecord ? 7 : 10;
+            int nlen = ((file[0] & 0xff) << 8) | (file[1] & 0xff);
+            assertEquals(file.length - 2, nlen);
+            assertEquals(shortRecord ? 0xD1 : 0xC1, file[2] & 0xff);
+            assertEquals(1, file[3] & 0xff);
+            assertEquals('U', file[payloadOffset - 2]);
+            assertEquals(0, file[payloadOffset - 1]);
+            int payloadLength = shortRecord ? file[4] & 0xff
+                    : ((file[4] & 0xff) << 24) | ((file[5] & 0xff) << 16)
+                        | ((file[6] & 0xff) << 8) | (file[7] & 0xff);
+            assertEquals(length + 1, payloadLength);
+            assertArrayEquals(uri.getBytes(StandardCharsets.UTF_8), slice(file, payloadOffset));
+            if (length == 1024) assertEquals(1034, file.length);
+        }
+    }
+
     private static byte[] slice(byte[] source, int from) {
         byte[] result = new byte[source.length - from];
         System.arraycopy(source, from, result, 0, result.length);

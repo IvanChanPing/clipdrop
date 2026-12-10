@@ -11,16 +11,24 @@
   <!-- Required for NEHotspotConfiguration (joining the Android hotspot). -->
   <key>com.apple.developer.networking.HotspotConfiguration</key> <true/>
 
-  <!-- Universal-link domain that fires the clip (host the AASA at aasa/apple-app-site-association). -->
+  <!-- Purpose: App Clip website association, matching the explicit CLIPDROP_LINK_HOST build setting.
+       Invocation: iOS verifies the signed clip against the host's .well-known AASA.
+       Contract: no applinks service or parent web routing; preserve hotspot, parent and group capabilities.
+       Verification: project.yml/entitlement parity checked locally; Apple provisioning is external. -->
   <key>com.apple.developer.associated-domains</key>
   <array>
-    <string>appclips:example.com</string>
+    <string>appclips:$(CLIPDROP_LINK_HOST)</string>
   </array>
 
   <!-- Shared container to hand a received file to the full app LATER (receive phase; unused for send). -->
   <key>com.apple.security.application-groups</key>
   <array>
     <string>group.com.example.clipdrop</string>
+  </array>
+  <!-- Preserve the canonical project's existing Wi-Fi Aware capability during generation. -->
+  <key>com.apple.developer.wifi-aware</key>
+  <array>
+    <string>Subscribe</string>
   </array>
 </dict>
 </plist>
