@@ -49,12 +49,16 @@ targets:
     entitlements:                   # XcodeGen REWRITES this file from `properties` on every generate (spec: "all
       path: Parent/Parent.entitlements  # properties must be provided"); keys live here, not in the .entitlements file
       properties:
+        # Installed-app tap entry shares the clip's explicitly configured host (O+Connect shape).
+        com.apple.developer.associated-domains: ["applinks:$(CLIPDROP_LINK_HOST)"]
         com.apple.developer.networking.HotspotConfiguration: true   # manual connect uses HotspotJoiner
         com.apple.security.application-groups: [group.com.example.clipdrop]
         com.apple.developer.wifi-aware: [Subscribe]   # needs the Wi-Fi Aware capability on the Apple account
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.clipdrop
+        # Same signing-time configuration and empty default as the App Clip; never infer from a URL.
+        CLIPDROP_LINK_HOST: ""
     dependencies:
       - target: ClipDropClip
         embed: true                 # xcodegen embeds app-clip deps into $(CONTENTS_FOLDER_PATH)/AppClips
@@ -74,7 +78,7 @@ targets:
       # Invocation: `xcodegen generate` before the App Clip or standalone spike is built.
       # Contract: Local HTTP bootstrap stays narrowly allowed; ephemeral prompts stay disabled;
       #   launch is storyboard-free; all multitasking orientations remain supported.
-      # ClipDropLinkHost is validation configuration only, not URL registration; no parent web routing.
+      # ClipDropLinkHost is clip validation configuration; the parent registers the same host via applinks.
       # Verification: ios-build.yml asserts these generated keys before compiling.
       properties:
         ClipDropLinkHost: "$(CLIPDROP_LINK_HOST)"

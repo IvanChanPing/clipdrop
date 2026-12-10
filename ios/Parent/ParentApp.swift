@@ -1,24 +1,39 @@
 import SwiftUI
 
-/// Purpose: the icon-launched full app connects from typed Android fields, never a web address.
-/// Invocation: ParentHomeView Connect; the App Clip keeps its separate URL lifecycle.
+/// Purpose: the full app connects from Scan QR or the installed-app NFC universal link.
+/// Invocation: ParentHomeView Connect or NSUserActivityTypeBrowsingWeb on the WindowGroup content.
 /// Contract: mode=recv uses the shared sender; mode=send uses the shared receiver and storage.
-/// Verification: ManualInvocationTests covers construction; iOS build/UI needs a Mac.
+/// Invalid links return home to the existing red validation row; fixed logs omit URL credentials.
+/// Visual: existing home, send and receive screens; no new controls or opening mechanism.
+/// Verification: UniversalLinkTests and ManualInvocationTests cover parsing; no test run in this task.
 @main
 struct ParentApp: App {
     enum Route { case home, send(Invocation), receive(Invocation) }
     @State private var route: Route = .home
+    @State private var validationMessage: String?
 
     var body: some Scene {
         WindowGroup {
             content
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    DiagLog.log("universal-link opened")
+                    defer { DiagLog.flush() }
+                    guard let inv = Self.invocation(for: activity) else {
+                        route = .home
+                        validationMessage = "Check the connection fields and try again."
+                        DiagLog.log("universal-link parse error")
+                        return
+                    }
+                    validationMessage = nil
+                    connect(inv)
+                }
                 .task { DiagLog.flush() }
         }
     }
 
     @ViewBuilder private var content: some View {
         switch route {
-        case .home:             ParentHomeView(onConnect: connect)
+        case .home:             ParentHomeView(onConnect: connect, validationMessage: $validationMessage)
         // A typed connection enters the same send chooser as the previous parent URL route.
         case .send(let inv):    ClipHomeView(invocation: inv, autoOpenPicker: false, offersInstall: false,
                                              showFilesButton: true)
@@ -26,8 +41,17 @@ struct ParentApp: App {
         }
     }
 
-    /// Purpose: reuse the existing parent mode routing after typed validation.
-    /// Invocation: home Connect callback. Contract: no network or new transfer path here;
+    /// Purpose: parse the installed-app web activity with the existing shared URL parser.
+    /// Invocation: browsing-web callback above; UniversalLinkTests supplies inert tag activities.
+    /// Contract: missing URL or failed Invocation parsing returns nil without I/O or credential logs.
+    /// Verification: unit test source compares both modes with the clip's strict entry result.
+    static func invocation(for activity: NSUserActivity) -> Invocation? {
+        guard let url = activity.webpageURL else { return nil }
+        return Invocation(url: url)
+    }
+
+    /// Purpose: reuse the existing parent mode routing after QR validation or URL parsing.
+    /// Invocation: home Connect callback or browsing-web activity. Contract: no network or new transfer path here;
     /// coordinators retain ownership of join/transfer results. Verification: source review.
     private func connect(_ inv: Invocation) {
         route = (inv.mode == .send) ? .receive(inv) : .send(inv)
@@ -42,6 +66,7 @@ struct ParentApp: App {
 /// Purpose: scan Android's six labelled QR values and connect without an extra tap.
 /// Invocation: icon launch; Scan QR fills hidden state and invokes the retained Connect action.
 /// Contract: fields stay local; parsing/validation errors allow rescanning; logs omit credentials.
+/// The parent owns the validation binding so rejected web activities use the same error row.
 /// Visual: native form with an Android instruction, Scan QR and red inline errors only.
 /// Verification: QRTextEngineTests covers parsed-field invocation; camera/layout needs iOS testing.
 struct ParentHomeView: View {
@@ -53,7 +78,7 @@ struct ParentHomeView: View {
     @State private var port = ""
     @State private var code = ""
     @State private var mode = ""
-    @State private var validationMessage: String?
+    @Binding var validationMessage: String?
     @State private var showsQRScanner = false
 
     var body: some View {

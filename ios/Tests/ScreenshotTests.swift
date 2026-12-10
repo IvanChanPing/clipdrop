@@ -58,8 +58,8 @@ final class ScreenshotTests: XCTestCase {
                                 peerName: "OPPO Find X8 Pro"))
 
         // 01/02 manual-connect form, light + dark; rendering never starts a connection.
-        shot("01-home-light", ParentHomeView(onConnect: { _ in }))
-        shot("02-home-dark", ParentHomeView(onConnect: { _ in }), dark: true)
+        shot("01-home-light", ParentHomeView(onConnect: { _ in }, validationMessage: .constant(nil)))
+        shot("02-home-dark", ParentHomeView(onConnect: { _ in }, validationMessage: .constant(nil)), dark: true)
 
         // 03/04 send — panel with the receiver tile
         let receiver = OShareDeviceTileState(id: "a", name: "Pixel 8", glyphAsset: "icon_mobile",

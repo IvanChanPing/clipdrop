@@ -1,7 +1,8 @@
 {
   "applinks": {
+    "apps": [],
     "details": [
-      { "appIDs": ["TEAMID.com.example.clipdrop"], "components": [{ "/": "/*" }] }
+      { "appID": "<APP_IDENTIFIER_PREFIX>.com.example.clipdrop", "paths": ["*"] }
     ]
   },
   "appclips": {

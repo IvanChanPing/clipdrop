@@ -2,7 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Icon-launched manual connect reuses HotspotJoiner; only the App Clip handles web links. -->
+  <!-- The installed full app claims the same host as the App Clip, as in O+Connect's AASA. -->
+  <key>com.apple.developer.associated-domains</key>
+  <array>
+    <string>applinks:$(CLIPDROP_LINK_HOST)</string>
+  </array>
+
+  <!-- Both Scan QR and universal-link connect reuse HotspotJoiner. -->
   <key>com.apple.developer.networking.HotspotConfiguration</key>
   <true/>
 

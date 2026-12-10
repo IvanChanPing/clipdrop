@@ -463,3 +463,10 @@ do not re-enable without the user asking.
 "Forget the full app... we just need the clip to work. If the clip works it's a success." The full app only matters
 for saving photos the clip received. Tap-to-open-installed-app is DROPPED (not deferred). Do not work on universal
 links / the full app opening from a tap.
+
+## 2026-12-10 — Steps 1-4 built + pushed; iOS build 48534615735 green (83 tests, 0 failures)
+Commits on claude/appclip-sim-transfer: 069d3ee typed boxes; d81d235 Scan QR engine; 77e4266 App Clip URL per
+CLIP_URL_DESIGN (Android clipLinkHost default = clipdrop.204-168-163-118.sslip.io in gradle.properties); ccdd335
+Android QR = six-line text (NFC keeps URL); 2242cdd boxes hidden + auto-Connect after scan. Codex (gpt-6.1-sol) wrote
+all code from specs in docs/design/ios-flows/*_SPEC.md; Android unit tests 60/60.
+NOT yet done: any real scan -> connect -> transfer run (Simulator has no camera; needs real devices or an injected QR).
