@@ -19,5 +19,8 @@
     <string>UIInterfaceOrientationLandscapeRight</string>
   </array>
   <!-- Parent app: no NSAppClip dict here — that stays on the clip's Info.plist only. -->
+  <!-- Manual connect uses the existing direct connection to the Android host. -->
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>ClipDrop connects to the Android phone to send and receive files.</string>
 </dict>
 </plist>

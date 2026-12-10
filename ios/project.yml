@@ -33,6 +33,8 @@ targets:
       # Contract: The parent launches without a storyboard and supports every multitasking orientation.
       # Verification: ios-build.yml asserts these generated keys before compiling.
       properties:
+        # Manual connect uses the existing direct local-network transfer path in the parent only.
+        NSLocalNetworkUsageDescription: ClipDrop connects to the Android phone to send and receive files.
         WiFiAwareServices:          # Wi-Fi Aware main path (2026-12-09); name = Android ClipAwareHost.SERVICE_NAME
           _clipdrop._tcp:
             Subscribable: {}
@@ -45,7 +47,7 @@ targets:
     entitlements:                   # XcodeGen REWRITES this file from `properties` on every generate (spec: "all
       path: Parent/Parent.entitlements  # properties must be provided"); keys live here, not in the .entitlements file
       properties:
-        com.apple.developer.associated-domains: [applinks:example.com]
+        com.apple.developer.networking.HotspotConfiguration: true   # manual connect uses HotspotJoiner
         com.apple.security.application-groups: [group.com.example.clipdrop]
         com.apple.developer.wifi-aware: [Subscribe]   # needs the Wi-Fi Aware capability on the Apple account
     settings:

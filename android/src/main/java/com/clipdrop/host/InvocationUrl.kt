@@ -11,6 +11,8 @@
 package com.clipdrop.host
 
 import java.net.URLEncoder
+import java.net.URI
+import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -19,6 +21,20 @@ object InvocationUrl {
     // (aasa/apple-app-site-association is a placeholder). Set this to the real domain before shipping.
     const val LINK_DOMAIN = "example.invalid"
     const val PATH = "/s"
+
+    /** Purpose: show precisely the QR's direct-connection fields for the icon-launched iPhone app.
+     * Invocation: MainActivity.showReceiveQr; one readable line per field, in the iPhone form's order.
+     * Contract: decode the canonical URL, preserve spaces/plus/Unicode and leading code zeroes;
+     * omit optional summary and reverse-bootstrap secrets. Never send this text to diagnostics.
+     * Verification: ManualConnectTextTest compares both modes and encoded special-character values. */
+    fun manualConnectText(url: String): String {
+        val fields = URI(url).rawQuery.split('&').associate { item ->
+            item.substringBefore('=') to URLDecoder.decode(item.substringAfter('='), "UTF-8")
+        }
+        return listOf("SSID" to "ssid", "Password" to "pass", "Host" to "host",
+            "Port" to "port", "Code" to "code", "Mode" to "mode")
+            .joinToString("\n") { (label, key) -> "$label: ${fields.getValue(key)}" }
+    }
 
     /** Percent-encode a query VALUE for a real URI: URLEncoder emits '+' for space, but iOS
      *  URLComponents does NOT decode '+' as space (only %20), so normalize '+' -> %20. A literal '+'

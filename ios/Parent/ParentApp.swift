@@ -1,96 +1,104 @@
 import SwiftUI
 
-/// ParentApp — the full ClipDrop app (hosts the embedded App Clip AND is the receive-phase host).
-/// WHAT IT DOES: a normal launch shows the O+ share/discovery panel (ParentHomeView — O+ has no launcher,
-/// so its share panel IS the main screen); opened by a ClipDrop universal link (the App Clip
-/// card, or a tap after install) it PARSES + ROUTES the invocation through InvocationRouter — the S2 hard
-/// rule: once installed, the app must handle the same link or the tap flow breaks — and shows the O+ SEND
-/// screen (mode=recv, iPhone sends) or the RECEIVE screen (mode=send, iPhone receives). Both delivery routes
-/// (onOpenURL + onContinueUserActivity/NSUserActivityTypeBrowsingWeb) share one handler.
-/// STATUS: compile-UNVERIFIED (no Mac). Receive uses the protocol-v0 direct client byte source;
-/// signed-device hotspot, storage, and transfer behavior remain UNVERIFIED.
+/// Purpose: the icon-launched full app connects from typed Android fields, never a web address.
+/// Invocation: ParentHomeView Connect; the App Clip keeps its separate URL lifecycle.
+/// Contract: mode=recv uses the shared sender; mode=send uses the shared receiver and storage.
+/// Verification: ManualInvocationTests covers construction; iOS build/UI needs a Mac.
 @main
 struct ParentApp: App {
-    enum Route { case home, send(Invocation), receive(Invocation), invalid(String) }
+    enum Route { case home, send(Invocation), receive(Invocation) }
     @State private var route: Route = .home
 
     var body: some Scene {
         WindowGroup {
             content
-                .onOpenURL { handle($0) }
-                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { act in
-                    if let url = act.webpageURL { handle(url) }
-                }
                 .task { DiagLog.flush() }
         }
     }
 
     @ViewBuilder private var content: some View {
         switch route {
-        case .home:             ParentHomeView()
-        // Connected (the tap opened the app): approved option C "Ready to Send" with Files | Photos,
-        // no auto-opened picker, no install offer (this IS the full app).
+        case .home:             ParentHomeView(onConnect: connect)
+        // A typed connection enters the same send chooser as the previous parent URL route.
         case .send(let inv):    ClipHomeView(invocation: inv, autoOpenPicker: false, offersInstall: false,
                                              showFilesButton: true)
         case .receive(let inv): ReceiveRootView(coordinator: Self.makeReceiveCoordinator(inv))
-        case .invalid(let why):
-            // invalidInvocationView — warning triangle + reason, shown when a link fails to parse.
-            VStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle")
-                Text(why).font(.footnote).multilineTextAlignment(.center)
-            }.padding()
         }
     }
 
-    /// Route the invocation through InvocationRouter (S2). Cold launch phase=.launched → .start; a bad link
-    /// → .invalid. Repeat-tap GO (.commitGo) is handled inside the active coordinator (N2 — shared future wiring).
-    private func handle(_ url: URL) {
-        switch InvocationRouter.route(url: url, phase: .launched, current: nil) {
-        case .start(let inv):  route = (inv.mode == .send) ? .receive(inv) : .send(inv)
-        case .commitGo:        break
-        case .ignore(let why): route = .invalid(why)
-        }
+    /// Purpose: reuse the existing parent mode routing after typed validation.
+    /// Invocation: home Connect callback. Contract: no network or new transfer path here;
+    /// coordinators retain ownership of join/transfer results. Verification: source review.
+    private func connect(_ inv: Invocation) {
+        route = (inv.mode == .send) ? .receive(inv) : .send(inv)
     }
 
-    /// The offer summary and direct Android endpoint come from the authenticated invocation URL.
+    /// The offer summary defaults and direct endpoint come from the validated typed invocation.
     private static func makeReceiveCoordinator(_ inv: Invocation) -> ReceiveCoordinator {
         ReceiveCoordinator.forInvocation(inv)
     }
 }
 
-/// ParentHomeView — the full app's MAIN screen on a normal (non-invocation) launch. O+ Connect has NO
-/// launcher activity (verified in the decompile manifest — no MAIN/LAUNCHER intent-filter; the app is a
-/// share-sheet/service with no home icon). Its only UI is the SHARE PANEL (share.xml) + dialogs, so the
-/// "main app" is rebuilt as exactly that: the O+ panel in its device-discovery state ("Searching for nearby
-/// devices…" + the sharing toggle), reusing OSharePanelSheet + OShareSharePanel — nothing invented.
-/// NOTE: live BLE/NFC discovery is transport/Phase-5 work; this renders the O+ discovery screen (visual).
-/// localDeviceName/Model are placeholders until wired to UIDevice in the full app (flagged).
-///
-/// 2026-12-09 APPROVED DESIGN (docs/design/ios-flows 01-app-home.png): replaced by the option C glass hero —
-/// grey "Not connected" pill at the top, blue halo with an up arrow, "Ready to Send" + "Tap your iPhone to
-/// the Android phone, then choose photos or files.", and a white "Files" + blue "Photos" capsule pair that
-/// stay dimmed until the phones touch (a tap re-routes the app to `.send` with the connected version).
+/// Purpose: type exactly the six labelled values Android shows beside its QR.
+/// Invocation: launching the full app from its icon; Connect validates before invoking onConnect.
+/// Contract: fields stay local; diagnostics record attempt/rejection/routing without credentials.
+/// Visual: native scrolling form, six labelled rows, blue Connect and red inline validation message.
+/// Verification: ManualInvocationTests covers validation; iPhone keyboard/layout needs UI testing.
 struct ParentHomeView: View {
+    let onConnect: (Invocation) -> Void
+    @State private var ssid = ""
+    @State private var pass = ""
+    @State private var host = ""
+    @State private var port = ""
+    @State private var code = ""
+    @State private var mode = ""
+    @State private var validationMessage: String?
+
     var body: some View {
-        ZStack {
-            FlowBackground()
-            VStack(spacing: 0) {
-                // statusPill — grey dot "Not connected" until a tap delivers the link.
-                FlowStatusPill(text: "Not connected", connected: false).padding(.top, 12)
-                Spacer()
-                FlowHalo(center: .upload)
-                Text("Ready to Send").font(.system(size: 26, weight: .bold)).padding(.top, 24)
-                Text("Tap your iPhone to the Android phone,\nthen choose photos or files.")
-                    .font(.system(size: 16)).foregroundColor(.secondary)
-                    .multilineTextAlignment(.center).padding(.top, 8)
-                Spacer()
-                // filesPhotosRow — dimmed until connected.
-                HStack(spacing: 12) {
-                    FlowCapsuleButton(title: "Files", systemImage: "folder", style: .secondary, enabled: false) {}
-                    FlowCapsuleButton(title: "Photos", systemImage: "photo.on.rectangle", enabled: false) {}
+        NavigationStack {
+            Form {
+                Section {
+                    Text("On Android, turn on Receive from iPhone and tap Show QR code. Type the values shown below the QR here.")
                 }
-                .padding(.horizontal, 20).padding(.bottom, 28)
+                Section("Android connection") {
+                    TextField("SSID", text: $ssid).accessibilityIdentifier("manualSSID")
+                    SecureField("Password", text: $pass).accessibilityIdentifier("manualPassword")
+                    TextField("Host", text: $host).keyboardType(.decimalPad).accessibilityIdentifier("manualHost")
+                    TextField("Port", text: $port).keyboardType(.numberPad).accessibilityIdentifier("manualPort")
+                    TextField("Code", text: $code).keyboardType(.numberPad).accessibilityIdentifier("manualCode")
+                    TextField("Mode (recv or send)", text: $mode).accessibilityIdentifier("manualMode")
+                }
+                Section {
+                    Button("Connect", action: connect).accessibilityIdentifier("manualConnect")
+                    if let validationMessage {
+                        Text(validationMessage).foregroundColor(.red)
+                            .accessibilityIdentifier("manualConnectError")
+                    }
+                } footer: {
+                    Text("Mode is from Android’s point of view: recv sends to Android; send receives from Android. Allow the Wi-Fi join and Local Network prompts when asked.")
+                }
             }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .navigationTitle("ClipDrop")
+        }
+    }
+
+    /// Purpose: report typed validation separately from actual connection results.
+    /// Invocation: blue Connect button. Contract: credentials never enter logs; the existing
+    /// coordinators log network/transfer outcomes. Verification: validation unit tests + source review.
+    private func connect() {
+        DiagLog.log("typed-connect attempt")
+        do {
+            let inv = try Invocation.typed(ssid: ssid, pass: pass, host: host, port: port, code: code, mode: mode)
+            validationMessage = nil
+            DiagLog.log("typed-connect validated; routing mode=\(inv.mode.rawValue)")
+            DiagLog.flush()
+            onConnect(inv)
+        } catch {
+            validationMessage = error.localizedDescription
+            DiagLog.log("typed-connect rejected: \(error.localizedDescription)")
+            DiagLog.flush()
         }
     }
 }

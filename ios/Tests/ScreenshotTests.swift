@@ -57,9 +57,9 @@ final class ScreenshotTests: XCTestCase {
              OSharePeerLinkView(phase: .connecting, localName: "iPhone 15 pro",
                                 peerName: "OPPO Find X8 Pro"))
 
-        // 01/02 home — the O+ share/discovery panel (ParentHomeView), light + dark
-        shot("01-home-light", ParentHomeView())
-        shot("02-home-dark", ParentHomeView(), dark: true)
+        // 01/02 manual-connect form, light + dark; rendering never starts a connection.
+        shot("01-home-light", ParentHomeView(onConnect: { _ in }))
+        shot("02-home-dark", ParentHomeView(onConnect: { _ in }), dark: true)
 
         // 03/04 send — panel with the receiver tile
         let receiver = OShareDeviceTileState(id: "a", name: "Pixel 8", glyphAsset: "icon_mobile",

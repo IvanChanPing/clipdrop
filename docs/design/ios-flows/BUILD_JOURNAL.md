@@ -425,3 +425,41 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   UNRESOLVED: whether Simulator builds keep entitlements in the __TEXT,__entitlements section instead (codesign would not show
   them) or the unsigned build dropped associated-domains. Not a mechanism verdict yet. Next run must print the binary's
   __entitlements section + swcd state before concluding.
+### 2026-12-10 00:56 app-link-sim run 2 48441945300 (07369f9): still Safari, but now explained by data
+- VERIFIED: binary __TEXT,__entitlements holds application-identifier CLPDRP0001.com.example.clipdrop + applinks:clipdrop.204-168-163-118.sslip.io
+  (codesign shows nothing for Simulator builds). swcd read them; "Developer mode enabled: YES" in the Simulator.
+- VERIFIED: swcd only began fetching our link file at the first openurl (00:54:04, route: cdn = via Apple's CDN) and never logged
+  a finish; the 2nd open hit "Already downloading". Runner `sudo swcutil dl -d <host>` -> SWCErrorDomain error 7 (meaning not verified).
+- NEXT (3rd and last try per 3-tries rule): applinks:<host>?mode=developer (direct fetch from our server, no CDN; Simulator reports
+  developer mode YES), open the link only after swcd logs the download finished.
+
+## 2026-12-10 — Link test STOPPED by user
+User: "No we've run enough... Enough." No run 3. Tap-to-open-installed-app on the Simulator stays UNPROVEN
+(run 2: claim in binary OK, swcd never finished fetching the link file via Apple CDN, Safari opened).
+Do NOT re-run app-link-sim.yml or try ?mode=developer unless the user asks. Next real check = signed build once an Apple team exists.
+
+## 2026-12-10 — Link test ROOT CAUSE (from run-2 evidence, no new run)
+VERIFIED: `curl -D- https://app-site-association.cdn-apple.com/a/v1/clipdrop.204-168-163-118.sslip.io` (v4+v6) ->
+404, Apple-Failure-Reason: SWCERR00301 Timeout, cause "Connection timed out". No Apple 17.x IP in any Caddy log;
+box firewall only tarpits port 22; DNS A-only 204.168.163.118. So Apple's crawler cannot reach the host; the
+Simulator's swcd (route: cdn) never got the file -> Safari. Apple DTS (forum 821908) recommends ?mode=developer to
+bypass the CDN; forum 793261 reports it works on Simulator; run 2 logged "Developer mode enabled: YES".
+FIX committed locally (not pushed, awaiting user OK): entitlement applinks:$HOST?mode=developer.
+NOTE: real devices without developer mode always use Apple's CDN -> the real link domain must be reachable by Apple's crawler.
+
+## 2026-12-10 — Run 3 (48449911762, b63ba6f, ?mode=developer): no answer
+VERIFIED: the built binary carries applinks:...?mode=developer. `simctl openurl` itself timed out after ~30 s
+(NSPOSIXErrorDomain 60); in runs 1-2 it returned at once and opened Safari. The step runs with bash -e, so it
+stopped there: no screenshot, no swcd log, no report (harness flaw, mine). Our Caddy block for the test host has
+no access log, so we can't see whether the Simulator fetched the file directly. Next (needs user OK): openurl `|| true`,
+always capture screenshot + swcd log, add a `log` line to the Caddy test-host block.
+
+## 2026-12-10 — Link test DISABLED (user: "disable whatever new features are breaking, go with what worked")
+`gh workflow disable app-link-sim.yml` -> disabled_manually. App code unchanged since last green ios-build +
+android-emu-remote (d37a80e): the only later changes are app-link-sim.yml + this journal. Tap-to-open stays untested;
+do not re-enable without the user asking.
+
+## 2026-12-10 — SCOPE DECISION (user): the App Clip is the product
+"Forget the full app... we just need the clip to work. If the clip works it's a success." The full app only matters
+for saving photos the clip received. Tap-to-open-installed-app is DROPPED (not deferred). Do not work on universal
+links / the full app opening from a tap.

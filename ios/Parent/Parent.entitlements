@@ -2,11 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- Universal links for the parent app (the clip uses appclips: in AppClip.entitlements). -->
-  <key>com.apple.developer.associated-domains</key>
-  <array>
-    <string>applinks:example.com</string>
-  </array>
+  <!-- Icon-launched manual connect reuses HotspotJoiner; only the App Clip handles web links. -->
+  <key>com.apple.developer.networking.HotspotConfiguration</key>
+  <true/>
 
   <!-- Shared container: the clip hands a received file to the full app via this group (receive phase). -->
   <key>com.apple.security.application-groups</key>

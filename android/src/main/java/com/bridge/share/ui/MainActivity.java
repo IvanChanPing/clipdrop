@@ -46,7 +46,10 @@ public class MainActivity extends Activity {
         ReceiveUi.openStagedOnce(this);
     }
 
-    /** QR start: show the armed link as a QR (the iPhone camera opens the clip) and start the network now. */
+    /** Purpose: show the armed QR and matching typed fields, starting the existing network path.
+     * Invocation: Show QR code. Contract: one URL feeds QR and plain text; secrets never enter logs.
+     * Visual: QR above six labelled 18sp lines in a scrollable dialog, then Done.
+     * Verification: ManualConnectTextTest covers text; real dialog click path requires Android UI testing. */
     private void showReceiveQr() {
         if (!com.clipdrop.host.ClipDropService.receiveByDefault(this)) {
             android.widget.Toast.makeText(this, "Turn on Receive from iPhone first", android.widget.Toast.LENGTH_LONG).show();
@@ -74,13 +77,23 @@ public class MainActivity extends Activity {
         title.setPadding(0, dp(16), 0, 0);
         box.addView(title);
         TextView content = new TextView(this);
-        content.setText("ClipDrop opens on the iPhone and sends to this phone.");
+        content.setText("Scan to open the App Clip, or open the full ClipDrop app and type these values.");
         content.setTextSize(14);
         content.setTextColor(Color.GRAY);
         content.setGravity(android.view.Gravity.CENTER);
         content.setPadding(0, dp(8), 0, 0);
         box.addView(content);
-        new android.app.AlertDialog.Builder(this).setView(box).setPositiveButton("Done", null).show();
+        TextView manualFields = new TextView(this);
+        manualFields.setText(com.clipdrop.host.InvocationUrl.INSTANCE.manualConnectText(url));
+        manualFields.setTextSize(18);
+        manualFields.setTextIsSelectable(true);
+        manualFields.setPadding(0, dp(16), 0, dp(16));
+        box.addView(manualFields);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(box);
+        com.clipdrop.host.ClipLog.init(this);
+        com.clipdrop.host.ClipLog.log("manual", "QR and typed connection fields displayed");
+        new android.app.AlertDialog.Builder(this).setView(scroll).setPositiveButton("Done", null).show();
     }
 
     private void updateReceiveFromIphoneButton() {
