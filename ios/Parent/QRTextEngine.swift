@@ -13,6 +13,15 @@ enum QRTextEngine {
         let port: String
         let code: String
         let mode: String
+
+        /// Purpose: convert the six box values through the existing Connect validator.
+        /// Invocation: parse validation, ParentHomeView.connect and pure scan-to-invocation tests.
+        /// Contract: no I/O or routing; preserve credentials and propagate Invocation.typed errors.
+        /// Verification: QRTextEngineTests covers both modes, preserved bytes and invalid values.
+        func invocation() throws -> Invocation {
+            try Invocation.typed(ssid: ssid, pass: password, host: host,
+                                 port: port, code: code, mode: mode)
+        }
     }
 
     enum ParseError: LocalizedError {
@@ -44,13 +53,12 @@ enum QRTextEngine {
         for label in labels {
             guard let value = values[label], !value.isEmpty else { throw ParseError.missingField(label) }
         }
-        // All six keys are present after the loop; keep values as strings for the visible boxes.
+        // All six keys are present after the loop; keep values as strings for the hidden boxes.
         let fields = Fields(ssid: values["SSID"]!, password: values["Password"]!,
                             host: values["Host"]!, port: values["Port"]!,
                             code: values["Code"]!, mode: values["Mode"]!)
         guard fields.mode == "recv" || fields.mode == "send" else { throw ParseError.badMode }
-        _ = try Invocation.typed(ssid: fields.ssid, pass: fields.password, host: fields.host,
-                                 port: fields.port, code: fields.code, mode: fields.mode)
+        _ = try fields.invocation()
         return fields
     }
 }

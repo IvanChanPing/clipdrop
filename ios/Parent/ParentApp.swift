@@ -39,13 +39,14 @@ struct ParentApp: App {
     }
 }
 
-/// Purpose: type or scan exactly the six labelled values Android shows beside its QR.
-/// Invocation: icon launch; Scan QR fills the form; Connect validates before invoking onConnect.
-/// Contract: fields stay local; diagnostics record attempt/rejection/routing without credentials.
-/// Visual: native scrolling form, Scan QR, six labelled rows, blue Connect and red inline errors.
-/// Verification: ManualInvocationTests covers validation; iPhone keyboard/layout needs UI testing.
+/// Purpose: scan Android's six labelled QR values and connect without an extra tap.
+/// Invocation: icon launch; Scan QR fills hidden state and invokes the retained Connect action.
+/// Contract: fields stay local; parsing/validation errors allow rescanning; logs omit credentials.
+/// Visual: native form with an Android instruction, Scan QR and red inline errors only.
+/// Verification: QRTextEngineTests covers parsed-field invocation; camera/layout needs iOS testing.
 struct ParentHomeView: View {
     let onConnect: (Invocation) -> Void
+    private let showsManualControls = false // Retain the six boxes and Connect without rendering them.
     @State private var ssid = ""
     @State private var pass = ""
     @State private var host = ""
@@ -59,7 +60,7 @@ struct ParentHomeView: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("On Android, turn on Receive from iPhone and tap Show QR code. Scan QR or type the values shown below the QR here.")
+                    Text("On Android, tap \"Show QR code\", then scan it here.")
                     Button("Scan QR") {
                         validationMessage = nil
                         DiagLog.log("qr-scan started")
@@ -67,22 +68,24 @@ struct ParentHomeView: View {
                         showsQRScanner = true
                     }.accessibilityIdentifier("scanQR")
                 }
-                Section("Android connection") {
-                    TextField("SSID", text: $ssid).accessibilityIdentifier("manualSSID")
-                    SecureField("Password", text: $pass).accessibilityIdentifier("manualPassword")
-                    TextField("Host", text: $host).keyboardType(.decimalPad).accessibilityIdentifier("manualHost")
-                    TextField("Port", text: $port).keyboardType(.numberPad).accessibilityIdentifier("manualPort")
-                    TextField("Code", text: $code).keyboardType(.numberPad).accessibilityIdentifier("manualCode")
-                    TextField("Mode (recv or send)", text: $mode).accessibilityIdentifier("manualMode")
+                if showsManualControls {
+                    Section("Android connection") {
+                        TextField("SSID", text: $ssid).accessibilityIdentifier("manualSSID")
+                        SecureField("Password", text: $pass).accessibilityIdentifier("manualPassword")
+                        TextField("Host", text: $host).keyboardType(.decimalPad).accessibilityIdentifier("manualHost")
+                        TextField("Port", text: $port).keyboardType(.numberPad).accessibilityIdentifier("manualPort")
+                        TextField("Code", text: $code).keyboardType(.numberPad).accessibilityIdentifier("manualCode")
+                        TextField("Mode (recv or send)", text: $mode).accessibilityIdentifier("manualMode")
+                    }
+                    Section {
+                        Button("Connect", action: connect).accessibilityIdentifier("manualConnect")
+                    }
                 }
-                Section {
-                    Button("Connect", action: connect).accessibilityIdentifier("manualConnect")
-                    if let validationMessage {
+                if let validationMessage {
+                    Section {
                         Text(validationMessage).foregroundColor(.red)
                             .accessibilityIdentifier("manualConnectError")
                     }
-                } footer: {
-                    Text("Mode is from Android’s point of view: recv sends to Android; send receives from Android. Allow the Wi-Fi join and Local Network prompts when asked.")
                 }
             }
             .textInputAutocapitalization(.never)
@@ -97,10 +100,11 @@ struct ParentHomeView: View {
         }
     }
 
-    /// Purpose: populate all six visible boxes from one decoded QR without connecting.
+    /// Purpose: populate all six hidden boxes from one decoded QR, then automatically Connect.
     /// Invocation: QRScanView's single-result callback on the main queue.
-    /// Contract: parse before changing any field; errors preserve typed values; logs omit payloads.
-    /// Verification: QRTextEngineTests covers parsing; camera-to-form UI requires an iPhone.
+    /// Contract: parse before changing any field; invoke the same connect() as the retained button
+    /// only after all assignments. Errors remain visible for rescanning; logs omit payloads.
+    /// Verification: QRTextEngineTests covers parsed-field validation; camera-to-route needs iOS.
     private func fillFromQR(_ text: String) {
         showsQRScanner = false
         do {
@@ -113,6 +117,8 @@ struct ParentHomeView: View {
             mode = fields.mode
             validationMessage = nil
             DiagLog.log("qr-scan parsed ok")
+            DiagLog.log("qr-scan auto-connect")
+            connect()
         } catch {
             validationMessage = error.localizedDescription
             DiagLog.log("qr-scan parse error")
@@ -121,12 +127,15 @@ struct ParentHomeView: View {
     }
 
     /// Purpose: report typed validation separately from actual connection results.
-    /// Invocation: blue Connect button. Contract: credentials never enter logs; the existing
+    /// Invocation: successful Scan QR or the retained hidden Connect button.
+    /// Contract: both entry points use Fields.invocation -> Invocation.typed -> onConnect;
+    /// credentials never enter logs; the existing
     /// coordinators log network/transfer outcomes. Verification: validation unit tests + source review.
     private func connect() {
         DiagLog.log("typed-connect attempt")
         do {
-            let inv = try Invocation.typed(ssid: ssid, pass: pass, host: host, port: port, code: code, mode: mode)
+            let inv = try QRTextEngine.Fields(ssid: ssid, password: pass, host: host,
+                                              port: port, code: code, mode: mode).invocation()
             validationMessage = nil
             DiagLog.log("typed-connect validated; routing mode=\(inv.mode.rawValue)")
             DiagLog.flush()

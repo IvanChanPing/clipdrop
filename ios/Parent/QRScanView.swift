@@ -2,9 +2,9 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-/// Purpose: present Apple's camera QR decoder for the full app's manual connection form.
-/// Invocation: ParentHomeView's Scan QR sheet; Cancel dismisses without changing the form.
-/// Contract: one decoded text or fixed camera error, delivered on main; no automatic Connect.
+/// Purpose: present Apple's camera QR decoder for the full app's Scan QR connection flow.
+/// Invocation: ParentHomeView's Scan QR sheet; Cancel dismisses without changing hidden fields.
+/// Contract: one decoded text or fixed camera error, delivered on main; ParentHomeView owns Connect.
 /// Visual: camera preview under a Scan QR navigation bar, Cancel at leading edge and instruction below.
 /// Verification: source review here; permission, scanning and dismissal need an iPhone camera.
 struct QRScanView: View {
@@ -131,7 +131,7 @@ private final class QRScanController: UIViewController, AVCaptureMetadataOutputO
     }
 
     private func permissionDenied() {
-        finish(error: "Camera access is required to scan QR codes. Allow Camera for ClipDrop in Settings, or type the fields.")
+        finish(error: "Camera access is required to scan QR codes. Allow Camera for ClipDrop in Settings, then scan again.")
     }
 
     private func start() {
@@ -168,7 +168,7 @@ private final class QRScanController: UIViewController, AVCaptureMetadataOutputO
 
     private func reportCameraError() {
         DispatchQueue.main.async { [weak self] in
-            self?.finish(error: "A QR-capable camera is unavailable. Type the Android connection fields instead.")
+            self?.finish(error: "A QR-capable camera is unavailable. Close Scan QR and try again on an iPhone with a camera.")
         }
     }
 
