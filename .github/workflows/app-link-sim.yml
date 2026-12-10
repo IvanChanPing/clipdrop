@@ -47,7 +47,14 @@ jobs:
           cd ios && xcodebuild build -project ClipDrop.xcodeproj -scheme ClipDrop -sdk iphonesimulator \
             -destination "id=$UDID" -derivedDataPath ../dd $SIGN | tail -3
           cd .. && APP=$(find dd/Build/Products -maxdepth 2 -name ClipDrop.app | head -1); echo "APP=$APP"
-          codesign -d --entitlements :- "$APP" > out/entitlements.txt 2>&1; cat out/entitlements.txt
+          # Simulator builds keep entitlements in the binary's __TEXT,__entitlements section, not the code signature
+          # (davedelong.com 2018 "Reading your own entitlements"); run 1 only checked codesign, which showed an empty dict.
+          { echo "== codesign"; codesign -d --entitlements - "$APP" 2>&1
+            echo "== __TEXT sections"; otool -l "$APP/ClipDrop" | grep -A1 -E 'sectname __(entitlements|ents_der)'
+            echo "== plist text in binary"; strings -a "$APP/ClipDrop" | grep -A6 -E 'associated-domains|application-identifier' | head -40
+          } > out/entitlements.txt 2>&1; cat out/entitlements.txt
+          # What Apple's link CDN holds for the test host (TN3155: swcutil dl -d <domain>).
+          { echo "== swcutil dl (runner, Apple CDN)"; sudo swcutil dl -d "$HOST" 2>&1 | head -40; } > out/cdn.txt 2>&1 || true; cat out/cdn.txt
           xcrun simctl install "$UDID" "$APP"
           curl -s -m 15 "https://$HOST/.well-known/apple-app-site-association" | tee out/aasa.txt; echo
       - name: Open the tag link (twice) and capture what opens
@@ -62,7 +69,9 @@ jobs:
           xcrun simctl openurl "$UDID" "$URL"; sleep 10; shot 2-second-open
           xcrun simctl spawn "$UDID" log show --last 10m --style compact \
             --predicate 'process == "swcd" OR eventMessage CONTAINS[c] "clipdrop" OR eventMessage CONTAINS[c] "applinks"' > out/swcd.log 2>&1 || true
-          { echo "== entitlements"; cat out/entitlements.txt; echo "== aasa"; cat out/aasa.txt; echo; echo "== swcd log (tail)"; tail -n 300 out/swcd.log; } > out/linksim-report.txt
+          { echo "== swcutil show (inside the Simulator)"; xcrun simctl spawn "$UDID" swcutil show 2>&1 | grep -B2 -A8 -i -E 'clipdrop|sslip' | head -60; } > out/simswc.txt 2>&1 || true
+          { echo "== entitlements"; cat out/entitlements.txt; cat out/cdn.txt; cat out/simswc.txt; echo "== aasa"; cat out/aasa.txt; echo
+            echo "== swcd lines"; grep -i -E 'swcd|sslip|CLPDRP' out/swcd.log | tail -n 80; echo "== swcd log (tail)"; tail -n 120 out/swcd.log; } > out/linksim-report.txt
           curl -s -m 20 -o /dev/null -w "report %{http_code}\n" -F "file=@out/linksim-report.txt;filename=linksim-report.txt" "$UP"
       - uses: actions/upload-artifact@v6
         if: always()

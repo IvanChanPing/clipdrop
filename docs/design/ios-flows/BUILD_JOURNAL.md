@@ -412,3 +412,16 @@ no doc says yes) -> first device run of the clip answers it; the full app path d
   app theme = @android:style/Theme.Material.Light -> keep ImageView, suppress with reason.
 - VERIFIED: lintDebug 0 errors, testDebugUnitTest 50/50, assembleDebug OK, APK has VIBRATE + ACCESS_COARSE_LOCATION,
   signer eeb79952...cf7. NOT run on the emulator yet (runtime permission paths compile-checked only).
+### 2026-12-09 22:35 pushed d37a80e; ios-build 48419213355 PASSED (58 tests, 0 fail, incl. 3 new label tests); emulator 48419214076
+- VERIFIED on emulator by hand: COARSE+FINE+VIBRATE granted; Aware line shown; Show QR (off -> toast, on -> dialog, network ready 0.5 s); Accept -> 2 files.
+- User: "when installed, tapping again should open the app, like OShare". READ: AASA already has applinks (parent, /*) + appclips like
+  OShare; ParentApp handles the same link (onContinueUserActivity -> send/receive). GAPS: Android LINK_DOMAIN=example.invalid vs iOS
+  entitlements example.com (mismatch); AASA TEAMID + com.example bundle placeholders; no hosted ClipDrop link file. Needs user's Apple
+  Team ID + domain choice (box sslip.io already serves LocalSend's AASA; 3W7H4PYMCV is LocalSend upstream's team, NOT the user's).
+### 2026-12-10 00:00 app-link-sim run 48433517794 (d43b41b): link opened in SAFARI both times (shots uploads/linksim-1/2)
+- Box test host clipdrop.204-168-163-118.sslip.io serves AASA appIDs CLPDRP0001.com.example.clipdrop /s* (Caddy block at end of
+  /etc/caddy/Caddyfile; backup tmp/clipkind/Caddyfile.bak-1796859911). Runner fetched it fine.
+- codesign -d --entitlements on the installed Simulator app printed an EMPTY dict; swcd log has no lines for our domain.
+  UNRESOLVED: whether Simulator builds keep entitlements in the __TEXT,__entitlements section instead (codesign would not show
+  them) or the unsigned build dropped associated-domains. Not a mechanism verdict yet. Next run must print the binary's
+  __entitlements section + swcd state before concluding.
